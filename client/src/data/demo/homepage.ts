@@ -87,6 +87,21 @@ export const demoHomepage: HomepageConfiguration = {
       viewAll: { label: "View all", href: "/collections/trending" },
     },
     {
+      id: "winter-campaign",
+      type: "campaign-banner",
+      enabled: true,
+      tone: "inverse",
+      label: "Up to 25% off",
+      eyebrow: "Limited time",
+      heading: "Winter layers sale",
+      body: "Puffers, overshirts and fleece, marked down for the season. Ends 15 December.",
+      cta: { label: "Shop the sale", href: "/collections/sale" },
+      media: {
+        alt: "Rust quilted puffer jacket and charcoal hoodie",
+        art: [{ kind: "jacket", colour: "#A4502C" }, { kind: "hoodie", colour: "#3B3B3D" }],
+      },
+    },
+    {
       id: "special-offers",
       type: "product-rail",
       enabled: true,

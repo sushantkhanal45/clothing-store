@@ -1,4 +1,5 @@
 import type { HomepageSection } from "../models/homepage.model";
+import { CampaignBanner } from "../components/sections/campaign-banner";
 import { CategoryTiles } from "../components/sections/category-tiles";
 import { FeaturedCollection } from "../components/sections/featured-collection";
 import { HeroSection } from "../components/sections/hero-section";
@@ -15,6 +16,8 @@ function renderSection(section: HomepageSection) {
       return <ProductRail section={section} />;
     case "featured-collection":
       return <FeaturedCollection section={section} />;
+    case "campaign-banner":
+      return <CampaignBanner section={section} />;
   }
 }
 
