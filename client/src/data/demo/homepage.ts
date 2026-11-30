@@ -24,5 +24,19 @@ export const demoHomepage: HomepageConfiguration = {
       },
       spotlightProductId: "p05",
     },
+    {
+      id: "categories",
+      type: "category-tiles",
+      enabled: true,
+      heading: "Shop by category",
+      tiles: [
+        { label: "Women", href: "/categories/women", art: { kind: "dress", colour: "#7A563F", backdrop: "#EFE7E0" } },
+        { label: "Men", href: "/categories/men", art: { kind: "shirt", colour: "#2F3E5C", backdrop: "#E7EAEF" } },
+        { label: "Ethnic Wear", href: "/categories/women-ethnic-wear", art: { kind: "kurta", colour: "#6E2633", backdrop: "#F1E5E4" } },
+        { label: "Kids", href: "/categories/kids", art: { kind: "tshirt", colour: "#9CC3DD", backdrop: "#EAF2F7" } },
+        { label: "Footwear", href: "/categories/footwear", art: { kind: "sneaker", colour: "#191919", backdrop: "#ECEAE6" } },
+        { label: "Accessories", href: "/categories/accessories", art: { kind: "bag", colour: "#B07A4E", backdrop: "#F5ECE2" } },
+      ],
+    },
   ],
 };
