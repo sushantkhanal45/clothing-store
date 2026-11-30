@@ -113,5 +113,21 @@ export const demoHomepage: HomepageConfiguration = {
       layout: "carousel",
       viewAll: { label: "View sale", href: "/collections/sale" },
     },
+    {
+      id: "shop-the-look",
+      type: "shop-the-look",
+      enabled: true,
+      eyebrow: "Shop the look",
+      heading: "Weekend in Jhamsikhel",
+      media: {
+        alt: "Outfit: olive utility jacket, black wide-leg trousers and tan crossbody bag",
+        art: [{ kind: "jacket", colour: "#6B6A45" }, { kind: "trousers", colour: "#232323" }, { kind: "bag", colour: "#B07A4E" }],
+      },
+      items: [
+        { productId: "p08", x: 24, y: 40 },
+        { productId: "p02", x: 52, y: 30 },
+        { productId: "p10", x: 78, y: 56 },
+      ],
+    },
   ],
 };

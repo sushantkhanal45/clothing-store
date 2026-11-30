@@ -4,6 +4,7 @@ import { CategoryTiles } from "../components/sections/category-tiles";
 import { FeaturedCollection } from "../components/sections/featured-collection";
 import { HeroSection } from "../components/sections/hero-section";
 import { ProductRail } from "../components/sections/product-rail";
+import { ShopTheLook } from "../components/sections/shop-the-look";
 
 /** Renders configured homepage sections in order. Adding a section type = model + component + one case here. */
 function renderSection(section: HomepageSection) {
@@ -18,6 +19,8 @@ function renderSection(section: HomepageSection) {
       return <FeaturedCollection section={section} />;
     case "campaign-banner":
       return <CampaignBanner section={section} />;
+    case "shop-the-look":
+      return <ShopTheLook section={section} />;
   }
 }
 
