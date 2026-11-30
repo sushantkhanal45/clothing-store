@@ -3,10 +3,11 @@
 | Document | What it covers |
 | --- | --- |
 | [Progress log](progress-log/) | What was built each day, decisions made, and what's next. One file per day, named `YYYY-MM-DD.md`. |
+| [Image credits](image-credits.md) | Source and licence of every demo photo in `client/public/images/`. |
 
 ## Progress log entries
 
-- [2026-11-30](progress-log/2026-11-30.md): Project setup, storefront design foundation, homepage, search island
+- [2026-11-30](progress-log/2026-11-30.md): Project setup, design foundation, homepage, search island, shop and full storefront UI
 
 ## Writing a new entry
 

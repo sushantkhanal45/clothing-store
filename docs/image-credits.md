@@ -42,3 +42,10 @@ Photos were cropped to size when downloaded (products 900 × 1200, banners as no
 | `client/public/images/products/suede-chelsea-boots.jpg` | [unsplash.com/photos/miNo_SFAcws](https://unsplash.com/photos/miNo_SFAcws) |
 | `client/public/images/products/tie-dye-oversized-tee.jpg` | [unsplash.com/photos/y8JrDRdwO0M](https://unsplash.com/photos/y8JrDRdwO0M) |
 | `client/public/images/products/washed-cotton-cap.jpg` | [unsplash.com/photos/8XZBP38QJFM](https://unsplash.com/photos/8XZBP38QJFM) |
+| `client/public/images/products/kids-boys-fleece-hoodie.jpg` | [unsplash.com/photos/q1SdYpT0M_Q](https://unsplash.com/photos/q1SdYpT0M_Q) |
+| `client/public/images/products/kids-girls-ruffle-party-dress.jpg` | [unsplash.com/photos/yf-J_iKlFpY](https://unsplash.com/photos/yf-J_iKlFpY) |
+| `client/public/images/products/kids-girls-unicorn-tulle-dress.jpg` | [unsplash.com/photos/BayzMQkraW4](https://unsplash.com/photos/BayzMQkraW4) |
+| `client/public/images/products/baby-bunny-dungaree-set.jpg` | [unsplash.com/photos/Ywd25FQgtII](https://unsplash.com/photos/Ywd25FQgtII) |
+| `client/public/images/products/kids-school-shirt-tie-set.jpg` | [unsplash.com/photos/mgP2OdoTHso](https://unsplash.com/photos/mgP2OdoTHso) |
+| `client/public/images/products/kids-polka-dot-co-ord.jpg` | [unsplash.com/photos/e6lWMBIgNso](https://unsplash.com/photos/e6lWMBIgNso) |
+| `client/public/images/lifestyle/kids-yellow-sundress.jpg` | [unsplash.com/photos/-4fmUtn5x8A](https://unsplash.com/photos/-4fmUtn5x8A) |
