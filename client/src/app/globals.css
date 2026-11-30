@@ -11,7 +11,9 @@
    ========================================================================== */
 
 :root {
-  /* ---- Layer 1: palette ---- */
+  /* ---- Layer 1: palette ----
+     CLIENT SETTINGS: brand colours. Change these seven values to rebrand a client.
+     (Store details are in src/config/store.config.ts.) */
   --palette-white: #ffffff;
   --palette-black: #191919;
   --palette-ivory: #f5f2ed;
