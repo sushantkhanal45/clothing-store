@@ -5,6 +5,10 @@ Mobile-first clothing e-commerce storefront. Each client gets their own copy of 
 - `client/`: Next.js (App Router, TypeScript, Tailwind CSS)
 - `server/`: Express API (TypeScript, MongoDB Atlas via Mongoose)
 
+## Documentation
+
+See [docs/](docs/README.md). The daily [progress log](docs/progress-log/) records what was built, decisions and next steps.
+
 ## Getting started
 
 Requires Node.js 20.9+ and npm.
