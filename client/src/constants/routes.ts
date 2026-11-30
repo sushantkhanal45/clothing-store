@@ -1,0 +1,19 @@
+/**
+ * Every storefront URL in one place. Use these instead of writing paths by hand,
+ * so a route change is a one-line edit.
+ */
+export const ROUTES = {
+  home: "/",
+  shop: "/shop",
+  search: "/search",
+  cart: "/cart",
+  checkout: "/checkout",
+  wishlist: "/wishlist",
+  about: "/about",
+  contact: "/contact",
+  policies: "/policies",
+  product: (slug: string) => `/products/${slug}`,
+  category: (slug: string) => `/categories/${slug}`,
+  collection: (slug: string) => `/collections/${slug}`,
+  searchFor: (query: string) => `/search?q=${encodeURIComponent(query)}`,
+} as const;

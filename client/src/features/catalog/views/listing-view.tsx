@@ -1,0 +1,118 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { ProductCard, ProductCardSkeleton } from "../components/product-card";
+import { FilterGroups } from "../components/listing/filter-groups";
+import { FilterSheet } from "../components/listing/filter-sheet";
+import { ListingProvider } from "../components/listing/listing-provider";
+import { EmptyResults, ListingResults } from "../components/listing/listing-results";
+import { ActiveFilters, DesktopListingBar, MobileListingBar } from "../components/listing/listing-toolbar";
+import { applyListingQuery, buildFacets, parseListingQuery } from "../lib/listing";
+import { getCatalog } from "../services/catalog.service";
+import { ROUTES } from "@/constants/routes";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+type ListingViewProps = {
+  title: string;
+  /** Path the filters navigate within, e.g. "/shop". */
+  basePath: string;
+  searchParams: SearchParams;
+};
+
+/**
+ * Product listing page: title renders in the static shell; filters and results depend
+ * on the URL, so they stream in inside a Suspense boundary.
+ */
+export function ListingView({ title, basePath, searchParams }: ListingViewProps) {
+  return (
+    <div className="container-page pt-4 pb-12 lg:pt-8 lg:pb-20">
+      <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground">
+        <ol className="flex items-center gap-1.5">
+          <li>
+            <Link href={ROUTES.home} className="hover:text-foreground">
+              Home
+            </Link>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" className="text-foreground">
+            {title}
+          </li>
+        </ol>
+      </nav>
+      <h1 className="heading-display mt-2 text-display-md lg:mt-3">{title}</h1>
+
+      <Suspense fallback={<ListingSkeleton />}>
+        <ListingContent basePath={basePath} searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function ListingContent({ basePath, searchParams }: { basePath: string; searchParams: SearchParams }) {
+  const [params, catalog] = await Promise.all([searchParams, getCatalog()]);
+  const query = parseListingQuery(params);
+  const products = applyListingQuery(catalog, query);
+  const facets = buildFacets(catalog, query);
+
+  return (
+    <ListingProvider basePath={basePath} query={query}>
+      <div className="mt-4 lg:mt-8">
+        <MobileListingBar total={products.length} />
+        <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 xl:gap-12">
+          <aside aria-label="Filters" className="hidden lg:block">
+            <div className="sticky top-[calc(var(--header-offset)+1.5rem)] max-h-[calc(100dvh-var(--header-offset)-3rem)] overflow-y-auto overscroll-contain pr-2">
+              <FilterGroups facets={facets} />
+            </div>
+          </aside>
+
+          <div>
+            <DesktopListingBar total={products.length} />
+            <ActiveFilters facets={facets} />
+            <ListingResults>
+              {products.length > 0 ? (
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-8 max-lg:mt-4 sm:grid-cols-3 lg:gap-x-5 lg:gap-y-10 xl:grid-cols-4">
+                  {products.map((product, index) => (
+                    <li key={product.id}>
+                      <ProductCard
+                        product={product}
+                        priority={index < 4}
+                        imageSizes="(min-width: 1280px) 20vw, (min-width: 1024px) 26vw, (min-width: 640px) 31vw, 48vw"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyResults />
+              )}
+            </ListingResults>
+          </div>
+        </div>
+        <FilterSheet facets={facets} total={products.length} />
+      </div>
+    </ListingProvider>
+  );
+}
+
+function ListingSkeleton() {
+  return (
+    <div className="mt-4 lg:mt-8 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 xl:gap-12" aria-hidden="true">
+      <div className="hidden space-y-6 lg:block">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="space-y-3">
+            <div className="h-4 w-24 animate-pulse bg-surface" />
+            <div className="h-3 w-40 animate-pulse bg-surface" />
+            <div className="h-3 w-32 animate-pulse bg-surface" />
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="mb-4 h-10 animate-pulse bg-surface lg:w-64 lg:ml-auto" />
+        <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:gap-x-5 xl:grid-cols-4">
+          {Array.from({ length: 8 }, (_, i) => (
+            <ProductCardSkeleton key={i} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

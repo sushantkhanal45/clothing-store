@@ -57,6 +57,8 @@
 
   /* ---- Layout ---- */
   --header-height: 3.5rem; /* mobile main header */
+  /* Total sticky header height incl. border, for elements that stick below it. */
+  --header-offset: calc(var(--header-height) + 1px);
   --bottom-nav-height: 3.75rem;
   --container-max: 90rem;
 }
@@ -64,6 +66,8 @@
 @media (min-width: 64rem) {
   :root {
     --header-height: 4.5rem;
+    /* Desktop header adds the 3rem category bar and its border. */
+    --header-offset: calc(var(--header-height) + 3rem + 2px);
   }
 }
 

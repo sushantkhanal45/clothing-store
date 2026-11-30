@@ -72,4 +72,6 @@ export type ProductSummary = {
   source: ProductSource;
   flags: MerchandisingFlags;
   tags: string[];
+  /** ISO date the product was published; drives "Newest" sorting. */
+  createdAt: string;
 };
