@@ -1,0 +1,162 @@
+import { ChevronDown, RotateCcw, ShieldCheck, Truck } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { ROUTES } from "@/constants/routes";
+import { ProductCarousel } from "@/features/home/components/product-carousel";
+import type { Store } from "@/features/store/models/store.model";
+import { formatNPR } from "@/lib/money";
+import { ProductCard } from "../components/product-card";
+import { ProductMedia } from "../components/product-media";
+import { Price } from "../components/price";
+import { PurchasePanel } from "../components/product/purchase-panel";
+import type { ProductSummary } from "../models/product.model";
+
+type ProductDetailViewProps = {
+  product: ProductSummary;
+  related: ProductSummary[];
+  store: Store;
+};
+
+/** Product detail page: gallery, purchase panel, details and related products. */
+export function ProductDetailView({ product, related, store }: ProductDetailViewProps) {
+  const department = store.navigation.find((item) => item.href === ROUTES.category(product.categorySlug.split("-")[0]!));
+  const { delivery } = store;
+
+  return (
+    <div className="pb-24 lg:pb-0">
+      <div className="container-page pt-4 lg:pt-8">
+        <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground">
+          <ol className="flex flex-wrap items-center gap-1.5">
+            <li>
+              <Link href={ROUTES.home} className="hover:text-foreground">Home</Link>
+            </li>
+            {department && (
+              <>
+                <li aria-hidden="true">/</li>
+                <li>
+                  <Link href={department.href} className="hover:text-foreground">{department.label}</Link>
+                </li>
+              </>
+            )}
+            <li aria-hidden="true">/</li>
+            <li>
+              <Link href={ROUTES.category(product.categorySlug)} className="hover:text-foreground">{product.categoryName}</Link>
+            </li>
+            <li aria-hidden="true">/</li>
+            <li aria-current="page" className="text-foreground">{product.name}</li>
+          </ol>
+        </nav>
+
+        <div className="mt-4 grid gap-8 lg:mt-6 lg:grid-cols-12 lg:gap-12">
+          {/* Gallery */}
+          <div className="lg:col-span-7">
+            <ul className="scroll-row -mx-4 gap-2 sm:-mx-6 lg:mx-0 lg:grid lg:grid-cols-1 lg:gap-3 lg:overflow-visible">
+              {product.images.map((image, index) => (
+                <li key={index} className="w-full shrink-0 lg:w-auto">
+                  <div className="relative mx-auto aspect-[3/4] w-full overflow-hidden bg-surface lg:max-w-[42rem]">
+                    <ProductMedia image={image} sizes="(min-width: 1024px) 50vw, 100vw" priority={index === 0} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Info */}
+          <div className="lg:col-span-5">
+            <div className="lg:sticky lg:top-[calc(var(--header-offset)+1.5rem)]">
+              <div className="flex flex-wrap gap-1.5">
+                {product.flags.newArrival && <Badge tone="new" className="border border-border">New</Badge>}
+                {product.flags.bestSeller && <Badge tone="bestseller">Bestseller</Badge>}
+                {product.flags.onSale && product.availability === "ACTIVE" && <Badge tone="sale">Sale</Badge>}
+              </div>
+              <p className="mt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{product.categoryName}</p>
+              <h1 className="heading-display mt-1 text-display-sm lg:text-display-md">{product.name}</h1>
+              <Price sellingPrice={product.sellingPrice} originalPrice={product.originalPrice} size="lg" className="mt-3" />
+              <p className="mt-1 text-xs text-muted-foreground">Inclusive of VAT. Delivery calculated at checkout.</p>
+
+              <div className="mt-6 border-t border-border pt-6">
+                <PurchasePanel product={product} whatsapp={store.social.whatsapp} />
+              </div>
+
+              <ul className="mt-6 grid gap-3 rounded-xs bg-surface p-4 text-sm">
+                <li className="flex gap-3">
+                  <Truck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-editorial" />
+                  <span>
+                    Kathmandu Valley: {delivery.insideValleyTime}, {formatNPR(delivery.insideValleyFee)} (free over{" "}
+                    {formatNPR(delivery.freeInsideValleyOver)}). Rest of Nepal: {delivery.outsideValleyTime}, {formatNPR(delivery.outsideValleyFee)}.
+                  </span>
+                </li>
+                <li className="flex gap-3">
+                  <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-editorial" />
+                  <span>Cash on delivery available across Nepal.</span>
+                </li>
+                <li className="flex gap-3">
+                  <RotateCcw aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-editorial" />
+                  <span>
+                    Easy size exchange within 7 days.{" "}
+                    <Link href={`${ROUTES.policies}#returns`} className="font-semibold underline underline-offset-4 hover:text-accent">
+                      Details
+                    </Link>
+                  </span>
+                </li>
+              </ul>
+
+              <div className="mt-6 divide-y divide-border border-y border-border">
+                <Disclosure title="Description" defaultOpen>
+                  <p>{product.description}</p>
+                </Disclosure>
+                <Disclosure title="Details and care">
+                  <ul className="list-disc space-y-1 pl-5">
+                    {product.details.map((detail) => (
+                      <li key={detail}>{detail}</li>
+                    ))}
+                    <li>SKU: {product.sku}</li>
+                  </ul>
+                </Disclosure>
+                <Disclosure title="Delivery and returns">
+                  <p>
+                    We confirm every order by phone or WhatsApp before dispatch. Read our{" "}
+                    <Link href={`${ROUTES.policies}#delivery`} className="font-semibold underline underline-offset-4">
+                      delivery
+                    </Link>{" "}
+                    and{" "}
+                    <Link href={`${ROUTES.policies}#returns`} className="font-semibold underline underline-offset-4">
+                      returns
+                    </Link>{" "}
+                    policies.
+                  </p>
+                </Disclosure>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {related.length > 0 && (
+        <section aria-labelledby="related-title" className="container-page section-y">
+          <h2 id="related-title" className="heading-display mb-5 text-display-sm lg:mb-7">
+            You may also like
+          </h2>
+          <ProductCarousel label="You may also like">
+            {related.map((item) => (
+              <ProductCard key={item.id} product={item} />
+            ))}
+          </ProductCarousel>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Disclosure({ title, defaultOpen, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
+  return (
+    <details open={defaultOpen} className="group py-4 [&_summary::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold select-none">
+        {title}
+        <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="pt-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
+    </details>
+  );
+}

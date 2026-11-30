@@ -19,6 +19,7 @@ export type Cta = { label: string; href: string };
 
 export type ProductSource =
   | { kind: "flag"; flag: MerchandisingFlag }
+  | { kind: "tag"; tag: string }
   | { kind: "collection"; collectionSlug: string }
   | { kind: "manual"; productIds: string[] };
 
@@ -91,7 +92,8 @@ export type ShopTheLookSection = SectionBase & {
 export type InstagramSection = SectionBase & {
   type: "instagram";
   heading: string;
-  handle: string;
+  /** Link for "Follow us" and every post. */
+  profileUrl: string;
   /** Each post shows `image` when set, otherwise the drawn `art`. */
   posts: { href: string; alt: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop: string } }[];
 };

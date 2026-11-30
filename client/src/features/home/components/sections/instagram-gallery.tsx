@@ -4,7 +4,6 @@ import { ProductArt } from "@/features/catalog/components/garment-art";
 import type { InstagramSection } from "../../models/homepage.model";
 
 export function InstagramGallery({ section }: { section: InstagramSection }) {
-  const profile = `https://instagram.com/${section.handle}`;
   return (
     <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
       <div className="mb-5 flex items-end justify-between gap-4 lg:mb-7">
@@ -14,12 +13,12 @@ export function InstagramGallery({ section }: { section: InstagramSection }) {
           </h2>
         </div>
         <a
-          href={profile}
+          href={section.profileUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex shrink-0 items-center gap-1.5 pb-1 text-[0.8125rem] font-semibold underline decoration-border-strong underline-offset-[6px] hover:decoration-foreground"
         >
-          <InstagramIcon className="size-4" />@{section.handle}
+          <InstagramIcon className="size-4" />Follow us
         </a>
       </div>
       <ul className="grid grid-cols-3 gap-1 sm:gap-2 lg:grid-cols-6">

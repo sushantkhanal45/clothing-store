@@ -14,18 +14,32 @@ export type NavItem = {
 };
 
 export type SocialChannels = {
-  whatsapp?: string; // country code + number without "+", e.g. 9779800000000
-  instagram?: string; // handle without "@"
-  facebook?: string; // page username
+  /** Full links. WhatsApp uses a wa.me link (https://wa.me/<number> once the client has one). */
+  whatsapp?: string;
+  instagram?: string;
+  facebook?: string;
+};
+
+/** Delivery pricing. Kathmandu Valley is one zone, the rest of Nepal another. */
+export type DeliverySettings = {
+  insideValleyFee: number;
+  outsideValleyFee: number;
+  /** Orders at or above this subtotal ship free inside the valley. */
+  freeInsideValleyOver: number;
+  insideValleyTime: string;
+  outsideValleyTime: string;
 };
 
 export type Store = {
   name: string;
+  /** Prefix for order numbers, e.g. "CS" gives CS-261130-4821. */
+  orderPrefix: string;
   tagline: string;
   announcements: string[];
   /** Quick search chips shown when the search island opens. */
   popularSearches: string[];
   navigation: NavItem[];
   social: SocialChannels;
-  contact: { phone: string; email: string; address: string };
+  contact: { phone: string; email: string; address: string; hours: string; mapUrl?: string };
+  delivery: DeliverySettings;
 };

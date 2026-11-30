@@ -72,6 +72,10 @@ export type ProductSummary = {
   source: ProductSource;
   flags: MerchandisingFlags;
   tags: string[];
+  /** Product page copy. */
+  description: string;
+  /** Short bullet points: fabric, fit, care. */
+  details: string[];
   /** ISO date the product was published; drives "Newest" sorting. */
   createdAt: string;
 };

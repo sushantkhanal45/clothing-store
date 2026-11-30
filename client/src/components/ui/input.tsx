@@ -1,10 +1,11 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export const inputClasses =
   "h-11 w-full rounded-xs border border-border-strong bg-background px-3.5 text-[0.9375rem] text-foreground placeholder:text-subtle-foreground transition-colors hover:border-foreground/50 focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent/25 disabled:cursor-not-allowed disabled:bg-surface disabled:opacity-60 aria-invalid:border-danger";
 
-type InputProps = InputHTMLAttributes<HTMLInputElement> & {
+// ComponentProps includes `ref` (React 19), so form libraries can register the input.
+type InputProps = ComponentProps<"input"> & {
   label?: string;
   hint?: string;
   error?: string;

@@ -10,8 +10,7 @@ import { storeConfig } from "./store.config";
  * Photos come from IMAGES (src/constants/images.ts). Leave a photo out to show the drawn fallback (`art`).
  */
 
-const INSTAGRAM_HANDLE = storeConfig.social.instagram ?? "";
-const instagramProfile = `https://instagram.com/${INSTAGRAM_HANDLE}`;
+const instagramProfile = storeConfig.social.instagram ?? "";
 
 export const homepageConfig: HomepageConfiguration = {
   sections: [
@@ -46,7 +45,7 @@ export const homepageConfig: HomepageConfiguration = {
         { label: "Women", href: ROUTES.category("women"), image: IMAGES.products.pleatedWideLegTrousers },
         { label: "Men", href: ROUTES.category("men"), image: IMAGES.products.glossPufferJacket },
         { label: "Ethnic Wear", href: ROUTES.category("women-ethnic-wear"), image: IMAGES.lifestyle.bridalLehenga },
-        { label: "Kids", href: ROUTES.category("kids"), image: IMAGES.products.kidsCottonTee },
+        { label: "Kids", href: ROUTES.category("kids"), image: IMAGES.lifestyle.kidsYellowSundress },
         { label: "Footwear", href: ROUTES.category("footwear"), image: IMAGES.products.suedeChelseaBoots },
         { label: "Accessories", href: ROUTES.category("accessories"), image: IMAGES.products.leatherCrossbodyBag },
       ],
@@ -133,7 +132,7 @@ export const homepageConfig: HomepageConfiguration = {
       type: "shop-the-look",
       enabled: true,
       eyebrow: "Shop the look",
-      heading: "Weekend in Jhamsikhel",
+      heading: "Weekend in Kathmandu",
       media: {
         desktopUrl: IMAGES.campaigns.shopTheLook,
         alt: "Outfit: olive utility jacket over a white tee with light denim jeans",
@@ -151,7 +150,7 @@ export const homepageConfig: HomepageConfiguration = {
       enabled: false,
       eyebrow: "Our story",
       heading: "Made in the valley",
-      body: "Kapada Studio started in a small Lalitpur workshop. Every piece is cut and finished by local tailors.",
+      body: "Clothing Store started in a small Kathmandu workshop. Every piece is cut and finished by local tailors.",
       cta: { label: "About us", href: ROUTES.about },
     },
     {
@@ -159,7 +158,7 @@ export const homepageConfig: HomepageConfiguration = {
       type: "instagram",
       enabled: true,
       heading: "Seen on Instagram",
-      handle: INSTAGRAM_HANDLE,
+      profileUrl: instagramProfile,
       posts: [
         { href: instagramProfile, alt: "Cream knit sweater", image: IMAGES.lifestyle.knitSweater },
         { href: instagramProfile, alt: "Floral summer dress", image: IMAGES.lifestyle.summerFloralDress },

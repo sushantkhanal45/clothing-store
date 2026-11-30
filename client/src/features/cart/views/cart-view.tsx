@@ -1,0 +1,156 @@
+"use client";
+
+import { Minus, Plus, ShieldCheck, ShoppingBag, Trash2, Truck } from "lucide-react";
+import Link from "next/link";
+import { buttonClasses } from "@/components/ui/button";
+import { CART_MAX_QUANTITY } from "@/constants/app";
+import { ROUTES } from "@/constants/routes";
+import { ProductMedia } from "@/features/catalog/components/product-media";
+import type { DeliverySettings } from "@/features/store/models/store.model";
+import { useHydrated } from "@/lib/use-hydrated";
+import { formatNPR } from "@/lib/money";
+import { amountToFreeDelivery } from "../lib/pricing";
+import { useCart } from "../view-models/use-cart";
+
+export function CartView({ delivery }: { delivery: DeliverySettings }) {
+  const cart = useCart();
+  const hydrated = useHydrated();
+
+  if (!hydrated) return <div className="min-h-[50vh]" aria-busy="true" />;
+
+  if (cart.items.length === 0) {
+    return (
+      <div className="grid min-h-[50vh] place-items-center py-12 text-center">
+        <div className="max-w-sm">
+          <span className="mx-auto grid size-16 place-items-center rounded-full bg-surface">
+            <ShoppingBag aria-hidden="true" className="size-7 text-muted-foreground" strokeWidth={1.5} />
+          </span>
+          <h2 className="heading-display mt-5 text-display-sm">Your cart is empty</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Pieces you add will show up here. Take a look at what&apos;s new.</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link href={ROUTES.shop} className={buttonClasses()}>
+              Start shopping
+            </Link>
+            <Link href={ROUTES.wishlist} className={buttonClasses({ variant: "secondary" })}>
+              View wishlist
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const toFree = amountToFreeDelivery(cart.subtotal, delivery);
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
+      <section aria-label="Cart items" className="lg:col-span-8">
+        <ul className="divide-y divide-border border-y border-border">
+          {cart.items.map((line) => (
+            <li key={line.variantId} className="flex gap-4 py-5">
+              <Link href={ROUTES.product(line.slug)} className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden bg-surface sm:w-28">
+                {line.image && <ProductMedia image={line.image} sizes="112px" />}
+              </Link>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link href={ROUTES.product(line.slug)} className="text-sm font-semibold hover:text-accent sm:text-[0.9375rem]">
+                      {line.name}
+                    </Link>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {line.colour} · Size {line.size}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground tabular">{formatNPR(line.unitPrice)} each</p>
+                  </div>
+                  <p className="text-sm font-bold tabular">{formatNPR(line.unitPrice * line.quantity)}</p>
+                </div>
+                <div className="mt-auto flex items-center justify-between pt-3">
+                  <div className="flex h-10 items-center rounded-xs border border-border-strong" role="group" aria-label={`Quantity of ${line.name}`}>
+                    <button
+                      type="button"
+                      onClick={() => cart.setQuantity(line.variantId, line.quantity - 1)}
+                      aria-label="Decrease quantity"
+                      className="grid size-10 place-items-center"
+                    >
+                      <Minus className="size-3.5" />
+                    </button>
+                    <span className="w-7 text-center text-sm font-semibold tabular">{line.quantity}</span>
+                    <button
+                      type="button"
+                      onClick={() => cart.setQuantity(line.variantId, line.quantity + 1)}
+                      disabled={line.quantity >= CART_MAX_QUANTITY}
+                      aria-label="Increase quantity"
+                      className="grid size-10 place-items-center disabled:text-subtle-foreground"
+                    >
+                      <Plus className="size-3.5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => cart.removeItem(line.variantId)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-danger"
+                  >
+                    <Trash2 className="size-3.5" /> Remove
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Link href={ROUTES.shop} className="mt-5 inline-block text-sm font-semibold underline underline-offset-4 hover:text-accent">
+          Continue shopping
+        </Link>
+      </section>
+
+      <aside aria-label="Order summary" className="lg:col-span-4">
+        <div className="bg-surface p-5 lg:sticky lg:top-[calc(var(--header-offset)+1.5rem)] lg:p-6">
+          <h2 className="text-base font-bold">Order summary</h2>
+
+          <div className="mt-4">
+            {toFree > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Add <span className="font-bold text-foreground tabular">{formatNPR(toFree)}</span> more for free delivery inside Kathmandu Valley.
+              </p>
+            ) : (
+              <p className="text-xs font-semibold text-success">You get free delivery inside Kathmandu Valley.</p>
+            )}
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-500"
+                style={{ width: `${Math.min(100, (cart.subtotal / delivery.freeInsideValleyOver) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          <dl className="mt-5 grid gap-2 text-sm tabular">
+            <div className="flex justify-between">
+              <dt>Subtotal ({cart.count} {cart.count === 1 ? "item" : "items"})</dt>
+              <dd className="font-semibold">{formatNPR(cart.subtotal)}</dd>
+            </div>
+            <div className="flex justify-between text-muted-foreground">
+              <dt>Delivery</dt>
+              <dd>Calculated at checkout</dd>
+            </div>
+            <div className="mt-2 flex justify-between border-t border-border-strong pt-3 text-base">
+              <dt className="font-bold">Estimated total</dt>
+              <dd className="font-bold">{formatNPR(cart.subtotal)}</dd>
+            </div>
+          </dl>
+
+          <Link href={ROUTES.checkout} className={buttonClasses({ size: "lg", fullWidth: true, className: "mt-5" })}>
+            Checkout
+          </Link>
+
+          <ul className="mt-5 grid gap-2 text-xs text-muted-foreground">
+            <li className="flex items-center gap-2">
+              <ShieldCheck aria-hidden="true" className="size-4 text-editorial" /> Cash on delivery across Nepal
+            </li>
+            <li className="flex items-center gap-2">
+              <Truck aria-hidden="true" className="size-4 text-editorial" /> Valley {delivery.insideValleyTime}, rest of Nepal {delivery.outsideValleyTime}
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  );
+}

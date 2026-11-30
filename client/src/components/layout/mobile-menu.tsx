@@ -118,17 +118,17 @@ export function MobileMenu({ items, social, storeName }: MobileMenuProps) {
 
           <div className="flex shrink-0 items-center gap-1 border-t border-border px-2 py-2 pb-safe">
             {social.whatsapp && (
-              <a href={`https://wa.me/${social.whatsapp}`} target="_blank" rel="noopener noreferrer" className="flex h-11 flex-1 items-center justify-center gap-2 bg-surface text-sm font-semibold">
+              <a href={social.whatsapp} target="_blank" rel="noopener noreferrer" className="flex h-11 flex-1 items-center justify-center gap-2 bg-surface text-sm font-semibold">
                 <WhatsAppIcon className="size-5" /> Chat with us
               </a>
             )}
             {social.instagram && (
-              <a href={`https://instagram.com/${social.instagram}`} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid size-11 place-items-center">
+              <a href={social.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid size-11 place-items-center">
                 <InstagramIcon className="size-5" />
               </a>
             )}
             {social.facebook && (
-              <a href={`https://facebook.com/${social.facebook}`} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-11 place-items-center">
+              <a href={social.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-11 place-items-center">
                 <FacebookIcon className="size-5" />
               </a>
             )}

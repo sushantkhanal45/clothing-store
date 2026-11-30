@@ -3,13 +3,13 @@
 import { Check, ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import type { FacetOption, ListingFacets, PriceRangeValue } from "../../models/listing.model";
+import type { FacetOption, ListingFacets, MultiFacetKey, PriceRangeValue } from "../../models/listing.model";
 import { useListing } from "./listing-provider";
 
 const CATEGORY_PREVIEW = 6;
 
 /** All filter groups. Shared by the desktop sidebar and the mobile bottom sheet. */
-export function FilterGroups({ facets }: { facets: ListingFacets }) {
+export function FilterGroups({ facets, hidden = [] }: { facets: ListingFacets; hidden?: MultiFacetKey[] }) {
   const { query, toggle, update } = useListing();
   const [showAllCategories, setShowAllCategories] = useState(false);
   // Hide categories with no matches (they only add noise once a department is chosen), unless selected.
@@ -18,10 +18,13 @@ export function FilterGroups({ facets }: { facets: ListingFacets }) {
 
   return (
     <div className="divide-y divide-border">
-      <Group title="Department" selected={query.departments.length}>
-        <CheckList options={facets.departments} selected={query.departments} onToggle={(value) => toggle("departments", value)} />
-      </Group>
+      {!hidden.includes("departments") && (
+        <Group title="Department" selected={query.departments.length}>
+          <CheckList options={facets.departments} selected={query.departments} onToggle={(value) => toggle("departments", value)} />
+        </Group>
+      )}
 
+      {!hidden.includes("categories") && relevantCategories.length > 1 && (
       <Group title="Category" selected={query.categories.length}>
         <CheckList options={categories} selected={query.categories} onToggle={(value) => toggle("categories", value)} />
         {relevantCategories.length > CATEGORY_PREVIEW && (
@@ -34,6 +37,7 @@ export function FilterGroups({ facets }: { facets: ListingFacets }) {
           </button>
         )}
       </Group>
+      )}
 
       <Group title="Size" selected={query.sizes.length}>
         <div className="flex flex-wrap gap-1.5">

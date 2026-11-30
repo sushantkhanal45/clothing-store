@@ -39,11 +39,14 @@ const C = {
   green: { name: "Green", hex: "#3F8F4E" },
   floral: { name: "Black Floral", hex: "#2E3328" },
   tieDye: { name: "Black Tie-Dye", hex: "#4A4A4A" },
+  red: { name: "Red", hex: "#B4232A" },
+  polka: { name: "White Polka", hex: "#ECE9E2" },
 } satisfies Record<string, ProductColour>;
 
 const APPAREL = ["XS", "S", "M", "L", "XL"];
 const MENS = ["S", "M", "L", "XL", "XXL"];
 const KIDS = ["2-3Y", "4-5Y", "6-7Y", "8-9Y"];
+const BABY = ["0-6M", "6-12M", "12-18M", "18-24M"];
 const SHOES = ["38", "39", "40", "41", "42", "43"];
 const ONE_SIZE = ["One Size"];
 
@@ -64,6 +67,27 @@ type Seed = {
   flags?: MerchandisingFlag[];
   availability?: ProductAvailability;
   tags?: string[];
+  /** Overrides the default copy for the garment type. */
+  description?: string;
+  /** Overrides the default details for the garment type. */
+  details?: string[];
+};
+
+/** Default product page copy per garment type. */
+const COPY: Record<GarmentKind, { description: string; details: string[] }> = {
+  tshirt: { description: "A soft, everyday tee in breathable cotton that keeps its shape wash after wash.", details: ["100% combed cotton", "Relaxed fit", "Machine wash cold, dry in shade"] },
+  shirt: { description: "An easy shirt that works buttoned up for the office or open over a tee at the weekend.", details: ["Breathable woven fabric", "Regular fit", "Machine wash cold, warm iron"] },
+  hoodie: { description: "A heavyweight hoodie with a brushed-back fleece inside, made for valley winters.", details: ["Cotton-rich fleece, 380 gsm", "Oversized fit with dropped shoulders", "Machine wash cold, do not tumble dry"] },
+  jacket: { description: "A layering jacket with deep pockets that takes you from cool mornings to evening plans.", details: ["Durable outer shell", "Boxy fit, sits at the hip", "Dry clean or gentle hand wash"] },
+  dress: { description: "A flattering dress that moves with you, easy to dress up or down.", details: ["Soft, drapey fabric", "Midi length", "Hand wash cold, dry flat"] },
+  kurta: { description: "A comfortable kurta with fine detailing, made for festivals, family gatherings and everyday wear.", details: ["Breathable cotton", "Straight cut, knee length", "Hand wash separately in cold water"] },
+  trousers: { description: "Trousers with a clean line and an easy waist, comfortable from morning to night.", details: ["Mid-weight fabric with a little stretch", "Regular rise", "Machine wash cold, warm iron"] },
+  skirt: { description: "A fluid skirt with a gentle sheen that catches the light as you move.", details: ["Satin-finish fabric", "Midi length, elasticated waist", "Hand wash cold, cool iron"] },
+  sneaker: { description: "Comfortable sneakers with a cushioned sole for long days on your feet.", details: ["Cushioned rubber sole", "True to size", "Wipe clean with a damp cloth"] },
+  boot: { description: "Classic chelsea boots with elastic sides that slip on easily and go with everything.", details: ["Genuine suede upper", "Rubber sole with grip", "Brush clean, use suede protector"] },
+  bag: { description: "A practical bag sized for your phone, wallet and daily essentials.", details: ["Adjustable strap", "Zip closure with inner pocket", "Wipe clean"] },
+  cap: { description: "A washed cotton cap with a soft, broken-in feel from day one.", details: ["100% cotton twill", "Adjustable back strap", "Hand wash cold"] },
+  shawl: { description: "A generous shawl to wrap up in on cold evenings or drape over festive outfits.", details: ["Soft wool blend", "200 × 70 cm with fringed edges", "Dry clean only"] },
 };
 
 function imagesFor(seed: Seed): ProductImage[] {
@@ -85,7 +109,7 @@ function build(seed: Seed, index: number): ProductSummary {
     slug: seed.slug,
     sku: seed.sku,
     name: seed.name,
-    brand: "Kapada Studio",
+    brand: "Clothing Store",
     categorySlug: seed.category[0],
     categoryName: seed.category[1],
     sellingPrice: seed.price,
@@ -113,6 +137,8 @@ function build(seed: Seed, index: number): ProductSummary {
       onSale: flagSet.has("onSale") || Boolean(seed.original && seed.original > seed.price),
     },
     tags: seed.tags ?? [],
+    description: seed.description ?? COPY[seed.kind].description,
+    details: seed.details ?? COPY[seed.kind].details,
     createdAt: publishedDate(seed, index),
   };
 }
@@ -121,124 +147,166 @@ const P = IMAGES.products;
 
 const seeds: Seed[] = [
   {
-    id: "p01", name: "Relaxed Linen Shirt", slug: "relaxed-linen-shirt", sku: "KS-MSH-001",
+    id: "p01", name: "Relaxed Linen Shirt", slug: "relaxed-linen-shirt", sku: "CS-MSH-001",
     category: ["men-shirts", "Shirts"], kind: "shirt", photo: P.relaxedLinenShirt, price: 2450, original: 2950,
     colours: [C.navy, C.sand, C.white], sizes: MENS, flags: ["newArrival", "trending"], tags: ["linen", "summer"],
   },
   {
-    id: "p02", name: "Pleated Wide-Leg Trousers", slug: "pleated-wide-leg-trousers", sku: "KS-WTR-002",
+    id: "p02", name: "Pleated Wide-Leg Trousers", slug: "pleated-wide-leg-trousers", sku: "CS-WTR-002",
     category: ["women-trousers", "Trousers"], kind: "trousers", photo: P.pleatedWideLegTrousers, price: 3200,
     colours: [C.olive, C.black], sizes: APPAREL, flags: ["newArrival", "featured"], tags: ["workwear"],
   },
   {
-    id: "p03", name: "Chikankari Cotton Kurta", slug: "chikankari-cotton-kurta", sku: "KS-WEW-003",
+    id: "p03", name: "Chikankari Cotton Kurta", slug: "chikankari-cotton-kurta", sku: "CS-WEW-003",
     category: ["women-ethnic-wear", "Ethnic Wear"], kind: "kurta", photo: P.chikankariCottonKurta, price: 4850,
     colours: [C.white, C.pink], sizes: APPAREL, flags: ["bestSeller", "featured"], tags: ["festive", "kurta"],
   },
   {
-    id: "p04", name: "Tie-Dye Oversized Tee", slug: "tie-dye-oversized-tee", sku: "KS-MTS-004",
+    id: "p04", name: "Tie-Dye Oversized Tee", slug: "tie-dye-oversized-tee", sku: "CS-MTS-004",
     category: ["men-t-shirts", "T-shirts"], kind: "tshirt", photo: P.tieDyeOversizedTee, price: 1290, original: 1590,
     colours: [C.tieDye, C.white], sizes: MENS, flags: ["trending", "bestSeller"], tags: ["streetwear", "graphic"],
   },
   {
-    id: "p05", name: "Ribbed Knit Midi Dress", slug: "ribbed-knit-midi-dress", sku: "KS-WDR-005",
+    id: "p05", name: "Ribbed Knit Midi Dress", slug: "ribbed-knit-midi-dress", sku: "CS-WDR-005",
     category: ["women-dresses", "Dresses"], kind: "dress", photo: P.ribbedKnitMidiDress, price: 3650,
     colours: [C.lavender, C.black], sizes: APPAREL, flags: ["newArrival", "trending"], tags: ["knit"],
   },
   {
-    id: "p06", name: "Heavyweight Fleece Hoodie", slug: "heavyweight-fleece-hoodie", sku: "KS-MHD-006",
+    id: "p06", name: "Heavyweight Fleece Hoodie", slug: "heavyweight-fleece-hoodie", sku: "CS-MHD-006",
     category: ["men-hoodies", "Hoodies"], kind: "hoodie", photo: P.heavyweightFleeceHoodie, price: 3450,
     colours: [C.charcoal, C.oat], sizes: MENS, flags: ["bestSeller"], tags: ["winter"],
   },
   {
-    id: "p07", name: "Straight-Fit Denim Jeans", slug: "straight-fit-denim-jeans", sku: "KS-WJN-007",
+    id: "p07", name: "Straight-Fit Denim Jeans", slug: "straight-fit-denim-jeans", sku: "CS-WJN-007",
     category: ["women-jeans", "Jeans"], kind: "trousers", photo: P.straightFitDenimJeans, price: 2990,
     colours: [C.indigo, C.lightWash], sizes: APPAREL, flags: ["bestSeller"], tags: ["denim"],
   },
   {
-    id: "p08", name: "Cropped Utility Jacket", slug: "cropped-utility-jacket", sku: "KS-WJK-008",
+    id: "p08", name: "Cropped Utility Jacket", slug: "cropped-utility-jacket", sku: "CS-WJK-008",
     category: ["women-jackets", "Jackets"], kind: "jacket", photo: P.croppedUtilityJacket, price: 4200, original: 5250,
     colours: [C.olive, C.black], sizes: APPAREL, flags: ["trending"], tags: ["winter", "layering"],
   },
   {
-    id: "p09", name: "Everyday Chunky Sneakers", slug: "everyday-chunky-sneakers", sku: "KS-FSN-009",
+    id: "p09", name: "Everyday Chunky Sneakers", slug: "everyday-chunky-sneakers", sku: "CS-FSN-009",
     category: ["footwear-sneakers", "Sneakers"], kind: "sneaker", photo: P.everydayChunkySneakers, price: 4500,
     colours: [C.cream, C.black], sizes: SHOES, flags: ["newArrival", "bestSeller"],
   },
   {
-    id: "p10", name: "Leather Crossbody Bag", slug: "leather-crossbody-bag", sku: "KS-ABG-010",
+    id: "p10", name: "Leather Crossbody Bag", slug: "leather-crossbody-bag", sku: "CS-ABG-010",
     category: ["accessories-bags", "Bags"], kind: "bag", photo: P.leatherCrossbodyBag, price: 3800,
     colours: [C.tan, C.black], sizes: ONE_SIZE, flags: ["featured", "trending"],
   },
   {
-    id: "p11", name: "Kids Cotton Tee", slug: "kids-cotton-tee", sku: "KS-KST-011",
+    id: "p11", name: "Kids Cotton Tee", slug: "kids-cotton-tee", sku: "CS-KST-011",
     category: ["kids-sets", "Kids Sets"], kind: "tshirt", photo: P.kidsCottonTee, price: 950,
     colours: [C.white, C.sky], sizes: KIDS, flags: ["newArrival"],
   },
   {
-    id: "p12", name: "Floral Print Shawl", slug: "floral-print-shawl", sku: "KS-WEW-012",
+    id: "p12", name: "Floral Print Shawl", slug: "floral-print-shawl", sku: "CS-WEW-012",
     category: ["women-ethnic-wear", "Ethnic Wear"], kind: "shawl", photo: P.floralPrintShawl, price: 5500, original: 6200,
     colours: [C.floral, C.camel], sizes: ONE_SIZE, flags: ["bestSeller", "featured"], tags: ["festive", "winter"],
   },
   {
-    id: "p13", name: "Piqué Polo Shirt", slug: "pique-polo-shirt", sku: "KS-MTS-013",
+    id: "p13", name: "Piqué Polo Shirt", slug: "pique-polo-shirt", sku: "CS-MTS-013",
     category: ["men-t-shirts", "T-shirts"], kind: "tshirt", photo: P.piquePoloShirt, price: 1850,
     colours: [C.white, C.navy], sizes: MENS, flags: ["newArrival"],
   },
   {
-    id: "p14", name: "Suede Chelsea Boots", slug: "suede-chelsea-boots", sku: "KS-FBT-014",
+    id: "p14", name: "Suede Chelsea Boots", slug: "suede-chelsea-boots", sku: "CS-FBT-014",
     category: ["footwear-boots", "Boots"], kind: "boot", photo: P.suedeChelseaBoots, price: 6200,
     colours: [C.tan, C.black], sizes: SHOES, flags: ["featured"], availability: "COMING_SOON",
   },
   {
-    id: "p15", name: "Washed Cotton Cap", slug: "washed-cotton-cap", sku: "KS-ACP-015",
+    id: "p15", name: "Washed Cotton Cap", slug: "washed-cotton-cap", sku: "CS-ACP-015",
     category: ["accessories-caps", "Caps"], kind: "cap", photo: P.washedCottonCap, price: 850, original: 990,
     colours: [C.mustard, C.black], sizes: ONE_SIZE, flags: ["trending"],
   },
   {
-    id: "p16", name: "Satin Slip Skirt", slug: "satin-slip-skirt", sku: "KS-WSK-016",
+    id: "p16", name: "Satin Slip Skirt", slug: "satin-slip-skirt", sku: "CS-WSK-016",
     category: ["women-skirts", "Skirts"], kind: "skirt", photo: P.satinSlipSkirt, price: 2350, original: 2800,
     colours: [C.champagne, C.black], sizes: APPAREL, flags: ["trending", "featured"], tags: ["festive"],
   },
   {
-    id: "p17", name: "Gloss Puffer Jacket", slug: "gloss-puffer-jacket", sku: "KS-MJK-017",
+    id: "p17", name: "Gloss Puffer Jacket", slug: "gloss-puffer-jacket", sku: "CS-MJK-017",
     category: ["men-jackets", "Jackets"], kind: "jacket", photo: P.glossPufferJacket, price: 5900, original: 7400,
     colours: [C.black, C.rust], sizes: MENS, flags: ["bestSeller"], tags: ["winter"],
   },
   {
-    id: "p18", name: "Brushed Cotton Overshirt", slug: "brushed-cotton-overshirt", sku: "KS-MSH-018",
+    id: "p18", name: "Brushed Cotton Overshirt", slug: "brushed-cotton-overshirt", sku: "CS-MSH-018",
     category: ["men-shirts", "Shirts"], kind: "shirt", photo: P.brushedCottonOvershirt, price: 3900,
     colours: [C.brown, C.charcoal], sizes: MENS, flags: ["newArrival"], availability: "OUT_OF_STOCK",
   },
   {
-    id: "p19", name: "Men's Cotton Kurta Set", slug: "mens-cotton-kurta-set", sku: "KS-MEW-019",
+    id: "p19", name: "Men's Cotton Kurta Set", slug: "mens-cotton-kurta-set", sku: "CS-MEW-019",
     category: ["men-ethnic-wear", "Ethnic Wear"], kind: "kurta", photo: P.mensCottonKurtaSet, price: 3950,
     colours: [C.royal, C.white], sizes: MENS, flags: ["trending"], tags: ["festive", "kurta"],
   },
   {
-    id: "p20", name: "Corduroy Collar Denim Jacket", slug: "corduroy-collar-denim-jacket", sku: "KS-WJK-020",
+    id: "p20", name: "Corduroy Collar Denim Jacket", slug: "corduroy-collar-denim-jacket", sku: "CS-WJK-020",
     category: ["women-jackets", "Jackets"], kind: "jacket", photo: P.corduroyCollarDenimJacket, price: 4600, original: 5400,
     colours: [C.indigo, C.lightWash], sizes: APPAREL, flags: ["trending"], tags: ["denim", "layering"],
   },
   {
-    id: "p21", name: "Cargo Joggers", slug: "cargo-joggers", sku: "KS-MTR-021",
+    id: "p21", name: "Cargo Joggers", slug: "cargo-joggers", sku: "CS-MTR-021",
     category: ["men-trousers", "Trousers"], kind: "trousers", photo: P.cargoJoggers, price: 2100, original: 2600,
     colours: [C.black, C.olive], sizes: MENS, tags: ["streetwear", "loungewear"],
   },
   {
-    id: "p22", name: "Canvas Market Tote", slug: "canvas-market-tote", sku: "KS-ABG-022",
+    id: "p22", name: "Canvas Market Tote", slug: "canvas-market-tote", sku: "CS-ABG-022",
     category: ["accessories-bags", "Bags"], kind: "bag", photo: P.canvasMarketTote, price: 1450, original: 1800,
     colours: [C.sand, C.black], sizes: ONE_SIZE,
   },
   {
-    id: "p23", name: "Floral Wrap Dress", slug: "floral-wrap-dress", sku: "KS-WDR-023",
+    id: "p23", name: "Floral Wrap Dress", slug: "floral-wrap-dress", sku: "CS-WDR-023",
     category: ["women-dresses", "Dresses"], kind: "dress", photo: P.floralWrapDress, price: 3300,
     colours: [C.cream, C.navy], sizes: APPAREL, flags: ["trending"], tags: ["floral", "summer"],
   },
   {
-    id: "p24", name: "Canvas High-Top Sneakers", slug: "canvas-high-top-sneakers", sku: "KS-FSN-024",
+    id: "p24", name: "Canvas High-Top Sneakers", slug: "canvas-high-top-sneakers", sku: "CS-FSN-024",
     category: ["footwear-sneakers", "Sneakers"], kind: "sneaker", photo: P.canvasHighTopSneakers, price: 2800, original: 3400,
     colours: [C.green, C.white], sizes: SHOES,
+  },
+  {
+    id: "p25", name: "Boys Fleece Hoodie", slug: "kids-boys-fleece-hoodie", sku: "CS-KBH-025",
+    category: ["kids-boys", "Boys"], kind: "hoodie", photo: P.kidsBoysFleeceHoodie, price: 1650,
+    colours: [C.white, C.charcoal], sizes: KIDS, flags: ["newArrival"], tags: ["kids", "winter"],
+    description: "A cosy pullover hoodie in soft fleece for school runs, playgrounds and chilly evenings.",
+    details: ["Soft cotton-rich fleece", "Roomy fit with space to grow", "Machine wash cold"],
+  },
+  {
+    id: "p26", name: "Girls Ruffle Party Dress", slug: "kids-girls-ruffle-party-dress", sku: "CS-KGD-026",
+    category: ["kids-girls", "Girls"], kind: "dress", photo: P.kidsGirlsRufflePartyDress, price: 2450, original: 2900,
+    colours: [C.red, C.navy], sizes: KIDS, flags: ["featured"], tags: ["kids", "festive", "party"],
+    description: "A twirly tiered dress with ruffled sleeves, made for birthdays, weddings and festivals.",
+    details: ["Soft cotton blend, fully lined", "Tiered ruffle skirt, knee length", "Hand wash cold"],
+  },
+  {
+    id: "p27", name: "Girls Unicorn Tulle Dress", slug: "kids-girls-unicorn-tulle-dress", sku: "CS-KGD-027",
+    category: ["kids-girls", "Girls"], kind: "dress", photo: P.kidsGirlsUnicornTulleDress, price: 2200,
+    colours: [C.navy, C.pink], sizes: KIDS, flags: ["newArrival", "trending"], tags: ["kids", "party"],
+    description: "A soft long-sleeved top with a sparkly ombré tulle skirt and a unicorn print.",
+    details: ["Cotton jersey bodice, tulle skirt", "Knee length", "Hand wash cold, dry flat"],
+  },
+  {
+    id: "p28", name: "Baby Bunny Dungaree Set", slug: "baby-bunny-dungaree-set", sku: "CS-KBB-028",
+    category: ["kids-baby", "Baby Clothing"], kind: "tshirt", photo: P.babyBunnyDungareeSet, price: 1450,
+    colours: [C.sky, C.navy], sizes: BABY, flags: ["newArrival"], tags: ["baby", "kids"],
+    description: "A two-piece set: printed long-sleeve top with bunny dungarees in soft, gentle cotton.",
+    details: ["100% soft cotton", "Snap buttons for easy changes", "Machine wash cold"],
+  },
+  {
+    id: "p29", name: "School Shirt & Tie Set", slug: "kids-school-shirt-tie-set", sku: "CS-KSW-029",
+    category: ["kids-school-wear", "School Wear"], kind: "shirt", photo: P.kidsSchoolShirtTieSet, price: 1250,
+    colours: [C.white, C.sky], sizes: KIDS, flags: ["bestSeller"], tags: ["kids", "school", "uniform"],
+    description: "A crisp long-sleeve school shirt with a matching clip-on tie, made to last the term.",
+    details: ["Easy-iron poly-cotton", "Clip-on tie included", "Machine wash warm"],
+  },
+  {
+    id: "p30", name: "Kids Polka Dot Co-ord", slug: "kids-polka-dot-co-ord", sku: "CS-KST-030",
+    category: ["kids-sets", "Kids Sets"], kind: "shirt", photo: P.kidsPolkaDotCoOrd, price: 1850,
+    colours: [C.polka, C.pink], sizes: KIDS, flags: ["trending"], tags: ["kids", "summer"],
+    description: "A loose polka-dot blouse paired with denim shorts, an easy outfit for warm days.",
+    details: ["Cotton blouse with denim shorts", "Elasticated waist", "Machine wash cold"],
   },
 ];
 

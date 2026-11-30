@@ -42,6 +42,12 @@ export const IMAGES = {
     canvasMarketTote: product("canvas-market-tote.jpg"),
     floralWrapDress: product("floral-wrap-dress.jpg"),
     canvasHighTopSneakers: product("canvas-high-top-sneakers.jpg"),
+    kidsBoysFleeceHoodie: product("kids-boys-fleece-hoodie.jpg"),
+    kidsGirlsRufflePartyDress: product("kids-girls-ruffle-party-dress.jpg"),
+    kidsGirlsUnicornTulleDress: product("kids-girls-unicorn-tulle-dress.jpg"),
+    babyBunnyDungareeSet: product("baby-bunny-dungaree-set.jpg"),
+    kidsSchoolShirtTieSet: product("kids-school-shirt-tie-set.jpg"),
+    kidsPolkaDotCoOrd: product("kids-polka-dot-co-ord.jpg"),
   },
 
   /** Homepage campaign banners. */
@@ -58,5 +64,6 @@ export const IMAGES = {
     bridalLehenga: lifestyle("bridal-lehenga.jpg"), // 3:4
     knitSweater: lifestyle("knit-sweater.jpg"), // 1:1
     summerFloralDress: lifestyle("summer-floral-dress.jpg"), // 1:1
+    kidsYellowSundress: lifestyle("kids-yellow-sundress.jpg"), // 3:4
   },
 } as const;

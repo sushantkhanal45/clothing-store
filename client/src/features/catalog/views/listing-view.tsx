@@ -6,24 +6,36 @@ import { FilterSheet } from "../components/listing/filter-sheet";
 import { ListingProvider } from "../components/listing/listing-provider";
 import { EmptyResults, ListingResults } from "../components/listing/listing-results";
 import { ActiveFilters, DesktopListingBar, MobileListingBar } from "../components/listing/listing-toolbar";
-import { applyListingQuery, buildFacets, parseListingQuery } from "../lib/listing";
+import { applyListingQuery, applyScope, buildFacets, parseListingQuery } from "../lib/listing";
+import type { ListingScope, MultiFacetKey } from "../models/listing.model";
 import { getCatalog } from "../services/catalog.service";
 import { ROUTES } from "@/constants/routes";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+type Crumb = { label: string; href: string };
+
 type ListingViewProps = {
   title: string;
+  description?: string;
+  /** Crumbs between Home and the current page. */
+  breadcrumbs?: Crumb[];
   /** Path the filters navigate within, e.g. "/shop". */
   basePath: string;
   searchParams: SearchParams;
+  /** Products the page starts from. Defaults to the whole catalogue. */
+  scope?: ListingScope;
+  /** URL params kept while filtering (e.g. the search query). */
+  fixedParams?: Record<string, string>;
+  /** Facets that make no sense on this page (e.g. Department on a department page). */
+  hiddenFacets?: MultiFacetKey[];
 };
 
 /**
  * Product listing page: title renders in the static shell; filters and results depend
  * on the URL, so they stream in inside a Suspense boundary.
  */
-export function ListingView({ title, basePath, searchParams }: ListingViewProps) {
+export function ListingView({ title, description, breadcrumbs = [], basePath, searchParams, scope = { kind: "all" }, fixedParams, hiddenFacets }: ListingViewProps) {
   return (
     <div className="container-page pt-4 pb-12 lg:pt-8 lg:pb-20">
       <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground">
@@ -33,6 +45,14 @@ export function ListingView({ title, basePath, searchParams }: ListingViewProps)
               Home
             </Link>
           </li>
+          {breadcrumbs.map((crumb) => (
+            <li key={crumb.href} className="flex items-center gap-1.5">
+              <span aria-hidden="true">/</span>
+              <Link href={crumb.href} className="hover:text-foreground">
+                {crumb.label}
+              </Link>
+            </li>
+          ))}
           <li aria-hidden="true">/</li>
           <li aria-current="page" className="text-foreground">
             {title}
@@ -40,28 +60,32 @@ export function ListingView({ title, basePath, searchParams }: ListingViewProps)
         </ol>
       </nav>
       <h1 className="heading-display mt-2 text-display-md lg:mt-3">{title}</h1>
+      {description && <p className="mt-2 max-w-xl text-sm text-muted-foreground lg:text-[0.9375rem]">{description}</p>}
 
       <Suspense fallback={<ListingSkeleton />}>
-        <ListingContent basePath={basePath} searchParams={searchParams} />
+        <ListingContent basePath={basePath} searchParams={searchParams} scope={scope} fixedParams={fixedParams} hiddenFacets={hiddenFacets} />
       </Suspense>
     </div>
   );
 }
 
-async function ListingContent({ basePath, searchParams }: { basePath: string; searchParams: SearchParams }) {
+type ListingContentProps = Pick<ListingViewProps, "basePath" | "searchParams" | "fixedParams" | "hiddenFacets"> & { scope: ListingScope };
+
+async function ListingContent({ basePath, searchParams, scope, fixedParams, hiddenFacets }: ListingContentProps) {
   const [params, catalog] = await Promise.all([searchParams, getCatalog()]);
+  const scoped = applyScope(catalog, scope);
   const query = parseListingQuery(params);
-  const products = applyListingQuery(catalog, query);
-  const facets = buildFacets(catalog, query);
+  const products = applyListingQuery(scoped, query);
+  const facets = buildFacets(scoped, query);
 
   return (
-    <ListingProvider basePath={basePath} query={query}>
+    <ListingProvider basePath={basePath} query={query} fixedParams={fixedParams}>
       <div className="mt-4 lg:mt-8">
         <MobileListingBar total={products.length} />
         <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 xl:gap-12">
           <aside aria-label="Filters" className="hidden lg:block">
             <div className="sticky top-[calc(var(--header-offset)+1.5rem)] max-h-[calc(100dvh-var(--header-offset)-3rem)] overflow-y-auto overscroll-contain pr-2">
-              <FilterGroups facets={facets} />
+              <FilterGroups facets={facets} hidden={hiddenFacets} />
             </div>
           </aside>
 
@@ -82,12 +106,12 @@ async function ListingContent({ basePath, searchParams }: { basePath: string; se
                   ))}
                 </ul>
               ) : (
-                <EmptyResults />
+                <EmptyResults scopeEmpty={scoped.length === 0} />
               )}
             </ListingResults>
           </div>
         </div>
-        <FilterSheet facets={facets} total={products.length} />
+        <FilterSheet facets={facets} total={products.length} hidden={hiddenFacets} />
       </div>
     </ListingProvider>
   );

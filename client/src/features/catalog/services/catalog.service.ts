@@ -39,6 +39,27 @@ export async function getSearchIndex(): Promise<SearchItem[]> {
   }));
 }
 
+export async function getProductBySlug(slug: string): Promise<ProductSummary | null> {
+  "use cache";
+  return (await getCatalog()).find((product) => product.slug === slug) ?? null;
+}
+
+export async function listProductSlugs(): Promise<string[]> {
+  "use cache";
+  return (await getCatalog()).map((product) => product.slug);
+}
+
+/** "You may also like": same category first, then same department, never the product itself. */
+export async function getRelatedProducts(product: ProductSummary, limit = 8): Promise<ProductSummary[]> {
+  "use cache";
+  const department = product.categorySlug.split("-")[0];
+  const others = (await getCatalog()).filter((p) => p.id !== product.id && p.availability !== "OUT_OF_STOCK");
+  const sameCategory = others.filter((p) => p.categorySlug === product.categorySlug);
+  const sameDepartment = others.filter((p) => p.categorySlug !== product.categorySlug && p.categorySlug.split("-")[0] === department);
+  const rest = others.filter((p) => !sameCategory.includes(p) && !sameDepartment.includes(p));
+  return [...sameCategory, ...sameDepartment, ...rest].slice(0, limit);
+}
+
 export async function getProductsByIds(ids: string[]): Promise<ProductSummary[]> {
   return getProductsForSource({ kind: "manual", productIds: ids }, ids.length);
 }

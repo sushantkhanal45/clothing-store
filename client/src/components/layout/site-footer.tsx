@@ -66,17 +66,17 @@ export function SiteFooter({ store }: { store: Store }) {
           </address>
           <div className="mt-5 flex gap-1">
             {store.social.whatsapp && (
-              <a href={`https://wa.me/${store.social.whatsapp}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
+              <a href={store.social.whatsapp} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
                 <WhatsAppIcon className="size-[1.125rem]" />
               </a>
             )}
             {store.social.instagram && (
-              <a href={`https://instagram.com/${store.social.instagram}`} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
+              <a href={store.social.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
                 <InstagramIcon className="size-[1.125rem]" />
               </a>
             )}
             {store.social.facebook && (
-              <a href={`https://facebook.com/${store.social.facebook}`} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
+              <a href={store.social.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
                 <FacebookIcon className="size-[1.125rem]" />
               </a>
             )}

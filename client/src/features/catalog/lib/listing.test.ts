@@ -30,6 +30,8 @@ function product(
     source: "DEMO",
     flags: { newArrival: false, bestSeller: false, trending: false, featured: overrides.featured ?? false, onSale: false },
     tags: [],
+    description: "",
+    details: [],
     createdAt: overrides.createdAt ?? "2026-01-01T00:00:00.000Z",
   };
 }

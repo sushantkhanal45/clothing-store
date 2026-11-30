@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { activeFilterCount } from "../../lib/listing";
-import type { ListingFacets } from "../../models/listing.model";
+import type { ListingFacets, MultiFacetKey } from "../../models/listing.model";
 import { FilterGroups } from "./filter-groups";
 import { useListing } from "./listing-provider";
 
@@ -13,7 +13,7 @@ import { useListing } from "./listing-provider";
  * Mobile/tablet filters as a bottom sheet (native <dialog>: focus trap, Escape and
  * inert background for free). Filters apply as you tap; the footer shows the live count.
  */
-export function FilterSheet({ facets, total }: { facets: ListingFacets; total: number }) {
+export function FilterSheet({ facets, total, hidden }: { facets: ListingFacets; total: number; hidden?: MultiFacetKey[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { query, sheetOpen, setSheetOpen, clearFilters, isPending } = useListing();
 
@@ -59,7 +59,7 @@ export function FilterSheet({ facets, total }: { facets: ListingFacets; total: n
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-2">
-        <FilterGroups facets={facets} />
+        <FilterGroups facets={facets} hidden={hidden} />
       </div>
 
       <div className="flex shrink-0 gap-2 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

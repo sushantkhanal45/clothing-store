@@ -1,11 +1,19 @@
 import type { SearchItem } from "../models/search.model";
 
-const normalise = (value: string) =>
+export const normalise = (value: string) =>
   value
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // "Piqué" matches "pique"
+    .replace(/[\u0300-\u036f]/g, "") // "Piqué" matches "pique"
     .trim();
+
+/** True when every word of the query appears in the text (accents and case ignored). */
+export function matchesAllWords(text: string, query: string): boolean {
+  const words = normalise(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return false;
+  const haystack = normalise(text);
+  return words.every((word) => haystack.includes(word));
+}
 
 /**
  * Instant search over the suggestion index. Every word in the query must appear

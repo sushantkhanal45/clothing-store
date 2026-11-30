@@ -10,6 +10,8 @@ export function selectBySource(products: ProductSummary[], source: ProductSource
       return source.productIds
         .map((id) => products.find((product) => product.id === id))
         .filter((product): product is ProductSummary => Boolean(product));
+    case "tag":
+      return products.filter((product) => product.tags.includes(source.tag));
     case "collection":
       return []; // Collections arrive with the catalogue API.
   }

@@ -5,6 +5,7 @@ import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { BottomNav, BottomNavFallback } from "@/components/layout/bottom-nav";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { SITE_URL } from "@/constants/app";
 import { getStore } from "@/features/store/services/store.service";
 import "./globals.css";
 
@@ -23,6 +24,7 @@ const playfair = Playfair_Display({
 export async function generateMetadata(): Promise<Metadata> {
   const store = await getStore();
   return {
+    metadataBase: new URL(SITE_URL),
     title: { default: `${store.name} | ${store.tagline}`, template: `%s | ${store.name}` },
     description: store.tagline,
     openGraph: { siteName: store.name, type: "website" },

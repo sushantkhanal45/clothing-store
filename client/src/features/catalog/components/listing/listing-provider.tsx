@@ -23,7 +23,17 @@ const ListingContext = createContext<ListingContextValue | null>(null);
  * ViewModel for a product listing. Filter state lives in the URL; changing it pushes a
  * new URL (so Back undoes a filter) and the server re-renders the results.
  */
-export function ListingProvider({ basePath, query, children }: { basePath: string; query: ListingQuery; children: ReactNode }) {
+export function ListingProvider({
+  basePath,
+  query,
+  fixedParams,
+  children,
+}: {
+  basePath: string;
+  query: ListingQuery;
+  fixedParams?: Record<string, string>;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [optimisticQuery, setOptimisticQuery] = useOptimistic(query);
@@ -32,7 +42,9 @@ export function ListingProvider({ basePath, query, children }: { basePath: strin
   const navigate = (next: ListingQuery) => {
     startTransition(() => {
       setOptimisticQuery(next);
-      const search = serializeListingQuery(next);
+      const params = new URLSearchParams(fixedParams);
+      new URLSearchParams(serializeListingQuery(next)).forEach((value, key) => params.set(key, value));
+      const search = params.toString();
       router.push(search ? `${basePath}?${search}` : basePath, { scroll: false });
     });
   };

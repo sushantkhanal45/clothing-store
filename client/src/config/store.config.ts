@@ -10,7 +10,8 @@ import type { Store } from "@/features/store/models/store.model";
  * homepage sections live in ./homepage.config.ts.
  */
 export const storeConfig: Store = {
-  name: "Kapada Studio",
+  name: "Clothing Store",
+  orderPrefix: "CS",
   tagline: "Everyday fashion, made for Kathmandu.",
   announcements: [
     "Free delivery inside Kathmandu Valley on orders over Rs. 3,000",
@@ -18,8 +19,26 @@ export const storeConfig: Store = {
     "Order on WhatsApp: we reply within minutes",
   ],
   popularSearches: ["Kurta set", "Jeans", "Hoodie", "Linen shirt", "Sneakers", "Festive"],
-  social: { whatsapp: "9779800000000", instagram: "kapada.studio", facebook: "kapadastudio" },
-  contact: { phone: "+977 980-0000000", email: "hello@example.com", address: "Jhamsikhel, Lalitpur" },
+  // Placeholder links until the client gives their own accounts.
+  social: {
+    whatsapp: "https://wa.me/",
+    instagram: "https://www.instagram.com/accounts/login/",
+    facebook: "https://www.facebook.com/login/",
+  },
+  contact: {
+    phone: "+977 980-0000000",
+    email: "hello@example.com",
+    address: "Kathmandu, Nepal",
+    hours: "Sunday to Friday, 10 am to 7 pm",
+    mapUrl: "https://www.google.com/maps/search/?api=1&query=Kathmandu%2C+Nepal",
+  },
+  delivery: {
+    insideValleyFee: 100,
+    outsideValleyFee: 200,
+    freeInsideValleyOver: 3000,
+    insideValleyTime: "1 to 2 working days",
+    outsideValleyTime: "3 to 5 working days",
+  },
   navigation: [
     { label: "New Arrivals", href: ROUTES.collection("new-arrivals") },
     {

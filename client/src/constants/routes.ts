@@ -8,6 +8,7 @@ export const ROUTES = {
   search: "/search",
   cart: "/cart",
   checkout: "/checkout",
+  orderConfirmation: "/checkout/success",
   wishlist: "/wishlist",
   about: "/about",
   contact: "/contact",

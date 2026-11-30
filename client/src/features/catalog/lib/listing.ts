@@ -7,7 +7,10 @@ import {
   type PriceRangeValue,
   type SortValue,
 } from "../models/listing.model";
+import { matchesAllWords } from "@/features/search/lib/match";
+import type { ListingScope } from "../models/listing.model";
 import type { ProductSummary } from "../models/product.model";
+import { selectBySource } from "./select-products";
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -15,7 +18,7 @@ export const slugify = (value: string) =>
   value
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
@@ -31,8 +34,8 @@ const DEPARTMENT_LABELS: Record<string, string> = {
 export const departmentOf = (product: ProductSummary) => product.categorySlug.split("-")[0] ?? "";
 const typeOf = (product: ProductSummary) => slugify(product.categoryName);
 
-/** Apparel sizes first in natural order, then kids, then shoe sizes, then everything else. */
-const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "2-3Y", "4-5Y", "6-7Y", "8-9Y"];
+/** Apparel sizes first in natural order, then baby, then kids, then shoe sizes, then everything else. */
+const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "0-6M", "6-12M", "12-18M", "18-24M", "2-3Y", "4-5Y", "6-7Y", "8-9Y"];
 function compareSizes(a: string, b: string) {
   const ia = SIZE_ORDER.indexOf(a);
   const ib = SIZE_ORDER.indexOf(b);
@@ -46,6 +49,27 @@ function compareSizes(a: string, b: string) {
 }
 
 const isOrderable = (product: ProductSummary) => product.availability === "ACTIVE";
+
+/* ------------------------------------------------------------------ scope */
+
+/** Narrows the catalogue to a page's scope (category, collection, search…). */
+export function applyScope(products: ProductSummary[], scope: ListingScope): ProductSummary[] {
+  switch (scope.kind) {
+    case "all":
+      return products;
+    case "department":
+      return products.filter((product) => departmentOf(product) === scope.department);
+    case "category":
+      return products.filter((product) => product.categorySlug === scope.categorySlug);
+    case "source":
+      return selectBySource(products, scope.source);
+    case "search": {
+      const text = (p: ProductSummary) =>
+        [p.name, p.categoryName, p.categorySlug.replace(/-/g, " "), ...p.tags, ...p.colours.map((c) => c.name)].join(" ");
+      return products.filter((product) => matchesAllWords(text(product), scope.query));
+    }
+  }
+}
 
 /* ------------------------------------------------------------ URL <-> query */
 

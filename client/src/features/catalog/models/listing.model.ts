@@ -1,4 +1,14 @@
+import type { ProductSource } from "@/features/home/models/homepage.model";
+
 /** Product listing (shop / category / collection pages): filters, sorting and facets. */
+
+/** Which products a listing page starts from, before the shopper filters. */
+export type ListingScope =
+  | { kind: "all" }
+  | { kind: "department"; department: string }
+  | { kind: "category"; categorySlug: string }
+  | { kind: "source"; source: ProductSource }
+  | { kind: "search"; query: string };
 
 export const SORT_OPTIONS = [
   { value: "featured", label: "Featured" },
