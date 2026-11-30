@@ -1,0 +1,67 @@
+import type { Metadata, Viewport } from "next";
+import { Manrope, Playfair_Display } from "next/font/google";
+import { Suspense } from "react";
+import { AnnouncementBar } from "@/components/layout/announcement-bar";
+import { BottomNav, BottomNavFallback } from "@/components/layout/bottom-nav";
+import { SiteFooter } from "@/components/layout/site-footer";
+import { SiteHeader } from "@/components/layout/site-header";
+import { getStore } from "@/features/store/services/store.service";
+import "./globals.css";
+
+const manrope = Manrope({
+  variable: "--font-manrope",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const playfair = Playfair_Display({
+  variable: "--font-playfair",
+  subsets: ["latin"],
+  display: "swap",
+  style: ["normal", "italic"],
+});
+
+export async function generateMetadata(): Promise<Metadata> {
+  const store = await getStore();
+  return {
+    title: { default: `${store.name} | ${store.tagline}`, template: `%s | ${store.name}` },
+    description: store.tagline,
+    openGraph: { siteName: store.name, type: "website" },
+  };
+}
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#ffffff",
+};
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const store = await getStore();
+
+  return (
+    <html lang="en" className={`${manrope.variable} ${playfair.variable}`}>
+      <body className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only z-50 bg-foreground px-4 py-2 text-sm font-semibold text-background focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        >
+          Skip to content
+        </a>
+        <AnnouncementBar messages={store.announcements} />
+        <SiteHeader store={store} />
+        <main id="main" className="flex-1">
+          {children}
+        </main>
+        {/* Bottom padding keeps the footer clear of the fixed mobile tab bar. */}
+        <div className="pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom))] lg:pb-0">
+          <SiteFooter store={store} />
+        </div>
+        <Suspense fallback={<BottomNavFallback />}>
+          <BottomNav />
+        </Suspense>
+      </body>
+    </html>
+  );
+}
