@@ -1,0 +1,225 @@
+@import "tailwindcss";
+
+/* =============================================================================
+   MODERN BOUTIQUE — design tokens
+   Theme: MONOCHROME × ELECTRIC ACCENT × WARM BROWN
+
+   Layer 1 (palette)  : raw brand colours. Never referenced by components.
+   Layer 2 (semantic) : what a colour is FOR. Components use only these.
+   To rebrand a client build, change layer 1 (and layer 2 if needed) here;
+   components never hardcode colours.
+   ========================================================================== */
+
+:root {
+  /* ---- Layer 1: palette ---- */
+  --palette-white: #ffffff;
+  --palette-black: #191919;
+  --palette-ivory: #f5f2ed;
+  --palette-border: #e6e3df;
+  --palette-violet: #6d3ccb;
+  --palette-orange: #f47738;
+  --palette-brown: #795b46;
+
+  /* ---- Layer 2: semantic ---- */
+  --background: var(--palette-white);
+  --foreground: var(--palette-black);
+  --surface: var(--palette-ivory); /* image wells, editorial blocks */
+  --surface-strong: #ebe6df; /* pressed / hover on surface */
+  --muted-foreground: #66625d; /* 5.9:1 on white */
+  --subtle-foreground: #8b867f; /* decorative only, not body text */
+  --border: var(--palette-border);
+  --border-strong: #cfcac3;
+
+  --primary: var(--palette-black); /* primary buttons, key text */
+  --primary-foreground: var(--palette-white);
+  --primary-hover: #333230;
+
+  --accent: var(--palette-violet); /* selected states, focus, key interactions */
+  --accent-foreground: var(--palette-white);
+  --accent-soft: #efe9fa;
+
+  --sale: #d9581b; /* orange darkened for text: 4.6:1 on white */
+  --sale-surface: var(--palette-orange); /* orange fills (labels) */
+  --sale-foreground: var(--palette-black);
+
+  --editorial: var(--palette-brown); /* editorial accents, promo sections */
+  --editorial-foreground: var(--palette-ivory);
+  --editorial-soft: #efe7e0;
+
+  --inverse: var(--palette-black);
+  --inverse-foreground: var(--palette-ivory);
+
+  --success: #2f7a4f;
+  --danger: #c0352b;
+  --ring: var(--palette-violet);
+
+  /* ---- Layout ---- */
+  --header-height: 3.5rem; /* mobile main header */
+  --bottom-nav-height: 3.75rem;
+  --container-max: 90rem;
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --header-height: 4.5rem;
+  }
+}
+
+/* Tailwind v4 theme mapping. Utilities (bg-surface, text-sale, …) resolve to the
+   semantic variables above, so a store theme override restyles everything. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-sale: var(--sale);
+  --color-sale-surface: var(--sale-surface);
+  --color-sale-foreground: var(--sale-foreground);
+  --color-editorial: var(--editorial);
+  --color-editorial-foreground: var(--editorial-foreground);
+  --color-editorial-soft: var(--editorial-soft);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-playfair), ui-serif, Georgia, serif;
+
+  /* Sharp, boutique geometry. Round only where it carries meaning (swatches, counts). */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+}
+
+@theme {
+  /* Type scale. Display sizes are fluid between 320px and 1440px viewports. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-display-sm: clamp(1.5rem, 1.32rem + 0.9vw, 2rem);
+  --text-display-sm--line-height: 1.15;
+  --text-display-md: clamp(1.875rem, 1.55rem + 1.6vw, 2.75rem);
+  --text-display-md--line-height: 1.08;
+  --text-display-lg: clamp(2.25rem, 1.7rem + 2.75vw, 4rem);
+  --text-display-lg--line-height: 1.02;
+
+  --animate-cart-bump: cart-bump 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+
+  @keyframes cart-bump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+  }
+}
+
+/* ---- Base ---- */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* Tabular figures keep prices aligned in grids and carts. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---- Typography utilities ---- */
+@utility eyebrow {
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs--line-height);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@utility heading-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+/* Page gutters: 16px mobile → 24px tablet → 40px desktop. */
+@utility container-page {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (min-width: 40rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (min-width: 64rem) {
+    padding-inline: 2.5rem;
+  }
+}
+
+/* Vertical rhythm between homepage sections. Deliberately compact. */
+@utility section-y {
+  padding-block: 2.5rem;
+  @media (min-width: 64rem) {
+    padding-block: 4rem;
+  }
+}
+
+/* Horizontal scroller without visible scrollbar (carousels, chip rows). */
+@utility scroll-row {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * {
+    scroll-snap-align: start;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
