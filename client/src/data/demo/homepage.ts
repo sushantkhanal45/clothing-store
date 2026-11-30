@@ -61,6 +61,21 @@ export const demoHomepage: HomepageConfiguration = {
       viewAll: { label: "View all", href: "/collections/best-sellers" },
     },
     {
+      id: "featured-festive",
+      type: "featured-collection",
+      enabled: true,
+      eyebrow: "Featured collection",
+      heading: "The Festive Edit",
+      body: "Dhaka prints, pashmina and satin. Dressing for Dashain, Tihar and every family gathering in between.",
+      cta: { label: "Shop the edit", href: "/collections/festive" },
+      media: {
+        alt: "Festive edit: maroon kurta set with camel pashmina shawl",
+        art: [{ kind: "kurta", colour: "#6E2633" }, { kind: "shawl", colour: "#BF9468" }],
+      },
+      source: { kind: "flag", flag: "featured" },
+      limit: 4,
+    },
+    {
       id: "trending",
       type: "product-rail",
       enabled: true,

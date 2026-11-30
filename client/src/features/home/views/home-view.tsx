@@ -1,5 +1,6 @@
 import type { HomepageSection } from "../models/homepage.model";
 import { CategoryTiles } from "../components/sections/category-tiles";
+import { FeaturedCollection } from "../components/sections/featured-collection";
 import { HeroSection } from "../components/sections/hero-section";
 import { ProductRail } from "../components/sections/product-rail";
 
@@ -12,6 +13,8 @@ function renderSection(section: HomepageSection) {
       return <CategoryTiles section={section} />;
     case "product-rail":
       return <ProductRail section={section} />;
+    case "featured-collection":
+      return <FeaturedCollection section={section} />;
   }
 }
 
