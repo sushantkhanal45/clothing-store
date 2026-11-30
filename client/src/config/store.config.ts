@@ -2,10 +2,13 @@ import "server-only";
 import type { Store } from "@/features/store/models/store.model";
 
 /**
- * Demo store configuration. Each client deployment replaces this with its own settings.
- * Navigation is data, built from the store's category tree; components never hardcode it.
+ * CLIENT SETTINGS: edit this file when setting up a new client.
+ *
+ * Store name, tagline, announcements, quick searches, social links, contact details
+ * and navigation menus. Brand colours live at the top of src/app/globals.css;
+ * homepage sections live in ./homepage.config.ts.
  */
-export const demoStore: Store = {
+export const storeConfig: Store = {
   name: "Kapada Studio",
   tagline: "Everyday fashion, made for Kathmandu.",
   announcements: [

@@ -1,8 +1,11 @@
 import "server-only";
 import type { HomepageConfiguration } from "@/features/home/models/homepage.model";
 
-/** Demo homepage configuration. Super Admin will edit this in the Homepage Builder (Phase 6). */
-export const demoHomepage: HomepageConfiguration = {
+/**
+ * CLIENT SETTINGS: homepage sections, in display order.
+ * Set `enabled: false` to hide a section; edit headings, copy, product sources and limits here.
+ */
+export const homepageConfig: HomepageConfiguration = {
   sections: [
     {
       id: "hero",

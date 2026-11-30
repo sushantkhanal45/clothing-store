@@ -5,6 +5,10 @@ Mobile-first clothing e-commerce storefront. Each client gets their own copy of 
 - `client/`: Next.js (App Router, TypeScript, Tailwind CSS)
 - `server/`: Express API (TypeScript, MongoDB Atlas via Mongoose)
 
+## Documentation
+
+See [docs/](docs/README.md). The daily [progress log](docs/progress-log/) records what was built, decisions and next steps.
+
 ## Getting started
 
 Requires Node.js 20.9+ and npm.
@@ -33,6 +37,9 @@ The server starts without a database in development if `MONGODB_URI` is empty.
 
 ## Customising for a client
 
-- Brand colours and type: design tokens in `client/src/app/globals.css`
-- Store details, navigation, announcements: `client/src/data/demo/store.ts`
-- Homepage sections (enable, reorder, edit): `client/src/data/demo/homepage.ts`
+Everything client-specific is marked **CLIENT SETTINGS** in the code:
+
+1. **Store details**: `client/src/config/store.config.ts` (name, tagline, announcements, quick searches, social links, contact, menus)
+2. **Homepage**: `client/src/config/homepage.config.ts` (turn sections on/off, reorder, edit copy and product limits)
+3. **Brand colours**: the palette at the top of `client/src/app/globals.css`
+4. **Products**: `client/src/data/demo/products.ts` for now (replaced by the client's catalogue later)

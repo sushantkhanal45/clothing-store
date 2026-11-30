@@ -1,0 +1,21 @@
+# Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [Progress log](progress-log/) | What was built each day, decisions made, and what's next. One file per day, named `YYYY-MM-DD.md`. |
+
+## Progress log entries
+
+- [2026-11-30](progress-log/2026-11-30.md): Project setup, storefront design foundation, homepage, search island
+
+## Writing a new entry
+
+Add `progress-log/YYYY-MM-DD.md` for each working day, using the same headings as the existing entries:
+
+1. **Summary**: two or three sentences on the day's outcome
+2. **Done**: what changed, grouped by area
+3. **Decisions**: choices that affect future work, with the reason
+4. **Commits**: hash and message, oldest first
+5. **Open items / next**: known gaps and the planned next step
+
+Then add a line for it in the list above (newest at the bottom).

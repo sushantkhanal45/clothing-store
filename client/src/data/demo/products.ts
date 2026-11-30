@@ -195,6 +195,36 @@ const seeds: Seed[] = [
     category: ["men-shirts", "Shirts"], kind: "shirt", price: 3900,
     colours: [C.camel, C.charcoal], sizes: MENS, flags: ["newArrival"], availability: "OUT_OF_STOCK",
   },
+  {
+    id: "p19", name: "Men's Cotton Kurta Set", slug: "mens-cotton-kurta-set", sku: "KS-MEW-019",
+    category: ["men-ethnic-wear", "Ethnic Wear"], kind: "kurta", price: 3950,
+    colours: [C.white, C.sand], sizes: MENS, flags: ["trending"], tags: ["festive"],
+  },
+  {
+    id: "p20", name: "Oversized Denim Jacket", slug: "oversized-denim-jacket", sku: "KS-WJK-020",
+    category: ["women-jackets", "Jackets"], kind: "jacket", price: 4600, original: 5400,
+    colours: [C.indigo, C.lightWash], sizes: APPAREL, flags: ["trending"], tags: ["denim", "layering"],
+  },
+  {
+    id: "p21", name: "Relaxed Fleece Joggers", slug: "relaxed-fleece-joggers", sku: "KS-MTR-021",
+    category: ["men-trousers", "Trousers"], kind: "trousers", price: 2100, original: 2600,
+    colours: [C.charcoal, C.oat], sizes: MENS, tags: ["winter", "loungewear"],
+  },
+  {
+    id: "p22", name: "Canvas Market Tote", slug: "canvas-market-tote", sku: "KS-ABG-022",
+    category: ["accessories-bags", "Bags"], kind: "bag", price: 1450, original: 1800,
+    colours: [C.cream, C.black], sizes: ONE_SIZE,
+  },
+  {
+    id: "p23", name: "Floral Wrap Dress", slug: "floral-wrap-dress", sku: "KS-WDR-023",
+    category: ["women-dresses", "Dresses"], kind: "dress", price: 3300,
+    colours: [C.rust, C.navy], sizes: APPAREL, flags: ["trending"],
+  },
+  {
+    id: "p24", name: "Canvas Low-Top Sneakers", slug: "canvas-low-top-sneakers", sku: "KS-FSN-024",
+    category: ["footwear-sneakers", "Sneakers"], kind: "sneaker", price: 2800, original: 3400,
+    colours: [C.white, C.navy], sizes: SHOES,
+  },
 ];
 
 export const demoProducts: ProductSummary[] = seeds.map(build);

@@ -1,12 +1,11 @@
 import { ProductCard } from "@/features/catalog/components/product-card";
-import { getProductsForSource } from "@/features/catalog/services/catalog.service";
+import type { ProductSummary } from "@/features/catalog/models/product.model";
 import type { ProductRailSection } from "../../models/homepage.model";
 import { ProductCarousel } from "../product-carousel";
 import { SectionHeader } from "../section-header";
 
 /** New Arrivals, Best Sellers, Trending, Special Offers: one component, configured as grid or carousel. */
-export async function ProductRail({ section }: { section: ProductRailSection }) {
-  const products = await getProductsForSource(section.source, section.limit);
+export function ProductRail({ section, products }: { section: ProductRailSection; products: ProductSummary[] }) {
   if (products.length === 0) return null;
 
   const cards = products.map((product) => <ProductCard key={product.id} product={product} />);
