@@ -23,6 +23,8 @@ export type Store = {
   name: string;
   tagline: string;
   announcements: string[];
+  /** Quick search chips shown when the search island opens. */
+  popularSearches: string[];
   navigation: NavItem[];
   social: SocialChannels;
   contact: { phone: string; email: string; address: string };

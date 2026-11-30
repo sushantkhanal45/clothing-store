@@ -1,26 +1,28 @@
+import { getSearchIndex } from "@/features/catalog/services/catalog.service";
+import { SearchIsland } from "@/features/search/components/search-island";
 import type { Store } from "@/features/store/models/store.model";
 import { CategoryNav } from "./category-nav";
 import { CartLink, WishlistLink } from "./header-actions";
 import { MobileMenu } from "./mobile-menu";
-import { MobileSearch } from "./mobile-search";
-import { SearchForm } from "./search-form";
 import { StoreLogo } from "./store-logo";
 
 /**
- * Storefront header.
- * Mobile (<1024px): logo · search · cart · menu, with the bottom nav carrying Home/Shop/Wishlist/Cart.
- * Desktop: logo · search bar · wishlist · cart, then the category bar with mega menus.
+ * Storefront header. Each control lives in exactly one place per breakpoint:
+ * - Mobile (<1024px): logo · search island · menu. Cart and wishlist live in the bottom tab bar.
+ * - Desktop: logo · search island · wishlist · cart, then the category bar with mega menus.
  */
-export function SiteHeader({ store }: { store: Store }) {
+export async function SiteHeader({ store }: { store: Store }) {
+  const searchIndex = await getSearchIndex();
+  const categories = store.navigation.map(({ label, href }) => ({ label, href }));
+  const search = { items: searchIndex, popularSearches: store.popularSearches, categories };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85">
       {/* Mobile */}
-      <div className="container-page relative flex h-[var(--header-height)] items-center justify-between gap-2 pr-1.5 lg:hidden">
+      <div className="container-page flex h-[var(--header-height)] items-center justify-between gap-2 pr-1.5 lg:hidden">
         <StoreLogo name={store.name} href="/" />
-        <div className="flex items-center">
-          <MobileSearch />
-          <CartLink />
+        <div className="flex items-center gap-1">
+          <SearchIsland variant="mobile" {...search} />
           <MobileMenu items={store.navigation} social={store.social} storeName={store.name} />
         </div>
       </div>
@@ -30,7 +32,9 @@ export function SiteHeader({ store }: { store: Store }) {
         <div className="w-56 shrink-0">
           <StoreLogo name={store.name} href="/" />
         </div>
-        <SearchForm action="/search" className="mx-auto w-full max-w-xl flex-1" />
+        <div className="flex flex-1 justify-center">
+          <SearchIsland variant="desktop" {...search} />
+        </div>
         <div className="flex w-56 shrink-0 items-center justify-end gap-1">
           <WishlistLink />
           <CartLink />

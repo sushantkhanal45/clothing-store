@@ -1,6 +1,7 @@
 import "server-only";
 import { demoProducts } from "@/data/demo/products";
 import type { ProductSource as SectionProductSource } from "@/features/home/models/homepage.model";
+import type { SearchItem } from "@/features/search/models/search.model";
 import type { ProductSummary } from "../models/product.model";
 
 /** Products customers may see: drafts and archived items never leave the backend. */
@@ -32,6 +33,23 @@ export async function getProductsForSource(source: SectionProductSource, limit: 
       break;
   }
   return selected.slice(0, limit);
+}
+
+/** Compact index for instant search suggestions in the header. */
+export async function getSearchIndex(): Promise<SearchItem[]> {
+  "use cache";
+  const products = await getProducts();
+  return products.map((product) => ({
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    categoryName: product.categoryName,
+    sellingPrice: product.sellingPrice,
+    originalPrice: product.originalPrice,
+    image: product.images[0],
+    keywords: [...product.tags, ...product.colours.map((colour) => colour.name), product.categorySlug.replace(/-/g, " ")],
+    trending: product.flags.trending,
+  }));
 }
 
 export async function getProductsByIds(ids: string[]): Promise<ProductSummary[]> {
