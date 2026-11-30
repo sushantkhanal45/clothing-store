@@ -1,4 +1,5 @@
 import type { HomepageSection } from "../models/homepage.model";
+import { BrandStory } from "../components/sections/brand-story";
 import { CampaignBanner } from "../components/sections/campaign-banner";
 import { CategoryTiles } from "../components/sections/category-tiles";
 import { FeaturedCollection } from "../components/sections/featured-collection";
@@ -24,6 +25,8 @@ function renderSection(section: HomepageSection) {
       return <ShopTheLook section={section} />;
     case "instagram":
       return <InstagramGallery section={section} />;
+    case "brand-story":
+      return <BrandStory section={section} />;
   }
 }
 

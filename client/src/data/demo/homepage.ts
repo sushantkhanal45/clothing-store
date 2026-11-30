@@ -130,6 +130,15 @@ export const demoHomepage: HomepageConfiguration = {
       ],
     },
     {
+      id: "brand-story",
+      type: "brand-story",
+      enabled: false,
+      eyebrow: "Our story",
+      heading: "Made in the valley",
+      body: "Kapada Studio started in a small Lalitpur workshop. Every piece is cut and finished by local tailors.",
+      cta: { label: "About us", href: "/about" },
+    },
+    {
       id: "instagram",
       type: "instagram",
       enabled: true,
