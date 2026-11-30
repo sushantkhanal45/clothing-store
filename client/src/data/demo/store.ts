@@ -13,6 +13,7 @@ export const demoStore: Store = {
     "Cash on delivery available across Nepal",
     "Order on WhatsApp: we reply within minutes",
   ],
+  popularSearches: ["Kurta set", "Jeans", "Hoodie", "Linen shirt", "Sneakers", "Festive"],
   social: { whatsapp: "9779800000000", instagram: "kapada.studio", facebook: "kapadastudio" },
   contact: { phone: "+977 980-0000000", email: "hello@example.com", address: "Jhamsikhel, Lalitpur" },
   navigation: [
