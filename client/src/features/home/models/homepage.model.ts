@@ -1,0 +1,116 @@
+import type { GarmentKind, MerchandisingFlag } from "@/features/catalog/models/product.model";
+
+/**
+ * Homepage configuration (HomepageConfiguration model).
+ * Super Admin toggles, reorders and edits these sections; the storefront renders
+ * only enabled ones, in order. Nothing promotional is hardcoded in components.
+ */
+
+export type CampaignMedia = {
+  /** Uploaded banners (desktop and mobile crops). */
+  desktopUrl?: string;
+  mobileUrl?: string;
+  alt: string;
+  /** Demo fallback composition when no banner has been uploaded. */
+  art?: { kind: GarmentKind; colour: string }[];
+};
+
+export type Cta = { label: string; href: string };
+
+export type ProductSource =
+  | { kind: "flag"; flag: MerchandisingFlag }
+  | { kind: "collection"; collectionSlug: string }
+  | { kind: "manual"; productIds: string[] };
+
+type SectionBase = { id: string; enabled: boolean };
+
+export type HeroSection = SectionBase & {
+  type: "hero";
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  primaryCta: Cta;
+  secondaryCta?: Cta;
+  media: CampaignMedia;
+  tone: "editorial" | "inverse" | "surface";
+  /** Small shoppable tag on the visual. */
+  spotlightProductId?: string;
+};
+
+export type CategoryTilesSection = SectionBase & {
+  type: "category-tiles";
+  heading: string;
+  tiles: { label: string; href: string; art: { kind: GarmentKind; colour: string; backdrop: string } }[];
+};
+
+export type ProductRailSection = SectionBase & {
+  type: "product-rail";
+  heading: string;
+  eyebrow?: string;
+  source: ProductSource;
+  limit: number;
+  layout: "grid" | "carousel";
+  viewAll?: Cta;
+  /** Optional promo label beside the heading, e.g. "Up to 25% off". */
+  badge?: string;
+};
+
+export type FeaturedCollectionSection = SectionBase & {
+  type: "featured-collection";
+  eyebrow: string;
+  heading: string;
+  body: string;
+  cta: Cta;
+  media: CampaignMedia;
+  source: ProductSource;
+  limit: number;
+};
+
+export type CampaignBannerSection = SectionBase & {
+  type: "campaign-banner";
+  eyebrow: string;
+  heading: string;
+  body: string;
+  cta: Cta;
+  label?: string;
+  media: CampaignMedia;
+  tone: "editorial" | "inverse";
+};
+
+export type ShopTheLookSection = SectionBase & {
+  type: "shop-the-look";
+  eyebrow: string;
+  heading: string;
+  media: CampaignMedia;
+  /** Hotspot positions are percentages of the visual. */
+  items: { productId: string; x: number; y: number }[];
+};
+
+export type InstagramSection = SectionBase & {
+  type: "instagram";
+  heading: string;
+  handle: string;
+  posts: { href: string; alt: string; art: { kind: GarmentKind; colour: string; backdrop: string } }[];
+};
+
+export type BrandStorySection = SectionBase & {
+  type: "brand-story";
+  eyebrow: string;
+  heading: string;
+  body: string;
+  cta?: Cta;
+};
+
+export type HomepageSection =
+  | HeroSection
+  | CategoryTilesSection
+  | ProductRailSection
+  | FeaturedCollectionSection
+  | CampaignBannerSection
+  | ShopTheLookSection
+  | InstagramSection
+  | BrandStorySection;
+
+export type HomepageConfiguration = {
+  sections: HomepageSection[];
+};

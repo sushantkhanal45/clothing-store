@@ -1,0 +1,28 @@
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { ProductArt } from "@/features/catalog/components/garment-art";
+import type { CategoryTilesSection } from "../../models/homepage.model";
+import { SectionHeader } from "../section-header";
+
+export function CategoryTiles({ section }: { section: CategoryTilesSection }) {
+  return (
+    <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
+      <SectionHeader id={`${section.id}-title`} heading={section.heading} />
+      <ul className="scroll-row -mx-4 scroll-px-4 gap-3 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-6 lg:gap-5 lg:overflow-visible lg:px-0">
+        {section.tiles.map((tile) => (
+          <li key={tile.href} className="w-[38%] shrink-0 sm:w-[26%] lg:w-auto">
+            <Link href={tile.href} className="group block">
+              <div className="relative aspect-[3/4] overflow-hidden">
+                <ProductArt {...tile.art} className="transition-transform duration-700 ease-out group-hover:scale-[1.04]" />
+              </div>
+              <p className="mt-2.5 flex items-center justify-between gap-2 text-[0.8125rem] font-semibold sm:text-sm">
+                {tile.label}
+                <ArrowRight aria-hidden="true" className="size-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+              </p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
