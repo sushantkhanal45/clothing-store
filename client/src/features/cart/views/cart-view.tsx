@@ -2,6 +2,7 @@
 
 import { Minus, Plus, ShieldCheck, ShoppingBag, Trash2, Truck } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { CART_MAX_QUANTITY } from "@/constants/app";
 import { ROUTES } from "@/constants/routes";
@@ -15,6 +16,7 @@ import { useCart } from "../view-models/use-cart";
 export function CartView({ delivery }: { delivery: DeliverySettings }) {
   const cart = useCart();
   const hydrated = useHydrated();
+  const [confirmClear, setConfirmClear] = useState(false);
 
   if (!hydrated) return <div className="min-h-[50vh]" aria-busy="true" />;
 
@@ -45,6 +47,41 @@ export function CartView({ delivery }: { delivery: DeliverySettings }) {
   return (
     <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
       <section aria-label="Cart items" className="lg:col-span-8">
+        <div className="flex min-h-10 items-center justify-between gap-3 pb-3">
+          <p className="text-sm text-muted-foreground tabular">
+            {cart.count} {cart.count === 1 ? "item" : "items"}
+          </p>
+          {confirmClear ? (
+            <div className="flex items-center gap-2" role="group" aria-label="Confirm clearing the cart">
+              <span className="text-xs font-semibold">Remove all items?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  cart.clear();
+                  setConfirmClear(false);
+                }}
+                className="h-9 rounded-full bg-danger px-4 text-xs font-semibold text-white hover:bg-danger/90"
+              >
+                Yes, clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="h-9 rounded-full border border-border-strong px-4 text-xs font-semibold hover:border-foreground"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="inline-flex h-9 items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-danger"
+            >
+              <Trash2 className="size-3.5" /> Clear cart
+            </button>
+          )}
+        </div>
         <ul className="divide-y divide-border border-y border-border">
           {cart.items.map((line) => (
             <li key={line.variantId} className="flex gap-4 py-5">

@@ -1,6 +1,7 @@
 import "server-only";
 import { ROUTES } from "@/constants/routes";
 import type { Store } from "@/features/store/models/store.model";
+import { socialLinks } from "./social.config";
 
 /**
  * CLIENT SETTINGS: edit this file when setting up a new client.
@@ -19,12 +20,7 @@ export const storeConfig: Store = {
     "Order on WhatsApp: we reply within minutes",
   ],
   popularSearches: ["Kurta set", "Jeans", "Hoodie", "Linen shirt", "Sneakers", "Festive"],
-  // Placeholder links until the client gives their own accounts.
-  social: {
-    whatsapp: "https://wa.me/",
-    instagram: "https://www.instagram.com/accounts/login/",
-    facebook: "https://www.facebook.com/login/",
-  },
+  social: socialLinks, // edit in ./social.config.ts
   contact: {
     phone: "+977 980-0000000",
     email: "hello@example.com",

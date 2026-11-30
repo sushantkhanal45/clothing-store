@@ -72,6 +72,8 @@ export type ProductSummary = {
   source: ProductSource;
   flags: MerchandisingFlags;
   tags: string[];
+  /** Optional Instagram/Facebook video showing every colour. Photos show the first colour only. */
+  colourVideoUrl?: string;
   /** Product page copy. */
   description: string;
   /** Short bullet points: fabric, fit, care. */

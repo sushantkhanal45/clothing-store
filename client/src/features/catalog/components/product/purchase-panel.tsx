@@ -11,6 +11,7 @@ import { ROUTES } from "@/constants/routes";
 import { useCart, useWishlist } from "@/features/cart/view-models/use-cart";
 import { whatsappLink } from "@/lib/social";
 import { cn } from "@/lib/cn";
+import { ColourVideoNote } from "../colour-video-note";
 import { formatNPR } from "@/lib/money";
 import type { ProductSummary } from "../../models/product.model";
 import { Price } from "../price";
@@ -120,6 +121,7 @@ export function PurchasePanel({ product, whatsapp }: PurchasePanelProps) {
               />
             ))}
           </div>
+          <ColourVideoNote colours={product.colours} videoUrl={product.colourVideoUrl} className="mt-3" />
         </fieldset>
       )}
 

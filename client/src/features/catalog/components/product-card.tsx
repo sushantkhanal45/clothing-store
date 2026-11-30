@@ -6,6 +6,7 @@ import { ColourSwatches } from "./colour-swatches";
 import { Price } from "./price";
 import { ProductMedia } from "./product-media";
 import { QuickAdd } from "./quick-add";
+import { QuickAddSheet } from "./quick-add-sheet";
 import { WishlistButton } from "./wishlist-button";
 import { ROUTES } from "@/constants/routes";
 
@@ -27,7 +28,7 @@ function badgesFor(product: ProductSummary) {
 }
 
 /**
- * Product card. Server-rendered; only the wishlist toggle and desktop quick-add hydrate.
+ * Product card. Server-rendered; only the wishlist toggle and quick-add (desktop hover panel, mobile sheet) hydrate.
  * The whole card is one link (stretched from the product name) for clean screen-reader output.
  */
 export function ProductCard({
@@ -77,7 +78,12 @@ export function ProductCard({
         )}
 
         <WishlistButton productId={product.id} productName={product.name} className="absolute top-0.5 right-0.5 z-20" />
-        {orderable && <QuickAdd product={product} />}
+        {orderable && (
+          <>
+            <QuickAdd product={product} />
+            <QuickAddSheet product={product} />
+          </>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 pt-3">
