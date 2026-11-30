@@ -129,5 +129,20 @@ export const demoHomepage: HomepageConfiguration = {
         { productId: "p10", x: 78, y: 56 },
       ],
     },
+    {
+      id: "instagram",
+      type: "instagram",
+      enabled: true,
+      heading: "Seen on Instagram",
+      handle: "kapada.studio",
+      posts: [
+        { href: "https://instagram.com/kapada.studio", alt: "Maroon kurta styled for Tihar", art: { kind: "kurta", colour: "#6E2633", backdrop: "#F1E5E4" } },
+        { href: "https://instagram.com/kapada.studio", alt: "Linen shirt flat lay", art: { kind: "shirt", colour: "#D8C6A8", backdrop: "#F5F2ED" } },
+        { href: "https://instagram.com/kapada.studio", alt: "Violet oversized tee", art: { kind: "tshirt", colour: "#6D3CCB", backdrop: "#EFE9FA" } },
+        { href: "https://instagram.com/kapada.studio", alt: "Cream chunky sneakers", art: { kind: "sneaker", colour: "#EDE3D1", backdrop: "#7A563F" } },
+        { href: "https://instagram.com/kapada.studio", alt: "Champagne satin skirt", art: { kind: "skirt", colour: "#E3CFAE", backdrop: "#191919" } },
+        { href: "https://instagram.com/kapada.studio", alt: "Washed black cap", art: { kind: "cap", colour: "#232323", backdrop: "#FCE3D5" } },
+      ],
+    },
   ],
 };
