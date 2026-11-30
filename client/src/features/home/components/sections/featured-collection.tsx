@@ -2,13 +2,11 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
 import { GarmentComposition } from "@/features/catalog/components/garment-art";
 import { ProductCard } from "@/features/catalog/components/product-card";
-import { getProductsForSource } from "@/features/catalog/services/catalog.service";
+import type { ProductSummary } from "@/features/catalog/models/product.model";
 import type { FeaturedCollectionSection } from "../../models/homepage.model";
 
 /** Split layout: editorial collection banner beside a 2×2 product grid. */
-export async function FeaturedCollection({ section }: { section: FeaturedCollectionSection }) {
-  const products = await getProductsForSource(section.source, section.limit);
-
+export function FeaturedCollection({ section, products }: { section: FeaturedCollectionSection; products: ProductSummary[] }) {
   return (
     <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
       <div className="grid gap-x-5 gap-y-8 lg:grid-cols-12">
@@ -33,7 +31,6 @@ export async function FeaturedCollection({ section }: { section: FeaturedCollect
             <ProductCard
               key={product.id}
               product={product}
-             
               imageSizes="(min-width: 1024px) 24vw, 48vw"
             />
           ))}

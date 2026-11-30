@@ -1,0 +1,16 @@
+import type { ProductSource } from "@/features/home/models/homepage.model";
+import type { ProductSummary } from "../models/product.model";
+
+/** All products matching a section's product source, in catalogue (or hand-picked) order. */
+export function selectBySource(products: ProductSummary[], source: ProductSource): ProductSummary[] {
+  switch (source.kind) {
+    case "flag":
+      return products.filter((product) => product.flags[source.flag]);
+    case "manual":
+      return source.productIds
+        .map((id) => products.find((product) => product.id === id))
+        .filter((product): product is ProductSummary => Boolean(product));
+    case "collection":
+      return []; // Collections arrive with the catalogue API.
+  }
+}
