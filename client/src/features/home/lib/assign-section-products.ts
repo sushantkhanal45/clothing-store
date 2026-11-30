@@ -1,9 +1,7 @@
+import { HOMEPAGE_SECTION_MIN_FILL as MIN_FILL } from "@/constants/app";
 import { selectBySource } from "@/features/catalog/lib/select-products";
 import type { ProductSummary } from "@/features/catalog/models/product.model";
 import type { HomepageSection } from "../models/homepage.model";
-
-/** A section never shows fewer cards than this (when enough products match), even if it means repeating. */
-const MIN_FILL = 4;
 
 /**
  * Decides which products each homepage product section shows, top to bottom, so a

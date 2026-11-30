@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
-import { GarmentComposition } from "@/features/catalog/components/garment-art";
 import { cn } from "@/lib/cn";
 import type { CampaignBannerSection } from "../../models/homepage.model";
+import { CampaignVisual } from "../campaign-visual";
 
 const tones = {
   inverse: { block: "bg-inverse text-inverse-foreground", stage: "bg-white/[0.04]" },
@@ -29,8 +29,8 @@ export function CampaignBanner({ section }: { section: CampaignBannerSection }) 
             {section.cta.label}
           </Link>
         </div>
-        <div role="img" aria-label={section.media.alt} className={cn("relative aspect-[4/3] md:aspect-auto md:min-h-[24rem]", tone.stage)}>
-          <GarmentComposition items={section.media.art ?? []} scale={0.82} />
+        <div className={cn("relative aspect-[4/3] md:aspect-auto md:min-h-[24rem]", tone.stage)}>
+          <CampaignVisual media={section.media} sizes="(min-width: 768px) 50vw, 100vw" artScale={0.82} />
         </div>
       </div>
     </section>

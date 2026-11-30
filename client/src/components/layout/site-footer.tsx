@@ -2,6 +2,7 @@ import { MessageCircle, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/icons/brand-icons";
 import type { Store } from "@/features/store/models/store.model";
+import { ROUTES } from "@/constants/routes";
 
 const PROMISES = [
   { icon: Truck, title: "Valley delivery", body: "Free inside Kathmandu Valley over Rs. 3,000" },
@@ -18,18 +19,18 @@ export function SiteFooter({ store }: { store: Store }) {
     {
       title: "Help",
       links: [
-        { label: "Delivery & returns", href: "/policies" },
-        { label: "Size guide", href: "/policies#sizing" },
-        { label: "Contact us", href: "/contact" },
-        { label: "Wishlist", href: "/wishlist" },
+        { label: "Delivery & returns", href: ROUTES.policies },
+        { label: "Size guide", href: `${ROUTES.policies}#sizing` },
+        { label: "Contact us", href: ROUTES.contact },
+        { label: "Wishlist", href: ROUTES.wishlist },
       ],
     },
     {
       title: "About",
       links: [
-        { label: "Our story", href: "/about" },
-        { label: "Privacy policy", href: "/policies#privacy" },
-        { label: "Terms of sale", href: "/policies#terms" },
+        { label: "Our story", href: ROUTES.about },
+        { label: "Privacy policy", href: `${ROUTES.policies}#privacy` },
+        { label: "Terms of sale", href: `${ROUTES.policies}#terms` },
       ],
     },
   ];

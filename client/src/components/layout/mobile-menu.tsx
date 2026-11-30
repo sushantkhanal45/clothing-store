@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/icons/brand-icons";
 import type { NavItem, SocialChannels } from "@/features/store/models/store.model";
 import { cn } from "@/lib/cn";
+import { ROUTES } from "@/constants/routes";
 
 type MobileMenuProps = { items: NavItem[]; social: SocialChannels; storeName: string };
 
@@ -102,9 +103,9 @@ export function MobileMenu({ items, social, storeName }: MobileMenuProps) {
 
             <ul className="grid gap-0.5 border-t border-border px-4 py-4 text-sm text-muted-foreground">
               {[
-                { label: "About us", path: "/about" },
-                { label: "Contact", path: "/contact" },
-                { label: "Delivery & returns", path: "/policies" },
+                { label: "About us", path: ROUTES.about },
+                { label: "Contact", path: ROUTES.contact },
+                { label: "Delivery & returns", path: ROUTES.policies },
               ].map((link) => (
                 <li key={link.path}>
                   <Link href={link.path} onClick={close} className="flex h-10 items-center hover:text-foreground">

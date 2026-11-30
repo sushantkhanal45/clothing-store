@@ -1,0 +1,62 @@
+/**
+ * Every image the storefront uses, in one place. Files live in client/public/images,
+ * so a path like "/images/products/x.jpg" maps to client/public/images/products/x.jpg.
+ *
+ * To change a photo: add the new file under a NEW name and update the path here.
+ * (Next.js caches optimised images by path for hours, so overwriting a file with the
+ * same name can keep showing the old photo; deleting .next/cache/images clears it.)
+ * Cloudinary URLs (https://res.cloudinary.com/...) also work.
+ *
+ * Demo photos are from Unsplash (free licence); sources are listed in docs/image-credits.md.
+ * Replace product photos with the client's own before launch.
+ */
+
+const product = (file: string) => `/images/products/${file}`;
+const campaign = (file: string) => `/images/campaigns/${file}`;
+const lifestyle = (file: string) => `/images/lifestyle/${file}`;
+
+export const IMAGES = {
+  /** Product photos, portrait 3:4 (900 × 1200). */
+  products: {
+    relaxedLinenShirt: product("relaxed-linen-shirt.jpg"),
+    pleatedWideLegTrousers: product("pleated-wide-leg-trousers.jpg"),
+    chikankariCottonKurta: product("chikankari-cotton-kurta.jpg"),
+    tieDyeOversizedTee: product("tie-dye-oversized-tee.jpg"),
+    ribbedKnitMidiDress: product("ribbed-knit-midi-dress.jpg"),
+    heavyweightFleeceHoodie: product("heavyweight-fleece-hoodie.jpg"),
+    straightFitDenimJeans: product("straight-fit-denim-jeans.jpg"),
+    croppedUtilityJacket: product("cropped-utility-jacket.jpg"),
+    everydayChunkySneakers: product("everyday-chunky-sneakers.jpg"),
+    leatherCrossbodyBag: product("leather-crossbody-bag.jpg"),
+    kidsCottonTee: product("kids-cotton-tee.jpg"),
+    floralPrintShawl: product("floral-print-shawl.jpg"),
+    piquePoloShirt: product("pique-polo-shirt.jpg"),
+    suedeChelseaBoots: product("suede-chelsea-boots.jpg"),
+    washedCottonCap: product("washed-cotton-cap.jpg"),
+    satinSlipSkirt: product("satin-slip-skirt.jpg"),
+    glossPufferJacket: product("gloss-puffer-jacket.jpg"),
+    brushedCottonOvershirt: product("brushed-cotton-overshirt.jpg"),
+    mensCottonKurtaSet: product("mens-cotton-kurta-set.jpg"),
+    corduroyCollarDenimJacket: product("corduroy-collar-denim-jacket.jpg"),
+    cargoJoggers: product("cargo-joggers.jpg"),
+    canvasMarketTote: product("canvas-market-tote.jpg"),
+    floralWrapDress: product("floral-wrap-dress.jpg"),
+    canvasHighTopSneakers: product("canvas-high-top-sneakers.jpg"),
+  },
+
+  /** Homepage campaign banners. */
+  campaigns: {
+    heroDesktop: campaign("hero-desktop.jpg"), // landscape 4:3 (1600 × 1200)
+    heroMobile: campaign("hero-mobile.jpg"), // portrait 4:5 (1080 × 1350)
+    festiveEdit: campaign("festive-edit.jpg"), // portrait 4:5 (1000 × 1250)
+    winterSale: campaign("winter-sale.jpg"), // landscape 4:3 (1200 × 900)
+    shopTheLook: campaign("shop-the-look.jpg"), // portrait 4:5 (1000 × 1250)
+  },
+
+  /** Lifestyle shots for category tiles and the Instagram grid. */
+  lifestyle: {
+    bridalLehenga: lifestyle("bridal-lehenga.jpg"), // 3:4
+    knitSweater: lifestyle("knit-sweater.jpg"), // 1:1
+    summerFloralDress: lifestyle("summer-floral-dress.jpg"), // 1:1
+  },
+} as const;

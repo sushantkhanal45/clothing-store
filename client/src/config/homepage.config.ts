@@ -1,44 +1,54 @@
 import "server-only";
+import { IMAGES } from "@/constants/images";
+import { ROUTES } from "@/constants/routes";
 import type { HomepageConfiguration } from "@/features/home/models/homepage.model";
+import { storeConfig } from "./store.config";
 
 /**
  * CLIENT SETTINGS: homepage sections, in display order.
  * Set `enabled: false` to hide a section; edit headings, copy, product sources and limits here.
+ * Photos come from IMAGES (src/constants/images.ts). Leave a photo out to show the drawn fallback (`art`).
  */
+
+const INSTAGRAM_HANDLE = storeConfig.social.instagram ?? "";
+const instagramProfile = `https://instagram.com/${INSTAGRAM_HANDLE}`;
+
 export const homepageConfig: HomepageConfiguration = {
   sections: [
     {
       id: "hero",
       type: "hero",
       enabled: true,
-      tone: "editorial",
+      tone: "inverse",
       eyebrow: "Winter 2026 Collection",
       title: "Layers for the valley cold",
       subtitle: "Soft knits, linen and wool blends, cut for Kathmandu winters. New pieces every week.",
-      primaryCta: { label: "Shop new arrivals", href: "/collections/new-arrivals" },
-      secondaryCta: { label: "Explore women", href: "/categories/women" },
+      primaryCta: { label: "Shop new arrivals", href: ROUTES.collection("new-arrivals") },
+      secondaryCta: { label: "Explore women", href: ROUTES.category("women") },
       media: {
-        alt: "Winter collection: cocoa knit dress, olive utility jacket and oat hoodie",
+        desktopUrl: IMAGES.campaigns.heroDesktop,
+        mobileUrl: IMAGES.campaigns.heroMobile,
+        alt: "Woman in a fur hat and dark winter coat against a snowy sky",
         art: [
           { kind: "dress", colour: "#E9DCCB" },
           { kind: "jacket", colour: "#191919" },
           { kind: "hoodie", colour: "#C9A487" },
         ],
       },
-      spotlightProductId: "p05",
     },
     {
       id: "categories",
       type: "category-tiles",
       enabled: true,
       heading: "Shop by category",
+      viewAll: { label: "View all", href: ROUTES.shop },
       tiles: [
-        { label: "Women", href: "/categories/women", art: { kind: "dress", colour: "#7A563F", backdrop: "#EFE7E0" } },
-        { label: "Men", href: "/categories/men", art: { kind: "shirt", colour: "#2F3E5C", backdrop: "#E7EAEF" } },
-        { label: "Ethnic Wear", href: "/categories/women-ethnic-wear", art: { kind: "kurta", colour: "#6E2633", backdrop: "#F1E5E4" } },
-        { label: "Kids", href: "/categories/kids", art: { kind: "tshirt", colour: "#9CC3DD", backdrop: "#EAF2F7" } },
-        { label: "Footwear", href: "/categories/footwear", art: { kind: "sneaker", colour: "#191919", backdrop: "#ECEAE6" } },
-        { label: "Accessories", href: "/categories/accessories", art: { kind: "bag", colour: "#B07A4E", backdrop: "#F5ECE2" } },
+        { label: "Women", href: ROUTES.category("women"), image: IMAGES.products.pleatedWideLegTrousers },
+        { label: "Men", href: ROUTES.category("men"), image: IMAGES.products.glossPufferJacket },
+        { label: "Ethnic Wear", href: ROUTES.category("women-ethnic-wear"), image: IMAGES.lifestyle.bridalLehenga },
+        { label: "Kids", href: ROUTES.category("kids"), image: IMAGES.products.kidsCottonTee },
+        { label: "Footwear", href: ROUTES.category("footwear"), image: IMAGES.products.suedeChelseaBoots },
+        { label: "Accessories", href: ROUTES.category("accessories"), image: IMAGES.products.leatherCrossbodyBag },
       ],
     },
     {
@@ -50,7 +60,7 @@ export const homepageConfig: HomepageConfiguration = {
       source: { kind: "flag", flag: "newArrival" },
       limit: 8,
       layout: "carousel",
-      viewAll: { label: "View all", href: "/collections/new-arrivals" },
+      viewAll: { label: "View all", href: ROUTES.collection("new-arrivals") },
     },
     {
       id: "best-sellers",
@@ -61,7 +71,7 @@ export const homepageConfig: HomepageConfiguration = {
       source: { kind: "flag", flag: "bestSeller" },
       limit: 4,
       layout: "grid",
-      viewAll: { label: "View all", href: "/collections/best-sellers" },
+      viewAll: { label: "View all", href: ROUTES.collection("best-sellers") },
     },
     {
       id: "featured-festive",
@@ -69,10 +79,11 @@ export const homepageConfig: HomepageConfiguration = {
       enabled: true,
       eyebrow: "Featured collection",
       heading: "The Festive Edit",
-      body: "Dhaka prints, pashmina and satin. Dressing for Dashain, Tihar and every family gathering in between.",
-      cta: { label: "Shop the edit", href: "/collections/festive" },
+      body: "Saris, kurtas, shawls and satin. Dressing for Dashain, Tihar and every family gathering in between.",
+      cta: { label: "Shop the edit", href: ROUTES.collection("festive") },
       media: {
-        alt: "Festive edit: maroon kurta set with camel pashmina shawl",
+        desktopUrl: IMAGES.campaigns.festiveEdit,
+        alt: "Woman in a red and gold sari with traditional jewellery",
         art: [{ kind: "kurta", colour: "#6E2633" }, { kind: "shawl", colour: "#BF9468" }],
       },
       source: { kind: "flag", flag: "featured" },
@@ -87,7 +98,7 @@ export const homepageConfig: HomepageConfiguration = {
       source: { kind: "flag", flag: "trending" },
       limit: 8,
       layout: "carousel",
-      viewAll: { label: "View all", href: "/collections/trending" },
+      viewAll: { label: "View all", href: ROUTES.collection("trending") },
     },
     {
       id: "winter-campaign",
@@ -98,9 +109,10 @@ export const homepageConfig: HomepageConfiguration = {
       eyebrow: "Limited time",
       heading: "Winter layers sale",
       body: "Puffers, overshirts and fleece, marked down for the season. Ends 15 December.",
-      cta: { label: "Shop the sale", href: "/collections/sale" },
+      cta: { label: "Shop the sale", href: ROUTES.collection("sale") },
       media: {
-        alt: "Rust quilted puffer jacket and charcoal hoodie",
+        desktopUrl: IMAGES.campaigns.winterSale,
+        alt: "Woman in a white puffer jacket laughing in a snowy forest",
         art: [{ kind: "jacket", colour: "#A4502C" }, { kind: "hoodie", colour: "#3B3B3D" }],
       },
     },
@@ -114,7 +126,7 @@ export const homepageConfig: HomepageConfiguration = {
       source: { kind: "flag", flag: "onSale" },
       limit: 8,
       layout: "carousel",
-      viewAll: { label: "View sale", href: "/collections/sale" },
+      viewAll: { label: "View sale", href: ROUTES.collection("sale") },
     },
     {
       id: "shop-the-look",
@@ -123,13 +135,14 @@ export const homepageConfig: HomepageConfiguration = {
       eyebrow: "Shop the look",
       heading: "Weekend in Jhamsikhel",
       media: {
-        alt: "Outfit: olive utility jacket, black wide-leg trousers and tan crossbody bag",
+        desktopUrl: IMAGES.campaigns.shopTheLook,
+        alt: "Outfit: olive utility jacket over a white tee with light denim jeans",
         art: [{ kind: "jacket", colour: "#6B6A45" }, { kind: "trousers", colour: "#232323" }, { kind: "bag", colour: "#B07A4E" }],
       },
+      // Hotspot positions are percentages of the photo.
       items: [
-        { productId: "p08", x: 24, y: 40 },
-        { productId: "p02", x: 52, y: 30 },
-        { productId: "p10", x: 78, y: 56 },
+        { productId: "p08", x: 68, y: 62 },
+        { productId: "p07", x: 48, y: 95 },
       ],
     },
     {
@@ -139,21 +152,21 @@ export const homepageConfig: HomepageConfiguration = {
       eyebrow: "Our story",
       heading: "Made in the valley",
       body: "Kapada Studio started in a small Lalitpur workshop. Every piece is cut and finished by local tailors.",
-      cta: { label: "About us", href: "/about" },
+      cta: { label: "About us", href: ROUTES.about },
     },
     {
       id: "instagram",
       type: "instagram",
       enabled: true,
       heading: "Seen on Instagram",
-      handle: "kapada.studio",
+      handle: INSTAGRAM_HANDLE,
       posts: [
-        { href: "https://instagram.com/kapada.studio", alt: "Maroon kurta styled for Tihar", art: { kind: "kurta", colour: "#6E2633", backdrop: "#F1E5E4" } },
-        { href: "https://instagram.com/kapada.studio", alt: "Linen shirt flat lay", art: { kind: "shirt", colour: "#D8C6A8", backdrop: "#F5F2ED" } },
-        { href: "https://instagram.com/kapada.studio", alt: "Violet oversized tee", art: { kind: "tshirt", colour: "#6D3CCB", backdrop: "#EFE9FA" } },
-        { href: "https://instagram.com/kapada.studio", alt: "Cream chunky sneakers", art: { kind: "sneaker", colour: "#EDE3D1", backdrop: "#7A563F" } },
-        { href: "https://instagram.com/kapada.studio", alt: "Champagne satin skirt", art: { kind: "skirt", colour: "#E3CFAE", backdrop: "#191919" } },
-        { href: "https://instagram.com/kapada.studio", alt: "Washed black cap", art: { kind: "cap", colour: "#232323", backdrop: "#FCE3D5" } },
+        { href: instagramProfile, alt: "Cream knit sweater", image: IMAGES.lifestyle.knitSweater },
+        { href: instagramProfile, alt: "Floral summer dress", image: IMAGES.lifestyle.summerFloralDress },
+        { href: instagramProfile, alt: "Red and gold sari for the festive season", image: IMAGES.campaigns.festiveEdit },
+        { href: instagramProfile, alt: "Tan suede chelsea boots", image: IMAGES.products.suedeChelseaBoots },
+        { href: instagramProfile, alt: "Champagne satin skirt styled for evening", image: IMAGES.products.satinSlipSkirt },
+        { href: instagramProfile, alt: "Charcoal fleece hoodie on a sunny day", image: IMAGES.products.heavyweightFleeceHoodie },
       ],
     },
   ],

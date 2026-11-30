@@ -7,6 +7,7 @@ import { Price } from "./price";
 import { ProductMedia } from "./product-media";
 import { QuickAdd } from "./quick-add";
 import { WishlistButton } from "./wishlist-button";
+import { ROUTES } from "@/constants/routes";
 
 type ProductCardProps = {
   product: ProductSummary;
@@ -36,7 +37,7 @@ export function ProductCard({
   className,
 }: ProductCardProps) {
   const [primary, secondary] = product.images;
-  const href = `/products/${product.slug}`;
+  const href = ROUTES.product(product.slug);
   const orderable = product.availability === "ACTIVE";
   const badges = badgesFor(product);
 

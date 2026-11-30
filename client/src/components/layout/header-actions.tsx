@@ -4,6 +4,7 @@ import { Heart, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useCart, useWishlist } from "@/features/cart/view-models/use-cart";
 import { cn } from "@/lib/cn";
+import { ROUTES } from "@/constants/routes";
 
 const iconLink =
   "relative grid size-11 place-items-center text-foreground transition-colors hover:text-accent [&_svg]:size-[1.3rem]";
@@ -29,7 +30,7 @@ export function CountBadge({ count, bumpKey, className }: { count: number; bumpK
 export function CartLink({ className }: { className?: string }) {
   const cart = useCart();
   return (
-    <Link href="/cart" className={cn(iconLink, className)} aria-label={`Cart, ${cart.count} ${cart.count === 1 ? "item" : "items"}`}>
+    <Link href={ROUTES.cart} className={cn(iconLink, className)} aria-label={`Cart, ${cart.count} ${cart.count === 1 ? "item" : "items"}`}>
       <ShoppingBag strokeWidth={1.6} />
       <CountBadge count={cart.count} bumpKey={cart.lastAddedAt || undefined} />
     </Link>
@@ -39,7 +40,7 @@ export function CartLink({ className }: { className?: string }) {
 export function WishlistLink({ className }: { className?: string }) {
   const wishlist = useWishlist();
   return (
-    <Link href="/wishlist" className={cn(iconLink, className)} aria-label={`Wishlist, ${wishlist.count} saved`}>
+    <Link href={ROUTES.wishlist} className={cn(iconLink, className)} aria-label={`Wishlist, ${wishlist.count} saved`}>
       <Heart strokeWidth={1.6} />
       <CountBadge count={wishlist.count} />
     </Link>

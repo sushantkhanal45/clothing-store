@@ -1,8 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { CART_MAX_QUANTITY as MAX_QUANTITY, STORAGE_KEYS } from "@/constants/app";
 import type { CartItem } from "../models/cart.model";
-
-const MAX_QUANTITY = 10;
 
 type CartState = {
   items: CartItem[];
@@ -41,7 +40,7 @@ export const useCartStore = create<CartState>()(
       clear: () => set({ items: [] }),
     }),
     {
-      name: "cart",
+      name: STORAGE_KEYS.cart,
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ items: state.items }),

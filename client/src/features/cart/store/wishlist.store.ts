@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { STORAGE_KEYS } from "@/constants/app";
 
 type WishlistState = {
   ids: string[];
@@ -15,6 +16,6 @@ export const useWishlistStore = create<WishlistState>()(
           ids: state.ids.includes(productId) ? state.ids.filter((id) => id !== productId) : [...state.ids, productId],
         })),
     }),
-    { name: "wishlist", version: 1, storage: createJSONStorage(() => localStorage) },
+    { name: STORAGE_KEYS.wishlist, version: 1, storage: createJSONStorage(() => localStorage) },
   ),
 );

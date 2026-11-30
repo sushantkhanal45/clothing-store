@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
+import { ROUTES } from "@/constants/routes";
 
 export function ComingSoonView() {
   return (
@@ -10,7 +11,7 @@ export function ComingSoonView() {
         <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted-foreground">
           We&apos;re still building this part of the store. In the meantime, the homepage has our latest pieces.
         </p>
-        <Link href="/" className={buttonClasses({ className: "mt-7" })}>
+        <Link href={ROUTES.home} className={buttonClasses({ className: "mt-7" })}>
           Back to homepage
         </Link>
       </div>

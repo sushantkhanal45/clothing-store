@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
-import { GarmentComposition } from "@/features/catalog/components/garment-art";
 import { ProductCard } from "@/features/catalog/components/product-card";
 import type { ProductSummary } from "@/features/catalog/models/product.model";
 import type { FeaturedCollectionSection } from "../../models/homepage.model";
+import { CampaignVisual } from "../campaign-visual";
 
 /** Split layout: editorial collection banner beside a 2×2 product grid. */
 export function FeaturedCollection({ section, products }: { section: FeaturedCollectionSection; products: ProductSummary[] }) {
@@ -11,9 +11,12 @@ export function FeaturedCollection({ section, products }: { section: FeaturedCol
     <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
       <div className="grid gap-x-5 gap-y-8 lg:grid-cols-12">
         <div className="relative flex min-h-[26rem] flex-col justify-end overflow-hidden bg-editorial text-editorial-foreground sm:min-h-[30rem] lg:col-span-6 lg:min-h-0">
-          <div role="img" aria-label={section.media.alt} className="absolute inset-x-0 top-0 bottom-[42%] lg:bottom-[34%]">
-            <GarmentComposition items={section.media.art ?? []} scale={0.72} />
-          </div>
+          <CampaignVisual
+            media={section.media}
+            sizes="(min-width: 1024px) 45vw, 100vw"
+            artScale={0.72}
+            artClassName="bottom-[42%] lg:bottom-[34%]"
+          />
           <div className="relative bg-gradient-to-t from-editorial via-editorial/95 to-transparent p-6 pt-16 sm:p-8 sm:pt-20 lg:p-10">
             <p className="eyebrow opacity-80">{section.eyebrow}</p>
             <h2 id={`${section.id}-title`} className="heading-display mt-2 text-display-md">

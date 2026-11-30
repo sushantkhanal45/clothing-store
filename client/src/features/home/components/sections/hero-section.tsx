@@ -1,12 +1,12 @@
 import { ArrowUpRight } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
-import { GarmentComposition } from "@/features/catalog/components/garment-art";
 import { getProductsByIds } from "@/features/catalog/services/catalog.service";
+import { ROUTES } from "@/constants/routes";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
 import type { HeroSection as HeroConfig } from "../../models/homepage.model";
+import { CampaignVisual } from "../campaign-visual";
 
 /**
  * Per-tone colours. On mobile/tablet the copy sits on the visual, so it takes the
@@ -45,21 +45,19 @@ export async function HeroSection({ section }: { section: HeroConfig }) {
             tone.visual,
           )}
         >
-          {section.media.desktopUrl || section.media.mobileUrl ? (
-            <picture>
-              {section.media.desktopUrl && <source media="(min-width: 1024px)" srcSet={section.media.desktopUrl} />}
-              <Image src={(section.media.mobileUrl ?? section.media.desktopUrl)!} alt={section.media.alt} fill priority sizes="(min-width:1024px) 58vw, 100vw" className="object-cover" />
-            </picture>
-          ) : (
-            // Garments sit in the top part on mobile, leaving room for the overlaid copy.
-            <div role="img" aria-label={section.media.alt} className="absolute inset-x-0 top-0 bottom-[40%] sm:bottom-[30%] lg:bottom-0">
-              <GarmentComposition items={section.media.art ?? []} scale={0.86} />
-            </div>
-          )}
+          {/* Landscape crop from 640px (tablet frames are landscape); drawn garments leave room for overlaid copy on mobile. */}
+          <CampaignVisual
+            media={section.media}
+            sizes="(min-width: 1024px) 58vw, 100vw"
+            priority
+            desktopFrom="(min-width: 640px)"
+            artScale={0.86}
+            artClassName="bottom-[40%] sm:bottom-[30%] lg:bottom-0"
+          />
 
           {spotlight && (
             <Link
-              href={`/products/${spotlight.slug}`}
+              href={ROUTES.product(spotlight.slug)}
               className="group absolute top-3 right-3 z-20 flex max-w-[13rem] max-sm:hidden items-center gap-3 bg-background/95 py-2 pr-2.5 pl-3 text-foreground backdrop-blur-sm transition-colors hover:bg-background lg:top-auto lg:right-6 lg:bottom-6 lg:max-w-[15rem] lg:py-2.5 lg:pr-3 lg:pl-3.5"
             >
               <span className="min-w-0">

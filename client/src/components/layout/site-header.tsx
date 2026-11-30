@@ -5,6 +5,7 @@ import { CategoryNav } from "./category-nav";
 import { CartLink, WishlistLink } from "./header-actions";
 import { MobileMenu } from "./mobile-menu";
 import { StoreLogo } from "./store-logo";
+import { ROUTES } from "@/constants/routes";
 
 /**
  * Storefront header. Each control lives in exactly one place per breakpoint:
@@ -20,7 +21,7 @@ export async function SiteHeader({ store }: { store: Store }) {
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85">
       {/* Mobile */}
       <div className="container-page flex h-[var(--header-height)] items-center justify-between gap-2 pr-1.5 lg:hidden">
-        <StoreLogo name={store.name} href="/" />
+        <StoreLogo name={store.name} href={ROUTES.home} />
         <div className="flex items-center gap-1">
           <SearchIsland variant="mobile" {...search} />
           <MobileMenu items={store.navigation} social={store.social} storeName={store.name} />
@@ -30,7 +31,7 @@ export async function SiteHeader({ store }: { store: Store }) {
       {/* Desktop */}
       <div className="container-page hidden h-[var(--header-height)] items-center gap-8 lg:flex">
         <div className="w-56 shrink-0">
-          <StoreLogo name={store.name} href="/" />
+          <StoreLogo name={store.name} href={ROUTES.home} />
         </div>
         <div className="flex flex-1 justify-center">
           <SearchIsland variant="desktop" {...search} />

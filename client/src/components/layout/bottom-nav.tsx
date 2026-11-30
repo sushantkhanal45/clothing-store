@@ -6,14 +6,15 @@ import { usePathname } from "next/navigation";
 import { useCart, useWishlist } from "@/features/cart/view-models/use-cart";
 import { cn } from "@/lib/cn";
 import { CountBadge } from "./header-actions";
+import { ROUTES } from "@/constants/routes";
 
 type Tab = { label: string; path: string; icon: LucideIcon; count?: "cart" | "wishlist" };
 
 const TABS: Tab[] = [
-  { label: "Home", path: "/", icon: House },
-  { label: "Shop", path: "/shop", icon: LayoutGrid },
-  { label: "Wishlist", path: "/wishlist", icon: Heart, count: "wishlist" },
-  { label: "Cart", path: "/cart", icon: ShoppingBag, count: "cart" },
+  { label: "Home", path: ROUTES.home, icon: House },
+  { label: "Shop", path: ROUTES.shop, icon: LayoutGrid },
+  { label: "Wishlist", path: ROUTES.wishlist, icon: Heart, count: "wishlist" },
+  { label: "Cart", path: ROUTES.cart, icon: ShoppingBag, count: "cart" },
 ];
 
 function BottomNavBar({ activePath }: { activePath: string | null }) {
@@ -28,7 +29,7 @@ function BottomNavBar({ activePath }: { activePath: string | null }) {
       <ul className="grid h-[var(--bottom-nav-height)] grid-cols-4">
         {TABS.map((tab) => {
           const target = tab.path;
-          const active = activePath !== null && (tab.path === "/" ? activePath === target : activePath.startsWith(target));
+          const active = activePath !== null && (tab.path === ROUTES.home ? activePath === target : activePath.startsWith(target));
           const Icon = tab.icon;
           const count = tab.count === "cart" ? cart.count : tab.count === "wishlist" ? wishlist.count : 0;
           return (

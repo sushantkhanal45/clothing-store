@@ -7,7 +7,7 @@ import type { GarmentKind, MerchandisingFlag } from "@/features/catalog/models/p
  */
 
 export type CampaignMedia = {
-  /** Uploaded banners (desktop and mobile crops). */
+  /** Photos (paths from IMAGES in src/constants/images.ts). A mobile crop is optional. */
   desktopUrl?: string;
   mobileUrl?: string;
   alt: string;
@@ -40,7 +40,9 @@ export type HeroSection = SectionBase & {
 export type CategoryTilesSection = SectionBase & {
   type: "category-tiles";
   heading: string;
-  tiles: { label: string; href: string; art: { kind: GarmentKind; colour: string; backdrop: string } }[];
+  viewAll?: Cta;
+  /** Each tile shows `image` when set, otherwise the drawn `art`. */
+  tiles: { label: string; href: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop: string } }[];
 };
 
 export type ProductRailSection = SectionBase & {
@@ -90,7 +92,8 @@ export type InstagramSection = SectionBase & {
   type: "instagram";
   heading: string;
   handle: string;
-  posts: { href: string; alt: string; art: { kind: GarmentKind; colour: string; backdrop: string } }[];
+  /** Each post shows `image` when set, otherwise the drawn `art`. */
+  posts: { href: string; alt: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop: string } }[];
 };
 
 export type BrandStorySection = SectionBase & {

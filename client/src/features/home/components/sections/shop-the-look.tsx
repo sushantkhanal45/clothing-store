@@ -1,31 +1,39 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { GarmentComposition } from "@/features/catalog/components/garment-art";
 import { Price } from "@/features/catalog/components/price";
 import { ProductMedia } from "@/features/catalog/components/product-media";
 import { getProductsByIds } from "@/features/catalog/services/catalog.service";
+import { ROUTES } from "@/constants/routes";
+import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
 import type { ShopTheLookSection } from "../../models/homepage.model";
+import { CampaignVisual } from "../campaign-visual";
 
 /** Styled outfit with numbered hotspots, and the pieces listed alongside. */
 export async function ShopTheLook({ section }: { section: ShopTheLookSection }) {
   const products = await getProductsByIds(section.items.map((item) => item.productId));
   if (products.length === 0) return null;
   const total = products.reduce((sum, product) => sum + product.sellingPrice, 0);
-  const href = (slug: string) => `/products/${slug}`;
+  // Look photos are portrait; the drawn fallback is a wider composition.
+  const isPhoto = Boolean(section.media.desktopUrl || section.media.mobileUrl);
 
   return (
     <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-12 lg:items-center">
-        <div role="img" aria-label={section.media.alt} className="relative aspect-square bg-surface sm:aspect-[5/4] lg:col-span-7">
-          <GarmentComposition items={section.media.art ?? []} scale={0.9}>
+        <div
+          className={cn(
+            "relative overflow-hidden bg-surface",
+            isPhoto ? "aspect-[4/5] lg:col-span-5" : "aspect-square sm:aspect-[5/4] lg:col-span-7",
+          )}
+        >
+          <CampaignVisual media={section.media} sizes="(min-width: 1024px) 40vw, 100vw" artScale={0.9}>
             {section.items.map((item, index) => {
               const product = products.find((p) => p.id === item.productId);
               if (!product) return null;
               return (
                 <Link
                   key={item.productId}
-                  href={href(product.slug)}
+                  href={ROUTES.product(product.slug)}
                   aria-label={`${index + 1}: ${product.name}`}
                   className="absolute z-10 grid size-8 -translate-1/2 place-items-center rounded-full bg-background text-xs font-bold text-foreground shadow-[0_0_0_4px_rgb(255_255_255/0.45)] transition-transform hover:scale-110 hover:bg-accent hover:text-accent-foreground"
                   style={{ left: `${item.x}%`, top: `${item.y}%` }}
@@ -34,10 +42,10 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
                 </Link>
               );
             })}
-          </GarmentComposition>
+          </CampaignVisual>
         </div>
 
-        <div className="lg:col-span-5">
+        <div className={isPhoto ? "lg:col-span-6 lg:col-start-7" : "lg:col-span-5"}>
           <p className="eyebrow text-muted-foreground">{section.eyebrow}</p>
           <h2 id={`${section.id}-title`} className="heading-display mt-2 text-display-md">
             {section.heading}
@@ -49,7 +57,7 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
               if (!product) return null;
               return (
                 <li key={item.productId}>
-                  <Link href={href(product.slug)} className="group flex items-center gap-4 py-3">
+                  <Link href={ROUTES.product(product.slug)} className="group flex items-center gap-4 py-3">
                     <span aria-hidden="true" className="tabular w-4 text-xs font-bold text-muted-foreground">
                       {index + 1}
                     </span>

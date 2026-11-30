@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { discountPercent, formatNPR } from "@/lib/money";
 import { searchItems } from "../lib/match";
 import type { SearchItem } from "../models/search.model";
+import { ROUTES } from "@/constants/routes";
 
 type SearchIslandProps = {
   items: SearchItem[];
@@ -85,7 +86,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
     if (!q) return;
     setOpen(false);
     setQuery("");
-    router.push(`/search?q=${encodeURIComponent(q)}`);
+    router.push(ROUTES.searchFor(q));
   };
 
   // Escape closes; Tab stays inside the panel; arrow keys move through results.
@@ -317,7 +318,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                             {trending.map((item) => (
                               <li key={item.id} className="w-[38%] shrink-0 sm:w-auto">
                                 <Link
-                                  href={`/products/${item.slug}`}
+                                  href={ROUTES.product(item.slug)}
                                   data-island-option
                                   onClick={() => setOpen(false)}
                                   className="group block rounded-2xl focus-visible:outline-offset-4"
@@ -364,7 +365,7 @@ function ResultRow({ item, onSelect }: { item: SearchItem; onSelect: () => void 
   const discount = discountPercent(item.sellingPrice, item.originalPrice);
   return (
     <Link
-      href={`/products/${item.slug}`}
+      href={ROUTES.product(item.slug)}
       data-island-option
       onClick={onSelect}
       className="group flex items-center gap-3.5 rounded-2xl p-2 transition-colors hover:bg-white/6 focus-visible:bg-white/8"
