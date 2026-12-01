@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Price } from "@/features/catalog/components/price";
 import { ProductMedia } from "@/features/catalog/components/product-media";
-import { getProductsByIds } from "@/features/catalog/services/catalog.service";
+import { getProductsBySlugs } from "@/features/catalog/services/catalog.service";
 import { ROUTES } from "@/constants/routes";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
@@ -11,7 +11,7 @@ import { CampaignVisual } from "../campaign-visual";
 
 /** Styled outfit with numbered hotspots, and the pieces listed alongside. */
 export async function ShopTheLook({ section }: { section: ShopTheLookSection }) {
-  const products = await getProductsByIds(section.items.map((item) => item.productId));
+  const products = await getProductsBySlugs(section.items.map((item) => item.productSlug));
   if (products.length === 0) return null;
   const total = products.reduce((sum, product) => sum + product.sellingPrice, 0);
   // Look photos are portrait; the drawn fallback is a wider composition.
@@ -28,11 +28,11 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
         >
           <CampaignVisual media={section.media} sizes="(min-width: 1024px) 40vw, 100vw" artScale={0.9}>
             {section.items.map((item, index) => {
-              const product = products.find((p) => p.id === item.productId);
+              const product = products.find((p) => p.slug === item.productSlug);
               if (!product) return null;
               return (
                 <Link
-                  key={item.productId}
+                  key={item.productSlug}
                   href={ROUTES.product(product.slug)}
                   aria-label={`${index + 1}: ${product.name}`}
                   className="absolute z-10 grid size-8 -translate-1/2 place-items-center rounded-full bg-background text-xs font-bold text-foreground shadow-[0_0_0_4px_rgb(255_255_255/0.45)] transition-transform hover:scale-110 hover:bg-accent hover:text-accent-foreground"
@@ -53,10 +53,10 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
 
           <ol className="mt-6 divide-y divide-border border-y border-border">
             {section.items.map((item, index) => {
-              const product = products.find((p) => p.id === item.productId);
+              const product = products.find((p) => p.slug === item.productSlug);
               if (!product) return null;
               return (
-                <li key={item.productId}>
+                <li key={item.productSlug}>
                   <Link href={ROUTES.product(product.slug)} className="group flex items-center gap-4 py-3">
                     <span aria-hidden="true" className="tabular w-4 text-xs font-bold text-muted-foreground">
                       {index + 1}

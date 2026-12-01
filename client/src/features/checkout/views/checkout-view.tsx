@@ -1,5 +1,15 @@
 "use client";
 
+import {
+  checkoutSchema,
+  deliveryFee,
+  NEPAL_PROVINCES,
+  PAYMENT_METHODS,
+  type CheckoutDetails,
+  type CheckoutFormValues,
+  type DeliverySettings,
+  type OrderProblem,
+} from "@clothing-store/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown, Lock, ShoppingBag } from "lucide-react";
 import Link from "next/link";
@@ -10,28 +20,52 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { NEPAL_PROVINCES } from "@/constants/nepal";
 import { ROUTES } from "@/constants/routes";
-import { deliveryFee } from "@/features/cart/lib/pricing";
 import type { CartItem } from "@/features/cart/models/cart.model";
 import { useCart } from "@/features/cart/view-models/use-cart";
 import { ProductMedia } from "@/features/catalog/components/product-media";
-import type { DeliverySettings } from "@/features/store/models/store.model";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
-import { checkoutSchema, PAYMENT_METHODS, type CheckoutDetails, type CheckoutFormValues } from "../models/checkout.schema";
-import { placeOrder } from "../services/order.service";
+import { PlaceOrderError, placeOrder } from "../services/order.service";
 
-type CheckoutViewProps = { delivery: DeliverySettings; orderPrefix: string };
+type CheckoutViewProps = { delivery: DeliverySettings };
 
-export function CheckoutView({ delivery, orderPrefix }: CheckoutViewProps) {
+function describeProblem(problem: OrderProblem): string {
+  switch (problem.reason) {
+    case "PRICE_CHANGED":
+      return `${problem.name}: the price is now ${formatNPR(problem.unitPrice ?? 0)}. We've updated your cart.`;
+    case "OUT_OF_STOCK":
+      return problem.available
+        ? `${problem.name}: only ${problem.available} left. We've reduced the quantity in your cart.`
+        : `${problem.name}: just sold out in this size. We've removed it from your cart.`;
+    default:
+      return `${problem.name} is no longer available. We've removed it from your cart.`;
+  }
+}
+
+function SubmitError({ error }: { error: { message: string; lines: string[] } }) {
+  return (
+    <div role="alert" className="mt-3 rounded-xs border border-danger/30 bg-danger/5 p-3 text-sm">
+      <p className="font-semibold text-danger">{error.message}</p>
+      {error.lines.length > 0 && (
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-foreground">
+          {error.lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function CheckoutView({ delivery }: CheckoutViewProps) {
   const cart = useCart();
   const hydrated = useHydrated();
   const router = useRouter();
   // Created on first submit (not during render) and reused for retries of this checkout.
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<{ message: string; lines: string[] } | null>(null);
   const [redirecting, setRedirecting] = useState(false);
 
   const form = useForm<CheckoutFormValues, unknown, CheckoutDetails>({
@@ -63,15 +97,22 @@ export function CheckoutView({ delivery, orderPrefix }: CheckoutViewProps) {
     const key = idempotencyKey ?? crypto.randomUUID();
     if (!idempotencyKey) setIdempotencyKey(key);
     try {
-      await placeOrder(
-        { idempotencyKey: key, customer: details, items: cart.items, subtotal: cart.subtotal, deliveryFee: fee ?? 0, total },
-        orderPrefix,
-      );
+      await placeOrder(key, details, cart.items);
       setRedirecting(true);
       router.push(ROUTES.orderConfirmation);
       cart.clear();
-    } catch {
-      setSubmitError("We couldn't place your order. Please check your connection and try again.");
+    } catch (error) {
+      const problems = error instanceof PlaceOrderError ? error.problems : [];
+      // Bring the cart in line with the shop, so the next attempt can succeed.
+      for (const problem of problems) {
+        if (problem.reason === "PRICE_CHANGED" && problem.unitPrice !== undefined) cart.setUnitPrice(problem.variantId, problem.unitPrice);
+        else if (problem.reason === "OUT_OF_STOCK" && problem.available !== undefined) cart.setQuantity(problem.variantId, problem.available);
+        else if (problem.reason !== "PRICE_CHANGED") cart.removeItem(problem.variantId);
+      }
+      setSubmitError({
+        message: error instanceof PlaceOrderError ? error.message : "We couldn't place your order. Please try again.",
+        lines: problems.map(describeProblem),
+      });
     }
   }
 
@@ -186,7 +227,7 @@ export function CheckoutView({ delivery, orderPrefix }: CheckoutViewProps) {
         {/* Mobile place-order button (desktop has it in the summary). */}
         <div className="lg:hidden">
           <PlaceOrderButton submitting={isSubmitting} total={total} />
-          {submitError && <p role="alert" className="mt-3 text-sm font-semibold text-danger">{submitError}</p>}
+          {submitError && <SubmitError error={submitError} />}
         </div>
       </div>
 
@@ -196,7 +237,7 @@ export function CheckoutView({ delivery, orderPrefix }: CheckoutViewProps) {
           <div className="mt-4">{summary}</div>
           <div className="mt-5">
             <PlaceOrderButton submitting={isSubmitting} total={total} />
-            {submitError && <p role="alert" className="mt-3 text-sm font-semibold text-danger">{submitError}</p>}
+            {submitError && <SubmitError error={submitError} />}
           </div>
         </div>
       </aside>

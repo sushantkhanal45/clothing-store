@@ -16,6 +16,12 @@ export const useWishlistStore = create<WishlistState>()(
           ids: state.ids.includes(productId) ? state.ids.filter((id) => id !== productId) : [...state.ids, productId],
         })),
     }),
-    { name: STORAGE_KEYS.wishlist, version: 1, storage: createJSONStorage(() => localStorage) },
+    {
+      name: STORAGE_KEYS.wishlist,
+      // v2: products moved to the API (MongoDB ids), so wishlists saved with demo ids are cleared.
+      version: 2,
+      migrate: () => ({ ids: [] }),
+      storage: createJSONStorage(() => localStorage),
+    },
   ),
 );

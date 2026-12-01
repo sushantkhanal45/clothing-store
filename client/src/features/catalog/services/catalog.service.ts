@@ -1,30 +1,44 @@
 import "server-only";
-import { demoProducts } from "@/data/demo/products";
+import { cacheLife, cacheTag } from "next/cache";
+import { CACHE_TAGS } from "@/constants/app";
 import type { ProductSource as SectionProductSource } from "@/features/home/models/homepage.model";
 import type { SearchItem } from "@/features/search/models/search.model";
+import { apiGet } from "@/lib/api";
 import { selectBySource } from "../lib/select-products";
 import type { ProductSummary } from "../models/product.model";
 
-/** Products customers may see: drafts and archived items never leave the backend. */
+/** Products customers may see. The API already hides drafts and archived items; this is a guard. */
 function isPubliclyVisible(product: ProductSummary) {
   return product.availability !== "DRAFT" && product.availability !== "ARCHIVED";
 }
 
-/** The full public catalogue. */
+/**
+ * The full public catalogue from the API (GET /api/v1/products).
+ * Cached and refreshed about once a minute; stock shown can be up to a minute old,
+ * which is fine because the API re-checks stock when the order is placed.
+ * Admin edits can refresh it immediately with revalidateTag("products").
+ */
 export async function getCatalog(): Promise<ProductSummary[]> {
   "use cache";
-  return demoProducts.filter(isPubliclyVisible);
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
+  const { products } = await apiGet<{ products: ProductSummary[] }>("/api/v1/products");
+  return products.filter(isPubliclyVisible);
 }
 
 /** Resolves a product source to products, capped at `limit`. */
 export async function getProductsForSource(source: SectionProductSource, limit: number): Promise<ProductSummary[]> {
   "use cache";
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
   return selectBySource(await getCatalog(), source).slice(0, limit);
 }
 
 /** Compact index for instant search suggestions in the header. */
 export async function getSearchIndex(): Promise<SearchItem[]> {
   "use cache";
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
   const products = await getCatalog();
   return products.map((product) => ({
     id: product.id,
@@ -41,17 +55,23 @@ export async function getSearchIndex(): Promise<SearchItem[]> {
 
 export async function getProductBySlug(slug: string): Promise<ProductSummary | null> {
   "use cache";
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
   return (await getCatalog()).find((product) => product.slug === slug) ?? null;
 }
 
 export async function listProductSlugs(): Promise<string[]> {
   "use cache";
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
   return (await getCatalog()).map((product) => product.slug);
 }
 
 /** "You may also like": same category first, then same department, never the product itself. */
 export async function getRelatedProducts(product: ProductSummary, limit = 8): Promise<ProductSummary[]> {
   "use cache";
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
   const department = product.categorySlug.split("-")[0];
   const others = (await getCatalog()).filter((p) => p.id !== product.id && p.availability !== "OUT_OF_STOCK");
   const sameCategory = others.filter((p) => p.categorySlug === product.categorySlug);
@@ -60,6 +80,6 @@ export async function getRelatedProducts(product: ProductSummary, limit = 8): Pr
   return [...sameCategory, ...sameDepartment, ...rest].slice(0, limit);
 }
 
-export async function getProductsByIds(ids: string[]): Promise<ProductSummary[]> {
-  return getProductsForSource({ kind: "manual", productIds: ids }, ids.length);
+export async function getProductsBySlugs(slugs: string[]): Promise<ProductSummary[]> {
+  return getProductsForSource({ kind: "manual", productSlugs: slugs }, slugs.length);
 }

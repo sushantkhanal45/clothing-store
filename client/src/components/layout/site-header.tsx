@@ -13,7 +13,9 @@ import { ROUTES } from "@/constants/routes";
  * - Desktop: logo · search island · wishlist · cart, then the category bar with mega menus.
  */
 export async function SiteHeader({ store }: { store: Store }) {
-  const searchIndex = await getSearchIndex();
+  // If the API is down, the header still renders (without instant results) and the
+  // page below shows the error page with "Try again".
+  const searchIndex = await getSearchIndex().catch(() => []);
   const categories = store.navigation.map(({ label, href }) => ({ label, href }));
   const search = { items: searchIndex, popularSearches: store.popularSearches, categories };
 

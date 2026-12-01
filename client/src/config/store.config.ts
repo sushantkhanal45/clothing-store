@@ -1,6 +1,8 @@
 import "server-only";
+import { storeSettings } from "@clothing-store/shared";
 import { ROUTES } from "@/constants/routes";
 import type { Store } from "@/features/store/models/store.model";
+import { formatNPR } from "@/lib/money";
 import { socialLinks } from "./social.config";
 
 /**
@@ -12,12 +14,12 @@ import { socialLinks } from "./social.config";
  */
 export const storeConfig: Store = {
   name: "Clothing Store",
-  orderPrefix: "CS",
   tagline: "Everyday fashion, made for Kathmandu.",
+  // Announcement bar: rotates every few seconds. Add `href` to make a message a link.
   announcements: [
-    "Free delivery inside Kathmandu Valley on orders over Rs. 3,000",
-    "Cash on delivery available across Nepal",
-    "Order on WhatsApp: we reply within minutes",
+    { text: `Free delivery in Kathmandu Valley over ${formatNPR(storeSettings.delivery.freeInsideValleyOver)}` },
+    { text: "Cash on delivery available across Nepal" },
+    { text: "Order on WhatsApp: we reply within minutes" },
   ],
   popularSearches: ["Kurta set", "Jeans", "Hoodie", "Linen shirt", "Sneakers", "Festive"],
   social: socialLinks, // edit in ./social.config.ts
@@ -28,13 +30,7 @@ export const storeConfig: Store = {
     hours: "Sunday to Friday, 10 am to 7 pm",
     mapUrl: "https://www.google.com/maps/search/?api=1&query=Kathmandu%2C+Nepal",
   },
-  delivery: {
-    insideValleyFee: 100,
-    outsideValleyFee: 200,
-    freeInsideValleyOver: 3000,
-    insideValleyTime: "1 to 2 working days",
-    outsideValleyTime: "3 to 5 working days",
-  },
+  delivery: storeSettings.delivery, // fees and order prefix: shared/src/store-settings.ts
   navigation: [
     { label: "New Arrivals", href: ROUTES.collection("new-arrivals") },
     {

@@ -50,7 +50,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
-        <AnnouncementBar messages={store.announcements} />
+        <AnnouncementBar announcements={store.announcements} />
         <SiteHeader store={store} />
         <main id="main" className="flex-1">
           {children}

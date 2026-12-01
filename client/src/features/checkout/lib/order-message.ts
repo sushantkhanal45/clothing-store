@@ -1,5 +1,5 @@
 import { formatNPR } from "@/lib/money";
-import type { PlacedOrder } from "../models/order.model";
+import type { PlacedOrder } from "@clothing-store/shared";
 
 const NEWLINE = String.fromCharCode(10);
 

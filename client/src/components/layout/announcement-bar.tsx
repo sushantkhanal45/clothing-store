@@ -1,23 +1,26 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { Announcement } from "@/features/store/models/store.model";
 
 const ROTATE_MS = 4500;
 
 /** Slim rotating announcement strip. Pauses on hover/focus and when motion is reduced. */
-export function AnnouncementBar({ messages }: { messages: string[] }) {
+export function AnnouncementBar({ announcements }: { announcements: Announcement[] }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (paused || reduceMotion || messages.length < 2) return;
-    const timer = window.setInterval(() => setIndex((i) => (i + 1) % messages.length), ROTATE_MS);
+    if (paused || reduceMotion || announcements.length < 2) return;
+    const timer = window.setInterval(() => setIndex((i) => (i + 1) % announcements.length), ROTATE_MS);
     return () => window.clearInterval(timer);
-  }, [paused, reduceMotion, messages.length]);
+  }, [paused, reduceMotion, announcements.length]);
 
-  if (messages.length === 0) return null;
+  if (announcements.length === 0) return null;
+  const current = announcements[index % announcements.length]!;
 
   return (
     <div
@@ -27,7 +30,7 @@ export function AnnouncementBar({ messages }: { messages: string[] }) {
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <div className="container-page relative flex h-9 items-center justify-center overflow-hidden text-center text-[0.6875rem] sm:text-[0.75rem] font-medium tracking-[0.02em]">
+      <div className="container-page relative flex min-h-9 items-center justify-center overflow-hidden py-1 text-center text-[0.6875rem] font-medium tracking-[0.02em] sm:text-[0.75rem]">
         <span className="sr-only">Store announcements:</span>
         <AnimatePresence mode="wait" initial={false}>
           <motion.p
@@ -36,10 +39,16 @@ export function AnnouncementBar({ messages }: { messages: string[] }) {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -12, opacity: 0 }}
             transition={{ duration: 0.28, ease: "easeOut" }}
-            className="truncate"
+            className="line-clamp-2 leading-snug"
             aria-live="off"
           >
-            {messages[index]}
+            {current.href ? (
+              <Link href={current.href} className="hover:underline hover:underline-offset-4">
+                {current.text}
+              </Link>
+            ) : (
+              current.text
+            )}
           </motion.p>
         </AnimatePresence>
       </div>

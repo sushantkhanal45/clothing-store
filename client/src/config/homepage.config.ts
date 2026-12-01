@@ -140,8 +140,8 @@ export const homepageConfig: HomepageConfiguration = {
       },
       // Hotspot positions are percentages of the photo.
       items: [
-        { productId: "p08", x: 68, y: 62 },
-        { productId: "p07", x: 48, y: 95 },
+        { productSlug: "cropped-utility-jacket", x: 68, y: 62 },
+        { productSlug: "straight-fit-denim-jeans", x: 48, y: 95 },
       ],
     },
     {

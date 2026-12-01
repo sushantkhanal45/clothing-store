@@ -21,7 +21,7 @@ export type ProductSource =
   | { kind: "flag"; flag: MerchandisingFlag }
   | { kind: "tag"; tag: string }
   | { kind: "collection"; collectionSlug: string }
-  | { kind: "manual"; productIds: string[] };
+  | { kind: "manual"; productSlugs: string[] };
 
 type SectionBase = { id: string; enabled: boolean };
 
@@ -35,7 +35,7 @@ export type HeroSection = SectionBase & {
   media: CampaignMedia;
   tone: "editorial" | "inverse" | "surface";
   /** Small shoppable tag on the visual. */
-  spotlightProductId?: string;
+  spotlightProductSlug?: string;
 };
 
 export type CategoryTilesSection = SectionBase & {
@@ -86,7 +86,7 @@ export type ShopTheLookSection = SectionBase & {
   heading: string;
   media: CampaignMedia;
   /** Hotspot positions are percentages of the visual. */
-  items: { productId: string; x: number; y: number }[];
+  items: { productSlug: string; x: number; y: number }[];
 };
 
 export type InstagramSection = SectionBase & {

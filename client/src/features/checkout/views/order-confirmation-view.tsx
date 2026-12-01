@@ -12,7 +12,7 @@ import { formatNPR } from "@/lib/money";
 import { whatsappLink } from "@/lib/social";
 import { buildOrderMessage, formatAddress } from "../lib/order-message";
 import { getLastOrder } from "../services/order.service";
-import { PAYMENT_METHODS } from "../models/checkout.schema";
+import { PAYMENT_METHODS } from "@clothing-store/shared";
 
 const noop = () => () => {};
 

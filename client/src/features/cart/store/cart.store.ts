@@ -10,6 +10,8 @@ type CartState = {
   addItem: (item: CartItem) => void;
   setQuantity: (variantId: string, quantity: number) => void;
   removeItem: (variantId: string) => void;
+  /** Updates a line to the price the server reports (prices can change while items sit in the cart). */
+  setUnitPrice: (variantId: string, unitPrice: number) => void;
   clear: () => void;
 };
 
@@ -37,11 +39,15 @@ export const useCartStore = create<CartState>()(
             .filter((line) => line.quantity > 0),
         })),
       removeItem: (variantId) => set((state) => ({ items: state.items.filter((line) => line.variantId !== variantId) })),
+      setUnitPrice: (variantId, unitPrice) =>
+        set((state) => ({ items: state.items.map((line) => (line.variantId === variantId ? { ...line, unitPrice } : line)) })),
       clear: () => set({ items: [] }),
     }),
     {
       name: STORAGE_KEYS.cart,
-      version: 1,
+      // v2: products moved to the API (MongoDB ids), so carts saved with demo ids are cleared.
+      version: 2,
+      migrate: () => ({ items: [] }),
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ items: state.items }),
     },

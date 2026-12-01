@@ -14,6 +14,7 @@ export function useCart() {
   const addItem = useCartStore((state) => state.addItem);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const setUnitPrice = useCartStore((state) => state.setUnitPrice);
   const clear = useCartStore((state) => state.clear);
 
   // Persisted state only exists in the browser; show empty until hydrated to avoid mismatches.
@@ -26,6 +27,7 @@ export function useCart() {
     addItem,
     setQuantity,
     removeItem,
+    setUnitPrice,
     clear,
   };
 }

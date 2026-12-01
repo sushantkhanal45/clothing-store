@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { buttonClasses } from "@/components/ui/button";
-import { getProductsByIds } from "@/features/catalog/services/catalog.service";
+import { getProductsBySlugs } from "@/features/catalog/services/catalog.service";
 import { ROUTES } from "@/constants/routes";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
@@ -31,7 +31,7 @@ const tones = {
 };
 
 export async function HeroSection({ section }: { section: HeroConfig }) {
-  const [spotlight] = section.spotlightProductId ? await getProductsByIds([section.spotlightProductId]) : [];
+  const [spotlight] = section.spotlightProductSlug ? await getProductsBySlugs([section.spotlightProductSlug]) : [];
   const tone = tones[section.tone];
 
   return (

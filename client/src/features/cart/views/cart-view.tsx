@@ -7,10 +7,10 @@ import { buttonClasses } from "@/components/ui/button";
 import { CART_MAX_QUANTITY } from "@/constants/app";
 import { ROUTES } from "@/constants/routes";
 import { ProductMedia } from "@/features/catalog/components/product-media";
-import type { DeliverySettings } from "@/features/store/models/store.model";
+import type { DeliverySettings } from "@clothing-store/shared";
 import { useHydrated } from "@/lib/use-hydrated";
 import { formatNPR } from "@/lib/money";
-import { amountToFreeDelivery } from "../lib/pricing";
+import { amountToFreeDelivery } from "@clothing-store/shared";
 import { useCart } from "../view-models/use-cart";
 
 export function CartView({ delivery }: { delivery: DeliverySettings }) {

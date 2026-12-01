@@ -7,12 +7,12 @@ export function selectBySource(products: ProductSummary[], source: ProductSource
     case "flag":
       return products.filter((product) => product.flags[source.flag]);
     case "manual":
-      return source.productIds
-        .map((id) => products.find((product) => product.id === id))
+      return source.productSlugs
+        .map((slug) => products.find((product) => product.slug === slug))
         .filter((product): product is ProductSummary => Boolean(product));
     case "tag":
       return products.filter((product) => product.tags.includes(source.tag));
     case "collection":
-      return []; // Collections arrive with the catalogue API.
+      return []; // Collections arrive with the admin collections API.
   }
 }

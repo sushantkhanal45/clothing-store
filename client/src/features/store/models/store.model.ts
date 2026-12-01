@@ -1,3 +1,5 @@
+import type { DeliverySettings } from "@clothing-store/shared";
+
 /** Storefront configuration: one store per deployment, customised per client. */
 
 export type NavLink = { label: string; href: string };
@@ -20,26 +22,23 @@ export type SocialChannels = {
   facebook?: string;
 };
 
-/** Delivery pricing. Kathmandu Valley is one zone, the rest of Nepal another. */
-export type DeliverySettings = {
-  insideValleyFee: number;
-  outsideValleyFee: number;
-  /** Orders at or above this subtotal ship free inside the valley. */
-  freeInsideValleyOver: number;
-  insideValleyTime: string;
-  outsideValleyTime: string;
-};
-
 export type Store = {
   name: string;
-  /** Prefix for order numbers, e.g. "CS" gives CS-261130-4821. */
-  orderPrefix: string;
   tagline: string;
-  announcements: string[];
+  /** Rotating messages in the strip above the header (see Announcement). */
+  announcements: Announcement[];
   /** Quick search chips shown when the search island opens. */
   popularSearches: string[];
   navigation: NavItem[];
   social: SocialChannels;
   contact: { phone: string; email: string; address: string; hours: string; mapUrl?: string };
+  /** From storeSettings in @clothing-store/shared (the API uses the same values). */
   delivery: DeliverySettings;
+};
+
+/** One message in the announcement bar. */
+export type Announcement = {
+  text: string;
+  /** Optional: makes the message a link (e.g. to a sale collection). */
+  href?: string;
 };
