@@ -26,8 +26,8 @@ type SearchIslandProps = {
 const ISLAND_SPRING: Transition = { type: "spring", stiffness: 420, damping: 36, mass: 0.9 };
 
 /**
- * Search as a "dynamic island": a compact black pill that morphs into a floating
- * search panel. Suggestions are instant (client-side over a small index); pressing
+ * Search as a "dynamic island": a light, frosted-glass pill that morphs into a floating
+ * glass search panel. Suggestions are instant (client-side over a small index); pressing
  * Enter goes to the full search page.
  */
 export function SearchIsland({ items, popularSearches, categories, variant }: SearchIslandProps) {
@@ -138,17 +138,17 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
             aria-label="Search products"
             style={{ borderRadius: 999 }}
             className={cn(
-              "absolute inset-0 flex items-center gap-2.5 bg-inverse text-inverse-foreground shadow-[0_6px_20px_-8px_rgba(25,25,25,0.55)] transition-[box-shadow] hover:shadow-[0_8px_24px_-8px_rgba(25,25,25,0.7)]",
+              "absolute inset-0 flex items-center gap-2.5 bg-white/70 text-foreground ring-1 ring-black/25 backdrop-blur-xl backdrop-saturate-150 shadow-[0_6px_22px_-10px_rgba(25,25,25,0.28)] transition-[box-shadow,background-color] hover:bg-white/90 hover:ring-black/40 hover:shadow-[0_8px_26px_-10px_rgba(25,25,25,0.34)]",
               variant === "desktop" ? "px-4" : "px-3.5 max-[359px]:px-0 max-[359px]:justify-center",
             )}
           >
             <motion.span layout="position" className={cn("flex min-w-0 flex-1 items-center", variant === "desktop" ? "gap-2.5" : "gap-2 max-[359px]:flex-none")}>
               <Search aria-hidden="true" className={cn("shrink-0", variant === "desktop" ? "size-4" : "size-[1.05rem]")} strokeWidth={2} />
-              <span className={cn("truncate text-left", variant === "desktop" ? "text-sm text-inverse-foreground/65" : "text-[0.8125rem] font-semibold max-[359px]:hidden")}>
+              <span className={cn("truncate text-left", variant === "desktop" ? "text-sm text-muted-foreground" : "text-[0.8125rem] font-semibold max-[359px]:hidden")}>
                 {variant === "desktop" ? "Search kurta, jeans, sneakers…" : "Search"}
               </span>
               {variant === "desktop" && (
-                <kbd aria-hidden="true" className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-white/12 px-2 font-sans text-[0.6875rem] font-semibold text-inverse-foreground/80">
+                <kbd aria-hidden="true" className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-black/[0.06] px-2 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
                   /
                 </kbd>
               )}
@@ -171,7 +171,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
               exit={{ opacity: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.2 }}
               onClick={close}
-              className="fixed inset-0 z-50 bg-[rgb(25_25_25/0.28)] backdrop-blur-[3px]"
+              className="fixed inset-0 z-50 bg-[rgb(25_25_25/0.16)] backdrop-blur-[6px]"
             />
             <motion.div
               key="panel"
@@ -184,7 +184,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
               onKeyDown={onPanelKeyDown}
               style={{ borderRadius: 28 }}
               className={cn(
-                "fixed z-50 flex flex-col overflow-hidden bg-inverse text-inverse-foreground shadow-[0_30px_80px_-24px_rgba(0,0,0,0.6)]",
+                "fixed z-50 flex flex-col overflow-hidden bg-white/[0.86] text-foreground ring-1 ring-black/[0.06] backdrop-blur-2xl backdrop-saturate-150 shadow-[0_30px_80px_-24px_rgba(25,25,25,0.35)]",
                 "inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] max-h-[calc(100dvh-1rem)]",
                 "lg:inset-x-0 lg:top-3 lg:mx-auto lg:w-[min(44rem,calc(100vw-2rem))] lg:max-h-[min(40rem,calc(100dvh-1.5rem))]",
               )}
@@ -203,9 +203,9 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                     event.preventDefault();
                     submit(query);
                   }}
-                  className="flex items-center gap-3 border-b border-white/10 py-2 pr-2 pl-5"
+                  className="flex items-center gap-3 border-b border-black/[0.07] py-2 pr-2 pl-5"
                 >
-                  <Search aria-hidden="true" className="size-5 shrink-0 text-inverse-foreground/60" strokeWidth={1.8} />
+                  <Search aria-hidden="true" className="size-5 shrink-0 text-accent" strokeWidth={2} />
                   <label htmlFor={`${resultsId}-input`} className="sr-only">
                     Search products
                   </label>
@@ -219,7 +219,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                     enterKeyHint="search"
                     placeholder="What are you looking for?"
                     aria-controls={resultsId}
-                    className="h-12 min-w-0 flex-1 bg-transparent text-base text-inverse-foreground placeholder:text-inverse-foreground/45 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                    className="h-12 min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-subtle-foreground focus:outline-none [&::-webkit-search-cancel-button]:hidden"
                   />
                   {hasQuery && (
                     <button
@@ -228,7 +228,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                         setQuery("");
                         inputRef.current?.focus();
                       }}
-                      className="h-8 shrink-0 rounded-full px-3 text-xs font-semibold text-inverse-foreground/70 hover:bg-white/10 hover:text-inverse-foreground"
+                      className="h-8 shrink-0 rounded-full px-3 text-xs font-semibold text-muted-foreground hover:bg-black/5 hover:text-foreground"
                     >
                       Clear
                     </button>
@@ -237,7 +237,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                     type="button"
                     onClick={close}
                     aria-label="Close search"
-                    className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition-colors hover:bg-white/20"
+                    className="grid size-10 shrink-0 place-items-center rounded-full bg-black/[0.05] transition-colors hover:bg-black/10"
                   >
                     <X className="size-4" strokeWidth={2} />
                   </button>
@@ -261,7 +261,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                             type="button"
                             data-island-option
                             onClick={() => submit(query)}
-                            className="flex h-11 w-full items-center justify-between rounded-full bg-white/8 px-4 text-sm font-semibold transition-colors hover:bg-white/14 focus-visible:bg-white/14"
+                            className="flex h-11 w-full items-center justify-between rounded-full bg-foreground px-4 text-sm font-semibold text-background transition-colors hover:bg-foreground/85 focus-visible:bg-foreground/85"
                           >
                             <span className="truncate">See all results for “{query.trim()}”</span>
                             <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
@@ -271,7 +271,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                     ) : (
                       <div className="px-2 py-8 text-center">
                         <p className="text-sm font-semibold">No matches for “{query.trim()}”</p>
-                        <p className="mt-1 text-xs text-inverse-foreground/55">Try a category or a popular search below.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Try a category or a popular search below.</p>
                         <div className="mt-5 flex flex-wrap justify-center gap-2">
                           {popularSearches.map((term) => (
                             <Chip key={term} label={term} onClick={() => setQuery(term)} />
@@ -282,7 +282,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                   ) : (
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-2">
                       <section>
-                        <h2 className="eyebrow mb-2.5 text-inverse-foreground/50">Popular searches</h2>
+                        <h2 className="eyebrow mb-2.5 text-muted-foreground">Popular searches</h2>
                         <div className="flex flex-wrap gap-2">
                           {popularSearches.map((term) => (
                             <Chip key={term} label={term} icon onClick={() => setQuery(term)} />
@@ -291,7 +291,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                       </section>
 
                       <section>
-                        <h2 className="eyebrow mb-1.5 text-inverse-foreground/50">Shop by category</h2>
+                        <h2 className="eyebrow mb-1.5 text-muted-foreground">Shop by category</h2>
                         <ul className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
                           {categories.map((category) => (
                             <li key={category.href}>
@@ -299,7 +299,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                                 href={category.href}
                                 data-island-option
                                 onClick={() => setOpen(false)}
-                                className="group flex h-10 items-center justify-between rounded-lg px-2 -mx-2 text-sm transition-colors hover:bg-white/6 focus-visible:bg-white/8"
+                                className="group flex h-10 items-center justify-between rounded-lg px-2 -mx-2 text-sm transition-colors hover:bg-black/[0.04] focus-visible:bg-black/[0.06]"
                               >
                                 {category.label}
                                 <ArrowUpRight aria-hidden="true" className="size-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
@@ -311,7 +311,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
 
                       {trending.length > 0 && (
                         <section>
-                          <h2 className="eyebrow mb-2.5 flex items-center gap-1.5 text-inverse-foreground/50">
+                          <h2 className="eyebrow mb-2.5 flex items-center gap-1.5 text-muted-foreground">
                             <TrendingUp aria-hidden="true" className="size-3.5" /> Trending now
                           </h2>
                           <ul className="scroll-row -mx-2 gap-2.5 px-2 sm:grid sm:grid-cols-4 sm:overflow-visible">
@@ -327,7 +327,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                                     {item.image && <ProductMedia image={item.image} sizes="160px" className="transition-transform duration-500 group-hover:scale-105" />}
                                   </span>
                                   <span className="mt-2 block truncate text-xs font-semibold">{item.name}</span>
-                                  <span className="tabular block text-xs text-inverse-foreground/60">{formatNPR(item.sellingPrice)}</span>
+                                  <span className="tabular block text-xs text-muted-foreground">{formatNPR(item.sellingPrice)}</span>
                                 </Link>
                               </li>
                             ))}
@@ -353,7 +353,7 @@ function Chip({ label, icon, onClick }: { label: string; icon?: boolean; onClick
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/8 px-3.5 text-[0.8125rem] font-medium transition-colors hover:bg-white/16 focus-visible:bg-white/16"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/70 px-3.5 text-[0.8125rem] font-medium ring-1 ring-black/[0.08] transition-colors hover:bg-white hover:ring-black/20 focus-visible:bg-white"
     >
       {icon && <Search aria-hidden="true" className="size-3.5 opacity-60" />}
       {label}
@@ -368,18 +368,18 @@ function ResultRow({ item, onSelect }: { item: SearchItem; onSelect: () => void 
       href={ROUTES.product(item.slug)}
       data-island-option
       onClick={onSelect}
-      className="group flex items-center gap-3.5 rounded-2xl p-2 transition-colors hover:bg-white/6 focus-visible:bg-white/8"
+      className="group flex items-center gap-3.5 rounded-2xl p-2 transition-colors hover:bg-black/[0.04] focus-visible:bg-black/[0.06]"
     >
       <span className="relative aspect-[3/4] w-12 shrink-0 overflow-hidden rounded-xl">
         {item.image && <ProductMedia image={item.image} sizes="48px" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{item.name}</span>
-        <span className="block text-xs text-inverse-foreground/55">{item.categoryName}</span>
+        <span className="block text-xs text-muted-foreground">{item.categoryName}</span>
       </span>
       <span className="tabular shrink-0 text-right text-sm">
-        <span className={cn("block font-semibold", discount > 0 && "text-sale-surface")}>{formatNPR(item.sellingPrice)}</span>
-        {discount > 0 && <span className="block text-2xs text-inverse-foreground/50 line-through">{formatNPR(item.originalPrice!)}</span>}
+        <span className={cn("block font-semibold", discount > 0 && "text-sale")}>{formatNPR(item.sellingPrice)}</span>
+        {discount > 0 && <span className="block text-2xs text-muted-foreground line-through">{formatNPR(item.originalPrice!)}</span>}
       </span>
     </Link>
   );

@@ -116,16 +116,17 @@ export const homepageConfig: HomepageConfiguration = {
       },
     },
     {
+      // Offers showcase: sale items glide right to left over a Himalayan landscape; each one opens its product page.
       id: "special-offers",
-      type: "product-rail",
+      type: "offer-carousel",
       enabled: true,
       eyebrow: "Special offers",
-      heading: "Marked down",
-      badge: "Sale",
+      heading: "Deals worth the trip",
+      subheading: "Handpicked pieces at their best prices this season.",
+      background: { url: IMAGES.campaigns.himalayaOffers, alt: "Snow-capped Himalayan peaks above green hills" },
       source: { kind: "flag", flag: "onSale" },
-      limit: 8,
-      layout: "carousel",
-      viewAll: { label: "View sale", href: ROUTES.collection("sale") },
+      limit: 10,
+      viewAll: { label: "View all offers", href: ROUTES.collection("sale") },
     },
     {
       id: "shop-the-look",

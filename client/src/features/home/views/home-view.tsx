@@ -6,6 +6,7 @@ import { CategoryTiles } from "../components/sections/category-tiles";
 import { FeaturedCollection } from "../components/sections/featured-collection";
 import { HeroSection } from "../components/sections/hero-section";
 import { InstagramGallery } from "../components/sections/instagram-gallery";
+import { OfferCarousel } from "../components/sections/offer-carousel";
 import { ProductRail } from "../components/sections/product-rail";
 import { ShopTheLook } from "../components/sections/shop-the-look";
 
@@ -30,6 +31,8 @@ function renderSection(section: HomepageSection, products: SectionProducts) {
       return <InstagramGallery section={section} />;
     case "brand-story":
       return <BrandStory section={section} />;
+    case "offer-carousel":
+      return <OfferCarousel section={section} products={products[section.id] ?? []} />;
   }
 }
 
