@@ -140,3 +140,15 @@ function ListingSkeleton() {
     </div>
   );
 }
+
+/** Whole listing page placeholder, for routes that must wait for the URL before they know their title. */
+export function ListingPageSkeleton() {
+  return (
+    <div className="container-page pt-4 pb-12 lg:pt-8 lg:pb-20" aria-busy="true">
+      <div className="h-3 w-32 animate-pulse bg-surface" />
+      <div className="mt-3 h-9 w-56 animate-pulse bg-surface lg:mt-4 lg:h-11 lg:w-72" />
+      <div className="mt-3 h-3.5 w-full max-w-md animate-pulse bg-surface" />
+      <ListingSkeleton />
+    </div>
+  );
+}

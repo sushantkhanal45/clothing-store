@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { getProductBySlug, getRelatedProducts, listProductSlugs } from "@/features/catalog/services/catalog.service";
-import { ProductDetailView } from "@/features/catalog/views/product-detail-view";
+import { ProductDetailSkeleton, ProductDetailView } from "@/features/catalog/views/product-detail-view";
 import { getStore } from "@/features/store/services/store.service";
 import { formatNPR } from "@/lib/money";
 
@@ -22,7 +23,16 @@ export async function generateMetadata({ params }: PageProps<"/products/[slug]">
   };
 }
 
-export default async function ProductPage({ params }: PageProps<"/products/[slug]">) {
+/** The URL (slug) is read inside Suspense, so navigating here shows the skeleton instantly. */
+export default function ProductPage({ params }: PageProps<"/products/[slug]">) {
+  return (
+    <Suspense fallback={<ProductDetailSkeleton />}>
+      <Product params={params} />
+    </Suspense>
+  );
+}
+
+async function Product({ params }: Pick<PageProps<"/products/[slug]">, "params">) {
   const product = await getProductBySlug((await params).slug);
   if (!product) notFound();
   const [related, store] = await Promise.all([getRelatedProducts(product), getStore()]);

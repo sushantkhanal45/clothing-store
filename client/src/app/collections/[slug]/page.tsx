@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCollectionPage, listCollectionSlugs } from "@/features/catalog/services/browse.service";
-import { ListingView } from "@/features/catalog/views/listing-view";
+import { Suspense } from "react";
 import { ROUTES } from "@/constants/routes";
+import { getCollectionPage, listCollectionSlugs } from "@/features/catalog/services/browse.service";
+import { ListingPageSkeleton, ListingView } from "@/features/catalog/views/listing-view";
 
 export async function generateStaticParams() {
   return (await listCollectionSlugs()).map((slug) => ({ slug }));
@@ -13,7 +14,16 @@ export async function generateMetadata({ params }: PageProps<"/collections/[slug
   return page ? { title: page.title, description: page.description } : {};
 }
 
-export default async function CollectionPage({ params, searchParams }: PageProps<"/collections/[slug]">) {
+/** The URL (slug) is read inside Suspense, so navigating here shows the skeleton instantly. */
+export default function CollectionPage({ params, searchParams }: PageProps<"/collections/[slug]">) {
+  return (
+    <Suspense fallback={<ListingPageSkeleton />}>
+      <Collection params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Collection({ params, searchParams }: PageProps<"/collections/[slug]">) {
   const { slug } = await params;
   const page = await getCollectionPage(slug);
   if (!page) notFound();

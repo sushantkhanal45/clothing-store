@@ -160,3 +160,30 @@ function Disclosure({ title, defaultOpen, children }: { title: string; defaultOp
     </details>
   );
 }
+
+/** Product page placeholder while the product loads. */
+export function ProductDetailSkeleton() {
+  return (
+    <div className="container-page pt-4 pb-24 lg:pt-8 lg:pb-16" aria-busy="true">
+      <div className="h-3 w-48 animate-pulse bg-surface" />
+      <div className="mt-4 grid gap-6 lg:mt-6 lg:grid-cols-12 lg:gap-12">
+        <div className="aspect-[3/4] animate-pulse bg-surface lg:col-span-7" />
+        <div className="space-y-4 lg:col-span-5">
+          <div className="h-8 w-3/4 animate-pulse bg-surface" />
+          <div className="h-5 w-32 animate-pulse bg-surface" />
+          <div className="mt-6 flex gap-2.5">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="size-9 animate-pulse rounded-full bg-surface" />
+            ))}
+          </div>
+          <div className="flex gap-2">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="h-11 w-12 animate-pulse bg-surface" />
+            ))}
+          </div>
+          <div className="h-12 w-full animate-pulse rounded-full bg-surface" />
+        </div>
+      </div>
+    </div>
+  );
+}

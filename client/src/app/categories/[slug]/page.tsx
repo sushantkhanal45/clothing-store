@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCategoryPage, listCategorySlugs } from "@/features/catalog/services/browse.service";
-import { ListingView } from "@/features/catalog/views/listing-view";
+import { Suspense } from "react";
 import { ROUTES } from "@/constants/routes";
+import { getCategoryPage, listCategorySlugs } from "@/features/catalog/services/browse.service";
+import { ListingPageSkeleton, ListingView } from "@/features/catalog/views/listing-view";
 
 export async function generateStaticParams() {
   return (await listCategorySlugs()).map((slug) => ({ slug }));
@@ -13,7 +14,16 @@ export async function generateMetadata({ params }: PageProps<"/categories/[slug]
   return page ? { title: page.title, description: page.description } : {};
 }
 
-export default async function CategoryPage({ params, searchParams }: PageProps<"/categories/[slug]">) {
+/** The URL (slug) is read inside Suspense, so navigating here shows the skeleton instantly. */
+export default function CategoryPage({ params, searchParams }: PageProps<"/categories/[slug]">) {
+  return (
+    <Suspense fallback={<ListingPageSkeleton />}>
+      <Category params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Category({ params, searchParams }: PageProps<"/categories/[slug]">) {
   const { slug } = await params;
   const page = await getCategoryPage(slug);
   if (!page) notFound();
