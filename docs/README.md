@@ -4,10 +4,12 @@
 | --- | --- |
 | [Progress log](progress-log/) | What was built each day, decisions made, and what's next. One file per day, named `YYYY-MM-DD.md`. |
 | [Image credits](image-credits.md) | Source and licence of every demo photo in `client/public/images/`. |
+| [API](api.md) | The Express API's public endpoints (products, orders), how an order is created, and error codes. |
 
 ## Progress log entries
 
-- [2026-11-30](progress-log/2026-11-30.md): Project setup, design foundation, homepage, search island, shop and full storefront UI
+- [2026-11-30](progress-log/2026-11-30.md): Project setup, design foundation, homepage, search island, shop, full storefront UI, products and orders API
+- [2026-12-01](progress-log/2026-12-01.md): Clearer behaviour when the database is unreachable (API retries, storefront error page)
 
 ## Writing a new entry
 
