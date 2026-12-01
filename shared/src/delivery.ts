@@ -1,5 +1,14 @@
-import { KATHMANDU_VALLEY_DISTRICTS } from "@/constants/nepal";
-import type { DeliverySettings } from "@/features/store/models/store.model";
+import { KATHMANDU_VALLEY_DISTRICTS } from "./nepal.js";
+
+/** Delivery pricing. Kathmandu Valley is one zone, the rest of Nepal another. */
+export type DeliverySettings = {
+  insideValleyFee: number;
+  outsideValleyFee: number;
+  /** Orders at or above this subtotal ship free inside the valley. */
+  freeInsideValleyOver: number;
+  insideValleyTime: string;
+  outsideValleyTime: string;
+};
 
 export function isInsideValley(district: string | undefined): boolean {
   return Boolean(district && (KATHMANDU_VALLEY_DISTRICTS as readonly string[]).includes(district));
@@ -7,8 +16,8 @@ export function isInsideValley(district: string | undefined): boolean {
 
 /**
  * Delivery fee for an order. Inside Kathmandu Valley it's free above the threshold.
- * Returns null until a district is chosen. The backend recalculates this when the
- * order is created; this is for display only.
+ * Returns null until a district is chosen. Used by the storefront for display and by the
+ * server when it creates the order (the server result is the one that counts).
  */
 export function deliveryFee(subtotal: number, district: string | undefined, settings: DeliverySettings): number | null {
   if (!district) return null;

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DeliverySettings } from "@/features/store/models/store.model";
-import { amountToFreeDelivery, deliveryFee, isInsideValley } from "./pricing";
+import { amountToFreeDelivery, deliveryFee, isInsideValley, type DeliverySettings } from "./delivery.js";
 
 const settings: DeliverySettings = {
   insideValleyFee: 100,

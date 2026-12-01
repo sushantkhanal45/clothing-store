@@ -1,5 +1,3 @@
-import "server-only";
-import { IMAGES } from "@/constants/images";
 import type {
   GarmentKind,
   MerchandisingFlag,
@@ -7,10 +5,10 @@ import type {
   ProductColour,
   ProductImage,
   ProductSummary,
-} from "@/features/catalog/models/product.model";
+} from "@clothing-store/shared";
 
 /**
- * Demo catalogue for the sample storefront (source: DEMO).
+ * Demo catalogue (source: DEMO), loaded into MongoDB by `npm run seed`.
  * Replaced by the client's real catalogue once their products are imported and published.
  * Each product's first colour matches its photo.
  */
@@ -58,7 +56,7 @@ type Seed = {
   category: [slug: string, name: string];
   /** Drawn fallback used when there's no photo. */
   kind: GarmentKind;
-  /** Photo path from IMAGES (src/constants/images.ts). */
+  /** Photo path, from P below. */
   photo?: string;
   price: number;
   original?: number;
@@ -143,7 +141,39 @@ function build(seed: Seed, index: number): ProductSummary {
   };
 }
 
-const P = IMAGES.products;
+/** Demo photos, served by the storefront from client/public/images (paths match client/src/constants/images.ts). */
+const P = {
+  relaxedLinenShirt: "/images/products/relaxed-linen-shirt.jpg",
+  pleatedWideLegTrousers: "/images/products/pleated-wide-leg-trousers.jpg",
+  chikankariCottonKurta: "/images/products/chikankari-cotton-kurta.jpg",
+  tieDyeOversizedTee: "/images/products/tie-dye-oversized-tee.jpg",
+  ribbedKnitMidiDress: "/images/products/ribbed-knit-midi-dress.jpg",
+  heavyweightFleeceHoodie: "/images/products/heavyweight-fleece-hoodie.jpg",
+  straightFitDenimJeans: "/images/products/straight-fit-denim-jeans.jpg",
+  croppedUtilityJacket: "/images/products/cropped-utility-jacket.jpg",
+  everydayChunkySneakers: "/images/products/everyday-chunky-sneakers.jpg",
+  leatherCrossbodyBag: "/images/products/leather-crossbody-bag.jpg",
+  kidsCottonTee: "/images/products/kids-cotton-tee.jpg",
+  floralPrintShawl: "/images/products/floral-print-shawl.jpg",
+  piquePoloShirt: "/images/products/pique-polo-shirt.jpg",
+  suedeChelseaBoots: "/images/products/suede-chelsea-boots.jpg",
+  washedCottonCap: "/images/products/washed-cotton-cap.jpg",
+  satinSlipSkirt: "/images/products/satin-slip-skirt.jpg",
+  glossPufferJacket: "/images/products/gloss-puffer-jacket.jpg",
+  brushedCottonOvershirt: "/images/products/brushed-cotton-overshirt.jpg",
+  mensCottonKurtaSet: "/images/products/mens-cotton-kurta-set.jpg",
+  corduroyCollarDenimJacket: "/images/products/corduroy-collar-denim-jacket.jpg",
+  cargoJoggers: "/images/products/cargo-joggers.jpg",
+  canvasMarketTote: "/images/products/canvas-market-tote.jpg",
+  floralWrapDress: "/images/products/floral-wrap-dress.jpg",
+  canvasHighTopSneakers: "/images/products/canvas-high-top-sneakers.jpg",
+  kidsBoysFleeceHoodie: "/images/products/kids-boys-fleece-hoodie.jpg",
+  kidsGirlsRufflePartyDress: "/images/products/kids-girls-ruffle-party-dress.jpg",
+  kidsGirlsUnicornTulleDress: "/images/products/kids-girls-unicorn-tulle-dress.jpg",
+  babyBunnyDungareeSet: "/images/products/baby-bunny-dungaree-set.jpg",
+  kidsSchoolShirtTieSet: "/images/products/kids-school-shirt-tie-set.jpg",
+  kidsPolkaDotCoOrd: "/images/products/kids-polka-dot-co-ord.jpg",
+};
 
 const seeds: Seed[] = [
   {
@@ -310,10 +340,10 @@ const seeds: Seed[] = [
   },
 ];
 
-/** Deterministic demo dates: new arrivals in the last two weeks, everything else 1–4 months ago. */
+/** Demo dates relative to when the seed runs: new arrivals in the last two weeks, everything else 1–4 months ago. */
 function publishedDate(seed: Seed, index: number): string {
   const daysAgo = seed.flags?.includes("newArrival") ? 1 + (index % 14) : 30 + index * 4;
-  return new Date(Date.UTC(2026, 10, 30 - daysAgo)).toISOString();
+  return new Date(Date.now() - daysAgo * 86_400_000).toISOString();
 }
 
 export const demoProducts: ProductSummary[] = seeds.map(build);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_WARD_NUMBER, NEPAL_MOBILE_PATTERN, NEPAL_PROVINCES } from "@/constants/nepal";
+import { MAX_WARD_NUMBER, NEPAL_MOBILE_PATTERN, NEPAL_PROVINCES } from "./nepal.js";
 
 export const PAYMENT_METHODS = [
   { value: "cod", label: "Cash on delivery", note: "Pay in cash when your order arrives." },
@@ -16,8 +16,8 @@ const optionalText = (max: number) =>
     .transform((value) => value || undefined);
 
 /**
- * Checkout form rules. The same rules will run on the server when orders are created
- * (the backend never trusts the browser).
+ * Checkout form rules. The server runs the same rules when it creates the order
+ * (it never trusts the browser).
  */
 export const checkoutSchema = z
   .object({

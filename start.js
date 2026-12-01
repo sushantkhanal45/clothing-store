@@ -47,6 +47,13 @@ function stopAll(exitCode = 0) {
   process.exitCode = exitCode;
 }
 
+// Both apps import the compiled shared/ package, so build it first (takes a second or two).
+const shared = spawnSync("npm run build --workspace shared", { cwd: __dirname, shell: true, stdio: "inherit" });
+if (shared.status !== 0) {
+  console.error("Building shared/ failed, so the apps weren't started.");
+  process.exit(shared.status ?? 1);
+}
+
 for (const { name, color } of apps) {
   // A single command string: on Windows npm is a .cmd file and must run through a shell.
   const child = spawn(`npm run dev --workspace ${name}`, {

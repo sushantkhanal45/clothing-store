@@ -1,6 +1,6 @@
 /**
- * Catalogue models (frontend view of the API contract).
- * These mirror the planned Mongoose models: Product + ProductVariant, owned by a store.
+ * Catalogue types: the product shape the API returns and the storefront renders.
+ * The server builds these from its Mongoose Product model (variants are embedded).
  */
 
 export type ProductAvailability = "ACTIVE" | "OUT_OF_STOCK" | "COMING_SOON" | "DRAFT" | "ARCHIVED";

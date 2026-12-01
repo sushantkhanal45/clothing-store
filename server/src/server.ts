@@ -2,11 +2,33 @@ import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 
+const RETRY_MS = 15_000;
+
+/**
+ * Development: keep the API up even when MongoDB can't be reached (e.g. Atlas hasn't
+ * allowed this computer's IP yet), retry in the background, and answer database routes
+ * with a clear 503 meanwhile. Production fails fast instead.
+ */
+async function connectWithRetry(uri: string): Promise<void> {
+  try {
+    await connectDatabase(uri);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split(". ")[0] : String(error);
+    console.error(
+      `[db] couldn't connect to MongoDB: ${reason}.\n` +
+        `[db] Using Atlas? Add this computer's IP under Security > Network Access. Retrying in ${RETRY_MS / 1000}s...`,
+    );
+    setTimeout(() => void connectWithRetry(uri), RETRY_MS);
+  }
+}
+
 async function bootstrap() {
-  if (env.MONGODB_URI) {
+  if (!env.MONGODB_URI) {
+    console.warn("[db] MONGODB_URI not set: starting without a database (development only)");
+  } else if (env.NODE_ENV === "production") {
     await connectDatabase(env.MONGODB_URI);
   } else {
-    console.warn("[db] MONGODB_URI not set: starting without a database (development only)");
+    void connectWithRetry(env.MONGODB_URI);
   }
 
   const app = createApp(env);

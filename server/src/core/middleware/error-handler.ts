@@ -7,9 +7,10 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  if (error instanceof ZodError) {
+  // Name check too: zod can be loaded by more than one package (server and shared).
+  if (error instanceof ZodError || (error as Error | null)?.name === "ZodError") {
     res.status(400).json({
-      error: { code: "VALIDATION_ERROR", message: "Invalid request", details: error.issues },
+      error: { code: "VALIDATION_ERROR", message: "Invalid request", details: (error as ZodError).issues },
     });
     return;
   }

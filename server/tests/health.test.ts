@@ -12,6 +12,12 @@ describe("GET /api/v1/health", () => {
     expect(res.body.database).toBe("disconnected");
   });
 
+  it("answers database routes with a clear 503 while MongoDB isn't connected", async () => {
+    const res = await request(app).get("/api/v1/products");
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe("DATABASE_UNAVAILABLE");
+  });
+
   it("returns a JSON 404 for unknown routes", async () => {
     const res = await request(app).get("/api/v1/nope");
     expect(res.status).toBe(404);
