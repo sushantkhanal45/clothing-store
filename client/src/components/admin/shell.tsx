@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { ToastProvider } from "./ui";
@@ -51,10 +51,50 @@ const NAV = [
   { group: "Store", items: [{ label: "Settings", href: "/admin/settings", icon: Settings }] },
 ];
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
-  const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
+/** Menu links. `pathname` is null until the URL is known, which just means no item is highlighted yet. */
+function NavLinks({ pathname, onNavigate }: { pathname: string | null; onNavigate?: () => void }) {
+  const isActive = (href: string) => pathname !== null && (href === "/admin" ? pathname === href : pathname.startsWith(href));
 
+  return (
+    <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Admin">
+      {NAV.map((section) => (
+        <div key={section.group} className="mb-5">
+          <p className="eyebrow mb-1.5 px-3 text-subtle-foreground">{section.group}</p>
+          <ul className="grid gap-0.5">
+            {section.items.map(({ label, href, icon: Icon, ...rest }) => {
+              const badge = "badge" in rest ? rest.badge : undefined;
+              const active = isActive(href);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex h-10 items-center gap-3 rounded-sm px-3 text-sm font-semibold transition-colors",
+                      active ? "bg-surface text-foreground" : "text-muted-foreground hover:bg-surface/70 hover:text-foreground",
+                    )}
+                  >
+                    <Icon className={cn("size-[1.125rem]", active && "text-accent")} />
+                    {label}
+                    {badge && <span className="ml-auto rounded-full bg-accent px-1.5 text-2xs font-bold text-accent-foreground">{badge}</span>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** Reads the current URL to highlight the active item. Must render inside <Suspense> (Next.js 16). */
+function ActiveNavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  return <NavLinks pathname={usePathname()} onNavigate={onNavigate} />;
+}
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center border-b border-border px-5">
@@ -66,38 +106,10 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </span>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Admin">
-        {NAV.map((section) => (
-          <div key={section.group} className="mb-5">
-            <p className="eyebrow mb-1.5 px-3 text-subtle-foreground">{section.group}</p>
-            <ul className="grid gap-0.5">
-              {section.items.map(({ label, href, icon: Icon, ...rest }) => {
-                const badge = "badge" in rest ? rest.badge : undefined;
-                const active = isActive(href);
-                return (
-                  <li key={href}>
-                    <Link
-                      href={href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "flex h-10 items-center gap-3 rounded-sm px-3 text-sm font-semibold transition-colors",
-                        active ? "bg-surface text-foreground" : "text-muted-foreground hover:bg-surface/70 hover:text-foreground",
-                      )}
-                    >
-                      <Icon className={cn("size-[1.125rem]", active && "text-accent")} />
-                      {label}
-                      {badge && (
-                        <span className="ml-auto rounded-full bg-accent px-1.5 text-2xs font-bold text-accent-foreground">{badge}</span>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
+      {/* The menu shows straight away; the active highlight appears once the URL is known. */}
+      <Suspense fallback={<NavLinks pathname={null} onNavigate={onNavigate} />}>
+        <ActiveNavLinks onNavigate={onNavigate} />
+      </Suspense>
 
       <div className="border-t border-border p-3">
         <div className="flex items-center gap-3 rounded-sm px-2 py-1.5">
