@@ -98,6 +98,23 @@ export type InstagramSection = SectionBase & {
   posts: { href: string; alt: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop: string } }[];
 };
 
+/**
+ * Offers showcase: product images (no card frames) glide right to left across a
+ * full-width scenic photo. Each product opens its product page. Shows every matching product (it isn't
+ * de-duplicated against sections above, so an offers strip never looks empty).
+ */
+export type OfferCarouselSection = SectionBase & {
+  type: "offer-carousel";
+  eyebrow?: string;
+  heading: string;
+  subheading?: string;
+  /** Wide background photo (path from IMAGES). Text sits on a dark gradient over it. */
+  background: { url: string; alt: string };
+  source: ProductSource;
+  limit: number;
+  viewAll?: Cta;
+};
+
 export type BrandStorySection = SectionBase & {
   type: "brand-story";
   eyebrow: string;
@@ -114,7 +131,8 @@ export type HomepageSection =
   | CampaignBannerSection
   | ShopTheLookSection
   | InstagramSection
-  | BrandStorySection;
+  | BrandStorySection
+  | OfferCarouselSection;
 
 export type HomepageConfiguration = {
   sections: HomepageSection[];

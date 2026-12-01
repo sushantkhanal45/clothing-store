@@ -20,6 +20,12 @@ export function assignSectionProducts(
   const assigned: Record<string, ProductSummary[]> = {};
 
   for (const section of sections) {
+    // Offers showcase: every matching product, even if shown above (see OfferCarouselSection).
+    if (section.type === "offer-carousel") {
+      assigned[section.id] = selectBySource(catalog, section.source).slice(0, section.limit);
+      assigned[section.id]!.forEach((product) => shown.add(product.id));
+      continue;
+    }
     if (section.type !== "product-rail" && section.type !== "featured-collection") continue;
 
     const candidates = selectBySource(catalog, section.source);

@@ -49,3 +49,4 @@ Photos were cropped to size when downloaded (products 900 × 1200, banners as no
 | `client/public/images/products/kids-school-shirt-tie-set.jpg` | [unsplash.com/photos/mgP2OdoTHso](https://unsplash.com/photos/mgP2OdoTHso) |
 | `client/public/images/products/kids-polka-dot-co-ord.jpg` | [unsplash.com/photos/e6lWMBIgNso](https://unsplash.com/photos/e6lWMBIgNso) |
 | `client/public/images/lifestyle/kids-yellow-sundress.jpg` | [unsplash.com/photos/-4fmUtn5x8A](https://unsplash.com/photos/-4fmUtn5x8A) |
+| `client/public/images/campaigns/himalaya-offers.jpg` | [unsplash.com/photos/WMmp20ULiBw](https://unsplash.com/photos/WMmp20ULiBw) |

@@ -56,6 +56,7 @@ export const IMAGES = {
     heroMobile: campaign("hero-mobile.jpg"), // portrait 4:5 (1080 × 1350)
     festiveEdit: campaign("festive-edit.jpg"), // portrait 4:5 (1000 × 1250)
     winterSale: campaign("winter-sale.jpg"), // landscape 4:3 (1200 × 900)
+    himalayaOffers: campaign("himalaya-offers.jpg"), // wide 16:10 (1920 × 1200), offers carousel background
     shopTheLook: campaign("shop-the-look.jpg"), // portrait 4:5 (1000 × 1250)
   },
 
