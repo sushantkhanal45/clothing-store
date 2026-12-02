@@ -32,7 +32,7 @@ export class AdminRepository {
     return Admin.findByIdAndUpdate(
       adminId,
       { lastLoginAt: new Date() },
-      { new: true },
+      { returnDocument: "after" },
     );
   }
 

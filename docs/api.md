@@ -28,11 +28,46 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/health` | Server and database status |
-| GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned. Response: `{ products: ProductSummary[] }` |
+| GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 
 Admin endpoints (login, product and order management, stock) come in the next phase. Their routes will require a login.
+
+## Admin orders
+
+Signed-in admins only: every request goes through `authenticateAdmin` (the `store_admin_token` cookie from `POST /admin/auth/login`). Without a valid session, the answer is `401`.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/orders?status=&q=&page=` | Newest first, 20 per page. `q` matches the order number, customer name or phone digits. Returns `{ orders, page, pageSize, total, counts }`, where `counts` gives the number of orders per status (and ALL) for the tabs. |
+| GET | `/admin/orders/:orderNumber` | One order with its status history. `404` if not found. |
+| PATCH | `/admin/orders/:orderNumber/status` | Body `{ status, note? }`. Moves the order on. |
+
+**Order steps** (`ORDER_STATUS_FLOW` in `shared/src/admin-orders.ts`): **New → Confirmed → Shipped → Delivered**, or **Cancelled**.
+- **Stored value:** "New" is stored as `PENDING`.
+- **Forward only:** steps can be skipped, for example a walk-in order straight to Delivered. Going backwards gets `409`.
+- **Cancelling:** allowed until the order is delivered. It puts every item back in stock, in the same transaction.
+- **Final:** Delivered and Cancelled can't be changed.
+- **Two admins at once:** a change only applies if the order is still in the status the admin was looking at. The second one gets `409`, so stock is never returned twice.
+- **History:** every change is recorded with the time, the admin's name and the optional note.
+- **Main button:** `nextOrderStatus(status)` gives the usual next step, for the admin screen's main button.
+
+## Admin settings
+
+Signed-in admins only.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. |
+| PATCH | `/admin/settings` | Body `{ showDemoProducts: boolean }` (only the settings sent are changed). Returns the settings. |
+
+**Show or hide demo products.** The demo catalogue from `npm run seed` has `source: "DEMO"`. With `showDemoProducts: false`:
+- **Shop:** `GET /products` and `GET /products/:slug` leave demo products out (a demo product's page is a 404).
+- **Orders:** an order for a demo product, for example one still in a shopper's cart, is refused as `UNAVAILABLE`.
+- **Nothing is deleted:** set it back to `true` to show them again.
+
+The setting is stored in the `storesettings` collection (one document, `_id: "store"`); until it's saved, demo products are shown. In the admin it's the switch under **Settings › General › Demo products**, which also refreshes the shop's product cache, so the change shows straight away.
 
 ## Placing an order
 
@@ -97,6 +132,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - **Re-running:** it updates the existing products instead of duplicating them. Product and variant ids stay the same, so carts saved in browsers keep working.
 - **Reset:** `npm run seed -- --reset` deletes every product first.
 - **Production:** the seed refuses to run.
+- **Handing the store over:** hide the demo products with the switch in **Settings › General** instead of deleting them.
 
 ## Tests
 

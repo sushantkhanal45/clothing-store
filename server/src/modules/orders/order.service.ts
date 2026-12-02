@@ -3,6 +3,7 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { Product, type ProductRecord } from "../products/product.model.js";
+import { getStoreSettings } from "../settings/settings.service.js";
 import { Counter, Order, type OrderRecord } from "./order.model.js";
 
 export type CreateOrderData = z.output<typeof createOrderSchema>;
@@ -26,13 +27,17 @@ export async function createOrder(idempotencyKey: string, data: CreateOrderData)
   if (existing) return { order: toPlacedOrder(existing), created: false };
 
   const lines = mergeLines(data.items);
-  const products = await Product.find({ _id: { $in: lines.map((line) => line.productId) } }).lean<ProductRecord[]>();
+  const [products, { showDemoProducts }] = await Promise.all([
+    Product.find({ _id: { $in: lines.map((line) => line.productId) } }).lean<ProductRecord[]>(),
+    getStoreSettings(),
+  ]);
 
   const problems: OrderProblem[] = [];
   const items = lines.flatMap((line) => {
     const product = products.find((p) => p._id.toString() === line.productId);
     const variant = product?.variants.find((v) => v._id.toString() === line.variantId);
-    if (!product || !variant || product.availability !== "ACTIVE") {
+    // Demo products can't be bought once hidden (e.g. still in a cart from before the handover).
+    if (!product || !variant || product.availability !== "ACTIVE" || (product.source === "DEMO" && !showDemoProducts)) {
       problems.push({ variantId: line.variantId, name: product?.name ?? "An item", reason: "UNAVAILABLE" });
       return [];
     }

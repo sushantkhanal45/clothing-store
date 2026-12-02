@@ -42,7 +42,16 @@ const orderSchema = new Schema(
     deliveryFee: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
     statusHistory: {
-      type: [{ status: { type: String, enum: ORDER_STATUSES, required: true }, at: { type: Date, default: () => new Date() }, note: String, _id: false }],
+      type: [
+        {
+          status: { type: String, enum: ORDER_STATUSES, required: true },
+          at: { type: Date, default: () => new Date() },
+          note: String,
+          /** Admin who made the change; empty for the customer placing the order. */
+          by: { id: { type: Schema.Types.ObjectId, ref: "Admin" }, name: String },
+          _id: false,
+        },
+      ],
       default: [],
     },
   },

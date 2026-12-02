@@ -3,8 +3,10 @@ import { Router } from "express";
 import { requireDatabase } from "./core/middleware/require-database.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
+import { adminOrderRouter } from "./modules/orders/admin-order.routes.js";
 import { orderRouter } from "./modules/orders/order.routes.js";
 import { productRouter } from "./modules/products/product.routes.js";
+import { adminSettingsRouter } from "./modules/settings/admin-settings.routes.js";
 
 /**
  * API v1 router.
@@ -20,3 +22,9 @@ apiV1Router.use("/orders", requireDatabase, orderRouter);
 
 // Admin authentication requires an available database.
 apiV1Router.use("/admin/auth", requireDatabase, authRouter);
+
+// Admin order management (signed-in admins only).
+apiV1Router.use("/admin/orders", requireDatabase, adminOrderRouter);
+
+// Store switches, such as hiding the demo products (signed-in admins only).
+apiV1Router.use("/admin/settings", requireDatabase, adminSettingsRouter);

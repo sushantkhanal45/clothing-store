@@ -9,7 +9,19 @@ describe("API docs (Swagger)", () => {
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe("3.1.0");
     expect(Object.keys(res.body.paths).sort()).toEqual(
-      ["/admin/auth/login", "/admin/auth/logout", "/admin/auth/me", "/health", "/orders", "/products", "/products/{slug}"].sort(),
+      [
+        "/admin/auth/login",
+        "/admin/auth/logout",
+        "/admin/auth/me",
+        "/admin/orders",
+        "/admin/orders/{orderNumber}",
+        "/admin/orders/{orderNumber}/status",
+        "/admin/settings",
+        "/health",
+        "/orders",
+        "/products",
+        "/products/{slug}",
+      ].sort(),
     );
     // Request bodies come from the routes' own Zod schemas.
     const orderBody = res.body.paths["/orders"].post.requestBody.content["application/json"].schema;
