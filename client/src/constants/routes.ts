@@ -18,3 +18,9 @@ export const ROUTES = {
   collection: (slug: string) => `/collections/${slug}`,
   searchFor: (query: string) => `/search?q=${encodeURIComponent(query)}`,
 } as const;
+
+/** Admin area (own layout, not indexed by search engines). */
+export const ADMIN_ROUTES = {
+  dashboard: "/admin",
+  login: "/admin/login",
+} as const;

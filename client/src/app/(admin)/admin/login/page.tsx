@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { buttonClasses } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Suspense } from "react";
+import { LoginForm } from "@/features/admin/views/login-form";
 
 export const metadata = { title: "Sign in" };
 
@@ -14,13 +13,10 @@ export default function AdminLoginPage() {
         <div className="rounded-md border border-border bg-background p-7">
           <h1 className="text-lg font-bold">Sign in to admin</h1>
           <p className="mt-1 mb-6 text-sm text-muted-foreground">Manage products, orders and your storefront.</p>
-          <div className="grid gap-4">
-            <Input label="Email" type="email" placeholder="you@store.com" autoComplete="email" />
-            <Input label="Password" type="password" placeholder="••••••••" autoComplete="current-password" />
-            <Link href="/admin" className={buttonClasses({ fullWidth: true })}>
-              Sign in
-            </Link>
-          </div>
+          {/* The form reads ?next= from the URL, so it renders inside Suspense. */}
+          <Suspense fallback={<div className="h-52" />}>
+            <LoginForm />
+          </Suspense>
         </div>
         <p className="mt-6 text-center text-xs text-muted-foreground">Forgot your password? Contact your developer.</p>
       </div>
