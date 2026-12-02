@@ -6,8 +6,14 @@ import { ProductDetailSkeleton, ProductDetailView } from "@/features/catalog/vie
 import { getStore } from "@/features/store/services/store.service";
 import { formatNPR } from "@/lib/money";
 
+/**
+ * Next.js 16 (Cache Components) needs at least one slug here. When the shop has no products
+ * yet (e.g. the demo products are hidden and none have been added), a placeholder keeps the
+ * build working; it isn't a real product, so it shows the not-found page.
+ */
 export async function generateStaticParams() {
-  return (await listProductSlugs()).map((slug) => ({ slug }));
+  const slugs = await listProductSlugs();
+  return slugs.length ? slugs.map((slug) => ({ slug })) : [{ slug: "__no-products__" }];
 }
 
 /** Title, description and image for search engines and social link previews. */

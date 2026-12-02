@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ADMIN_ROUTES } from "@/constants/routes";
-import { getCurrentAdmin, loginUrlFor, signOut, type AdminAccount } from "../services/admin-auth";
+import { loginUrlFor } from "../lib/admin-paths";
+import { getCurrentAdmin, signOut, type AdminAccount } from "../services/admin-auth";
 
 type AdminSession = { admin: AdminAccount; signOut: () => Promise<void> };
 const SessionContext = createContext<AdminSession | null>(null);

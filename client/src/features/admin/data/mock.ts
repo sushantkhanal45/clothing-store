@@ -61,8 +61,9 @@ export const collections = [
 
 /* ---------- Orders & customers ---------- */
 
+// The orders screens use the real API now (services/admin-orders.ts). These sample orders only
+// feed the dashboard until it is connected too.
 export type OrderStatus = "Pending" | "Confirmed" | "Shipped" | "Delivered" | "Cancelled";
-export const ORDER_STATUSES: OrderStatus[] = ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"];
 export const orderStatusTone = (s: OrderStatus) =>
   ({ Pending: "amber", Confirmed: "violet", Shipped: "violet", Delivered: "green", Cancelled: "red" } as const)[s];
 

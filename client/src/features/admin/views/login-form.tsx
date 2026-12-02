@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AdminAuthError, getCurrentAdmin, safeNextPath, signIn } from "../services/admin-auth";
+import { safeNextPath } from "../lib/admin-paths";
+import { AdminApiError } from "../services/admin-api";
+import { getCurrentAdmin, signIn } from "../services/admin-auth";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -45,7 +47,7 @@ export function LoginForm() {
       await signIn(trimmed, password);
       router.replace(next);
     } catch (error) {
-      setErrors({ form: error instanceof AdminAuthError ? error.message : "Couldn't sign in. Please try again." });
+      setErrors({ form: error instanceof AdminApiError ? error.message : "Couldn't sign in. Please try again." });
       setPassword("");
       setSubmitting(false);
     }

@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+import request from "supertest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { useTestDatabase } from "./setup-db.js";
+
+// Admin sessions are signed with JWT_SECRET; set one before the app loads.
+process.env.JWT_SECRET ??= "test-secret-test-secret-test-secret-test-secret";
+
+const { createApp } = await import("../src/app.js");
+const { Admin } = await import("../src/modules/admins/admin.model.js");
+const { hashPassword } = await import("../src/core/security/password.js");
+const { Counter, Order } = await import("../src/modules/orders/order.model.js");
+const { Product } = await import("../src/modules/products/product.model.js");
+const { StoreSetting } = await import("../src/modules/settings/store-setting.model.js");
+
+useTestDatabase();
+const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
+const PASSWORD = "correct horse battery staple";
+
+const customer = {
+  fullName: "Sita Sharma",
+  phone: "9841234567",
+  province: "Bagmati",
+  district: "Kathmandu",
+  municipality: "Kathmandu Metropolitan City",
+  ward: 3,
+  tole: "Thamel Marg",
+  paymentMethod: "cod",
+};
+
+const product = (slug: string, source: "DEMO" | "CLIENT") => ({
+  name: slug,
+  slug,
+  sku: slug.toUpperCase(),
+  source,
+  category: { slug: "men-shirts", name: "Shirts" },
+  sellingPrice: 1000,
+  sizes: ["M"],
+  variants: [{ sku: `${slug.toUpperCase()}-M`, size: "M", colour: "Navy", stock: 5 }],
+  availability: "ACTIVE" as const,
+});
+
+let passwordHash: string;
+let demo: { id: string; variantId: string };
+
+beforeAll(async () => {
+  passwordHash = await hashPassword(PASSWORD);
+});
+
+beforeEach(async () => {
+  await Promise.all([Product.deleteMany({}), Order.deleteMany({}), Counter.deleteMany({}), Admin.deleteMany({}), StoreSetting.deleteMany({})]);
+  const demoProduct = await Product.create(product("demo-shirt", "DEMO"));
+  await Product.create(product("own-shirt", "CLIENT"));
+  demo = { id: demoProduct.id, variantId: demoProduct.variants[0]!._id.toString() };
+  await Admin.create({ name: "Store Owner", email: "owner@example.com", passwordHash, status: "ACTIVE" });
+});
+
+async function signedIn() {
+  const agent = request.agent(app);
+  expect((await agent.post("/api/v1/admin/auth/login").send({ email: "owner@example.com", password: PASSWORD })).status).toBe(200);
+  return agent;
+}
+
+const shopSlugs = async () => ((await request(app).get("/api/v1/products")).body.products as { slug: string }[]).map((p) => p.slug).sort();
+
+describe("admin settings: show or hide demo products", () => {
+  it("is for signed-in admins only", async () => {
+    expect((await request(app).get("/api/v1/admin/settings")).status).toBe(401);
+    expect((await request(app).patch("/api/v1/admin/settings").send({ showDemoProducts: false })).status).toBe(401);
+  });
+
+  it("shows demo products until the owner hides them, with counts of each kind", async () => {
+    const agent = await signedIn();
+    const res = await agent.get("/api/v1/admin/settings");
+    expect(res.status).toBe(200);
+    expect(res.body.settings).toMatchObject({ showDemoProducts: true, demoProductCount: 1, ownProductCount: 1 });
+    expect(await shopSlugs()).toEqual(["demo-shirt", "own-shirt"]);
+  });
+
+  it("hides demo products from the shop and refuses to sell them, and can show them again", async () => {
+    const agent = await signedIn();
+    const hidden = await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: false });
+    expect(hidden.status).toBe(200);
+    expect(hidden.body.settings).toMatchObject({ showDemoProducts: false, updatedBy: "Store Owner" });
+
+    expect(await shopSlugs()).toEqual(["own-shirt"]);
+    expect((await request(app).get("/api/v1/products/demo-shirt")).status).toBe(404);
+    expect((await request(app).get("/api/v1/products/own-shirt")).status).toBe(200);
+
+    // Still in a shopper's cart from before: the order is refused as unavailable.
+    const order = await request(app)
+      .post("/api/v1/orders")
+      .set("Idempotency-Key", randomUUID())
+      .send({ customer, items: [{ productId: demo.id, variantId: demo.variantId, quantity: 1, unitPrice: 1000 }] });
+    expect(order.status).toBe(409);
+    expect(order.body.error.details.problems[0]).toMatchObject({ reason: "UNAVAILABLE" });
+
+    expect((await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: true })).status).toBe(200);
+    expect(await shopSlugs()).toEqual(["demo-shirt", "own-shirt"]);
+  });
+
+  it("rejects an empty or invalid change", async () => {
+    const agent = await signedIn();
+    expect((await agent.patch("/api/v1/admin/settings").send({})).status).toBe(400);
+    expect((await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: "no" })).status).toBe(400);
+  });
+});

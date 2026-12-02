@@ -3,7 +3,8 @@ import type { ProductImage } from "./catalog.js";
 import { checkoutSchema, type CheckoutDetails } from "./checkout.js";
 import { MAX_LINE_QUANTITY } from "./store-settings.js";
 
-export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+/** Order steps: New (stored as PENDING) → Confirmed → Shipped → Delivered, or Cancelled. */
+export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 /** Header carrying the checkout's idempotency key (a UUID, the same for retries). */
