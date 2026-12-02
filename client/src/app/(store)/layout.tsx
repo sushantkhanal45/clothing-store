@@ -3,6 +3,7 @@ import { Manrope, Playfair_Display } from "next/font/google";
 import { Suspense } from "react";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { BottomNav, BottomNavFallback } from "@/components/layout/bottom-nav";
+import { ScrollToTop } from "@/components/layout/scroll-to-top";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SITE_URL } from "@/constants/app";
@@ -65,6 +66,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<BottomNavFallback />}>
           <BottomNav />
         </Suspense>
+        <ScrollToTop />
         {/* Reloads this tab's data when the admin (same browser) changes something customers see. */}
         <ShopSync />
       </body>
