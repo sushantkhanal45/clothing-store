@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, PageHeader, SingleImage, Tabs, Toggle, useToast } from "@/components/admin/ui";
+import { DemoProductsCard } from "../components/demo-products-card";
 
 export function SettingsView() {
   const toast = useToast();
@@ -19,6 +20,7 @@ export function SettingsView() {
       <div className="grid max-w-3xl gap-6">
         {tab === "general" && (
           <>
+            <DemoProductsCard />
             <Card title="Store details">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input label="Store name" defaultValue="Clothing Store" />

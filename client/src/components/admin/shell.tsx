@@ -22,6 +22,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { useNewOrdersCount } from "@/features/admin/hooks/use-new-orders-count";
 import { useAdminSession } from "@/features/admin/session/admin-session";
 import { ToastProvider } from "./ui";
 
@@ -38,7 +39,7 @@ const NAV = [
   {
     group: "Sales",
     items: [
-      { label: "Orders", href: "/admin/orders", icon: ShoppingBag, badge: "4" },
+      { label: "Orders", href: "/admin/orders", icon: ShoppingBag },
       { label: "Customers", href: "/admin/customers", icon: Users },
     ],
   },
@@ -52,8 +53,11 @@ const NAV = [
   { group: "Store", items: [{ label: "Settings", href: "/admin/settings", icon: Settings }] },
 ];
 
+/** Numbers shown next to menu items, by link (e.g. new orders next to Orders). */
+type Badges = Partial<Record<string, number | null>>;
+
 /** Menu links. `pathname` is null until the URL is known, which just means no item is highlighted yet. */
-function NavLinks({ pathname, onNavigate }: { pathname: string | null; onNavigate?: () => void }) {
+function NavLinks({ pathname, badges, onNavigate }: { pathname: string | null; badges: Badges; onNavigate?: () => void }) {
   const isActive = (href: string) => pathname !== null && (href === "/admin" ? pathname === href : pathname.startsWith(href));
 
   return (
@@ -62,8 +66,8 @@ function NavLinks({ pathname, onNavigate }: { pathname: string | null; onNavigat
         <div key={section.group} className="mb-5">
           <p className="eyebrow mb-1.5 px-3 text-subtle-foreground">{section.group}</p>
           <ul className="grid gap-0.5">
-            {section.items.map(({ label, href, icon: Icon, ...rest }) => {
-              const badge = "badge" in rest ? rest.badge : undefined;
+            {section.items.map(({ label, href, icon: Icon }) => {
+              const badge = badges[href];
               const active = isActive(href);
               return (
                 <li key={href}>
@@ -78,7 +82,11 @@ function NavLinks({ pathname, onNavigate }: { pathname: string | null; onNavigat
                   >
                     <Icon className={cn("size-[1.125rem]", active && "text-accent")} />
                     {label}
-                    {badge && <span className="ml-auto rounded-full bg-accent px-1.5 text-2xs font-bold text-accent-foreground">{badge}</span>}
+                    {!!badge && (
+                      <span className="ml-auto rounded-full bg-accent px-1.5 text-2xs font-bold text-accent-foreground" aria-label={`${badge} new`}>
+                        {badge > 99 ? "99+" : badge}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );
@@ -91,11 +99,11 @@ function NavLinks({ pathname, onNavigate }: { pathname: string | null; onNavigat
 }
 
 /** Reads the current URL to highlight the active item. Must render inside <Suspense> (Next.js 16). */
-function ActiveNavLinks({ onNavigate }: { onNavigate?: () => void }) {
-  return <NavLinks pathname={usePathname()} onNavigate={onNavigate} />;
+function ActiveNavLinks({ badges, onNavigate }: { badges: Badges; onNavigate?: () => void }) {
+  return <NavLinks pathname={usePathname()} badges={badges} onNavigate={onNavigate} />;
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ badges, onNavigate }: { badges: Badges; onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center border-b border-border px-5">
@@ -108,8 +116,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       {/* The menu shows straight away; the active highlight appears once the URL is known. */}
-      <Suspense fallback={<NavLinks pathname={null} onNavigate={onNavigate} />}>
-        <ActiveNavLinks onNavigate={onNavigate} />
+      <Suspense fallback={<NavLinks pathname={null} badges={badges} onNavigate={onNavigate} />}>
+        <ActiveNavLinks badges={badges} onNavigate={onNavigate} />
       </Suspense>
 
       <AccountBox />
@@ -156,13 +164,14 @@ function AccountBox() {
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const badges: Badges = { "/admin/orders": useNewOrdersCount() };
 
   return (
     <ToastProvider>
       <div className="min-h-dvh lg:pl-64">
         {/* Desktop sidebar */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-background lg:block">
-          <Sidebar />
+          <Sidebar badges={badges} />
         </aside>
 
         {/* Mobile drawer */}
@@ -172,7 +181,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <Button variant="ghost" size="icon" className="absolute top-2.5 right-2" onClick={() => setOpen(false)} aria-label="Close menu">
               <X />
             </Button>
-            <Sidebar onNavigate={() => setOpen(false)} />
+            <Sidebar badges={badges} onNavigate={() => setOpen(false)} />
           </aside>
         </div>
 

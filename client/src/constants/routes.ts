@@ -23,4 +23,7 @@ export const ROUTES = {
 export const ADMIN_ROUTES = {
   dashboard: "/admin",
   login: "/admin/login",
+  orders: "/admin/orders",
+  order: (orderNumber: string) => `/admin/orders/${orderNumber}`,
+  settings: "/admin/settings",
 } as const;

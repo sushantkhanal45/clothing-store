@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { Card, PageHeader, StatusPill, Tabs, rs } from "@/components/admin/ui";
+import { DemoProductsNotice } from "../components/demo-products-card";
 import { orderStatusTone, orderTotal, orders, products } from "../data/mock";
 
 const STATS = [
@@ -59,6 +60,7 @@ export function Dashboard() {
           </Link>
         }
       />
+      <DemoProductsNotice />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {STATS.map((s) => (
