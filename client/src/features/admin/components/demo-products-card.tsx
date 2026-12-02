@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, Toggle, useToast } from "@/components/admin/ui";
 import { ADMIN_ROUTES } from "@/constants/routes";
-import { refreshShopProducts } from "../actions/refresh-shop";
 import { formatOrderDate } from "../lib/order-display";
+import { refreshShop } from "../lib/refresh-shop";
 import { AdminApiError } from "../services/admin-api";
 import { getAdminSettings, updateAdminSettings } from "../services/admin-settings";
 
@@ -74,8 +74,8 @@ export function DemoProductsCard() {
       const updated = await updateAdminSettings({ showDemoProducts });
       setSettings(updated);
       setAsking(false);
-      // The shop caches products for up to a minute; refresh it so the change shows now.
-      await refreshShopProducts().catch(() => undefined);
+      // The shop caches products for up to a minute; refresh it (and open shop tabs) so the change shows now.
+      await refreshShop();
       toast(showDemoProducts ? "Demo products are showing in the shop again" : "Demo products are hidden from the shop");
     } catch (err) {
       setError(err instanceof AdminApiError ? err.message : "Couldn't save. Please try again.");

@@ -6,6 +6,7 @@ import { BottomNav, BottomNavFallback } from "@/components/layout/bottom-nav";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SITE_URL } from "@/constants/app";
+import { ShopSync } from "@/features/store/components/shop-sync";
 import { getStore } from "@/features/store/services/store.service";
 import "../globals.css";
 
@@ -62,6 +63,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<BottomNavFallback />}>
           <BottomNav />
         </Suspense>
+        {/* Reloads this tab's data when the admin (same browser) changes something customers see. */}
+        <ShopSync />
       </body>
     </html>
   );
