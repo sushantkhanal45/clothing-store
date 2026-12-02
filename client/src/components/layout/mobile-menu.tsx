@@ -3,7 +3,8 @@
 import { ChevronDown, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/icons/brand-icons";
+import { WhatsAppIcon } from "@/components/icons/brand-icons";
+import { socialProfiles } from "@/features/store/lib/social-profiles";
 import type { NavItem, SocialChannels } from "@/features/store/models/store.model";
 import { cn } from "@/lib/cn";
 import { ROUTES } from "@/constants/routes";
@@ -122,16 +123,11 @@ export function MobileMenu({ items, social, storeName }: MobileMenuProps) {
                 <WhatsAppIcon className="size-5" /> Chat with us
               </a>
             )}
-            {social.instagram && (
-              <a href={social.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid size-11 place-items-center">
-                <InstagramIcon className="size-5" />
+            {socialProfiles(social).map(({ key, label, href, Icon }) => (
+              <a key={key} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="grid size-11 place-items-center">
+                <Icon className="size-5" />
               </a>
-            )}
-            {social.facebook && (
-              <a href={social.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-11 place-items-center">
-                <FacebookIcon className="size-5" />
-              </a>
-            )}
+            ))}
           </div>
         </div>
       </dialog>

@@ -16,11 +16,15 @@ describe("API docs (Swagger)", () => {
         "/admin/orders",
         "/admin/orders/{orderNumber}",
         "/admin/orders/{orderNumber}/status",
+        "/admin/products",
+        "/admin/products/{id}",
+        "/admin/products/{id}/stock",
         "/admin/settings",
         "/health",
         "/orders",
         "/products",
         "/products/{slug}",
+        "/store",
       ].sort(),
     );
     // Request bodies come from the routes' own Zod schemas.

@@ -6,3 +6,5 @@ export * from "./orders.js";
 export * from "./store-settings.js";
 export * from "./admin-orders.js";
 export * from "./admin-settings.js";
+export * from "./admin-products.js";
+export * from "./store-profile.js";

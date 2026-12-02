@@ -1,194 +1,408 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
-import { Archive, LayoutGrid, List, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { PRODUCT_AVAILABILITIES, type AdminProduct, type AdminProductList, type AdminProductSummary, type ProductAvailability } from "@clothing-store/shared";
+import { ChevronLeft, ChevronRight, Pencil, Plus, RotateCw, Search } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Card, EmptyState, PageHeader, StatusPill, rs, useToast } from "@/components/admin/ui";
+import { Card, Drawer, EmptyState, PageHeader, StatusPill, Tabs, rs, useToast } from "@/components/admin/ui";
+import { ADMIN_ROUTES } from "@/constants/routes";
+import { ProductMedia } from "@/features/catalog/components/product-media";
 import { cn } from "@/lib/cn";
-import { PRODUCT_STATUSES, productStatusTone, products as seed, type AdminProduct } from "../data/mock";
+import { productStatusLabel, productStatusTone, stockSummary, stockTone } from "../lib/product-display";
+import { refreshShop } from "../lib/refresh-shop";
+import { AdminApiError } from "../services/admin-api";
+import { getProduct, listProducts, updateStock } from "../services/admin-products";
 
-const selectCls =
-  "h-10 cursor-pointer rounded-xs border border-border-strong bg-background px-3 text-sm font-semibold focus:border-accent focus:outline-none";
+type Tab = "ALL" | ProductAvailability;
+/** `key` says which tab, search and page the result is for, so older results can be dimmed while the next loads. */
+type Load = { status: "loading" } | { status: "ready"; key: string; data: AdminProductList } | { status: "error"; message: string };
 
-/** Click a price or stock number to edit it in place. */
-function InlineNumber({ value, onSave, prefix, label }: { value: number; onSave: (n: number) => void; prefix?: string; label: string }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(String(value));
-  const commit = () => {
-    const n = Number(draft);
-    if (!Number.isNaN(n) && n >= 0) onSave(n);
-    setEditing(false);
-  };
-  if (editing)
-    return (
-      <input
-        autoFocus
-        type="number"
-        min={0}
-        aria-label={label}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => (e.key === "Enter" ? commit() : e.key === "Escape" && setEditing(false))}
-        className="tabular h-8 w-24 rounded-xs border border-accent bg-background px-2 text-sm focus:outline-none"
-      />
-    );
+const isStatus = (value: string | null): value is ProductAvailability => PRODUCT_AVAILABILITIES.includes(value as ProductAvailability);
+
+function Thumb({ product }: { product: AdminProductSummary }) {
   return (
-    <button
-      type="button"
-      title="Click to edit"
-      onClick={() => {
-        setDraft(String(value));
-        setEditing(true);
-      }}
-      className="tabular -mx-2 rounded-xs px-2 py-1 text-left font-semibold hover:bg-surface"
-    >
-      {prefix}
-      {value.toLocaleString("en-IN")}
-    </button>
+    <span className="relative aspect-[3/4] w-11 shrink-0 overflow-hidden rounded-xs bg-surface">
+      {product.image && <ProductMedia image={product.image} sizes="44px" />}
+    </span>
   );
 }
 
-export function ProductsView() {
-  const toast = useToast();
-  const [items, setItems] = useState<AdminProduct[]>(seed);
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("All");
-  const [category, setCategory] = useState("All");
-  const [view, setView] = useState<"table" | "grid">("table");
-  const [selected, setSelected] = useState<string[]>([]);
-
-  const categories = useMemo(() => ["All", ...new Set(seed.map((p) => p.category.split(" / ")[0]))], []);
-  const filtered = items.filter(
-    (p) =>
-      (status === "All" || p.status === status) &&
-      (category === "All" || p.category.startsWith(category)) &&
-      (p.name + p.sku).toLowerCase().includes(query.toLowerCase()),
+/** Stock line with sold-out sizes in red and nearly-gone ones in amber. */
+function StockSummary({ product: { totalStock, soldOut, lowStock } }: { product: AdminProductSummary }) {
+  return (
+    <>
+      <span className={cn(totalStock === 0 && "font-semibold text-danger")}>{totalStock.toLocaleString("en-IN")} in stock</span>
+      {soldOut > 0 && <span className="text-danger"> · {soldOut} sold out</span>}
+      {lowStock > 0 && <span className="text-sale"> · {lowStock} low</span>}
+    </>
   );
+}
 
-  const patch = (id: string, change: Partial<AdminProduct>) => {
-    setItems((l) => l.map((p) => (p.id === id ? { ...p, ...change } : p)));
-    toast("Saved");
-  };
-  const allSelected = filtered.length > 0 && filtered.every((p) => selected.includes(p.id));
-  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+function DemoBadge() {
+  return (
+    <span title="Sample product that came with the shop" className="rounded-xs bg-surface px-1.5 py-0.5 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
+      Demo
+    </span>
+  );
+}
+
+/**
+ * Products list (GET /admin/products). The tab, search and page live in the URL, like the
+ * orders list. "Stock" opens a drawer to change stock without opening the whole form.
+ */
+export function ProductsView() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const rawStatus = params.get("status");
+  const tab: Tab = isStatus(rawStatus) ? rawStatus : "ALL";
+  const q = params.get("q") ?? "";
+  const page = Math.max(1, Number(params.get("page")) || 1);
+
+  const [search, setSearch] = useState(q);
+  const [load, setLoad] = useState<Load>({ status: "loading" });
+  const [reloads, setReloads] = useState(0);
+  const [stockFor, setStockFor] = useState<AdminProductSummary | null>(null);
+
+  function go(next: { tab?: Tab; q?: string; page?: number }) {
+    const url = new URLSearchParams();
+    const nextTab = next.tab ?? tab;
+    const nextQ = next.q ?? q;
+    const nextPage = next.page ?? 1;
+    if (nextTab !== "ALL") url.set("status", nextTab);
+    if (nextQ) url.set("q", nextQ);
+    if (nextPage > 1) url.set("page", String(nextPage));
+    router.replace(url.size ? `${ADMIN_ROUTES.products}?${url}` : ADMIN_ROUTES.products, { scroll: false });
+  }
+
+  // Search as the admin types, once they pause.
+  useEffect(() => {
+    const value = search.trim();
+    if (value === q) return;
+    const timer = setTimeout(() => go({ q: value }), 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the typed text should restart the timer
+  }, [search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const key = `${tab}|${q}|${page}|${reloads}`;
+    listProducts({ status: tab === "ALL" ? undefined : tab, q: q || undefined, page }, controller.signal)
+      .then((data) => setLoad({ status: "ready", key, data }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoad({ status: "error", message: error instanceof AdminApiError ? error.message : "Couldn't load products." });
+      });
+    return () => controller.abort();
+  }, [tab, q, page, reloads]);
+
+  const data = load.status === "ready" ? load.data : null;
+  const stale = load.status === "ready" && load.key !== `${tab}|${q}|${page}|${reloads}`;
+  const counts = data?.counts;
+  const tabs = [
+    { id: "ALL" as const, label: "All", count: counts?.ALL },
+    ...PRODUCT_AVAILABILITIES.map((s) => ({ id: s, label: productStatusLabel(s), count: counts?.[s] })),
+  ];
+  const lastPage = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <>
       <PageHeader
         title="Products"
-        description={`${items.length} products in your catalogue`}
+        description="Add products, change prices and keep stock up to date."
         actions={
           <>
-            <Button variant="secondary" onClick={() => toast("Import opens here")}><Upload /> Import CSV</Button>
-            <Link href="/admin/products/new" className={buttonClasses()}><Plus /> Add product</Link>
+            <Button variant="secondary" onClick={() => setReloads((n) => n + 1)}>
+              <RotateCw /> Refresh
+            </Button>
+            <Link href={ADMIN_ROUTES.newProduct} className={buttonClasses()}>
+              <Plus /> Add product
+            </Link>
           </>
         }
       />
-
+      <Tabs value={tab} onChange={(id) => go({ tab: id })} tabs={tabs} />
       <Card bodyClassName="p-0">
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-4">
-          <div className="relative min-w-52 flex-1">
+        <div className="border-b border-border p-4">
+          <label className="relative block max-w-sm">
+            <span className="sr-only">Search products</span>
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name or SKU"
-              className="h-10 w-full rounded-xs border border-border-strong bg-background pr-3 pl-10 text-sm focus:border-accent focus:outline-none"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Product name or SKU"
+              className="h-10 w-full rounded-xs border border-border-strong pr-3 pl-10 text-sm focus:border-accent focus:outline-none"
             />
-          </div>
-          <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={selectCls}>
-            {categories.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}>
-            {["All", ...PRODUCT_STATUSES].map((s) => <option key={s}>{s}</option>)}
-          </select>
-          <div className="flex rounded-xs border border-border-strong p-0.5">
-            {([["table", List], ["grid", LayoutGrid]] as const).map(([id, Icon]) => (
-              <button key={id} aria-label={`${id} view`} onClick={() => setView(id)} className={cn("grid size-9 place-items-center rounded-xs", view === id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-surface")}>
-                <Icon className="size-4" />
-              </button>
-            ))}
-          </div>
+          </label>
         </div>
 
-        {selected.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2.5 text-sm">
-            <span className="mr-2 font-bold">{selected.length} selected</span>
-            <Button size="sm" variant="secondary" onClick={() => { setItems((l) => l.map((p) => (selected.includes(p.id) ? { ...p, status: "Active" } : p))); setSelected([]); toast("Products set to Active"); }}>Set active</Button>
-            <Button size="sm" variant="secondary" onClick={() => { setItems((l) => l.map((p) => (selected.includes(p.id) ? { ...p, status: "Archived" } : p))); setSelected([]); toast("Products archived"); }}><Archive /> Archive</Button>
-            <Button size="sm" variant="secondary" className="text-danger" onClick={() => { setItems((l) => l.filter((p) => !selected.includes(p.id))); setSelected([]); toast("Products deleted"); }}><Trash2 /> Delete</Button>
-            <button className="ml-auto text-xs font-bold underline underline-offset-4" onClick={() => setSelected([])}>Clear</button>
+        {load.status === "error" ? (
+          <div className="grid place-items-center gap-3 px-6 py-14 text-center">
+            <p className="text-sm font-semibold">{load.message}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setLoad({ status: "loading" });
+                setReloads((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
           </div>
-        )}
-
-        {filtered.length === 0 ? (
-          <EmptyState title="No products found" description="Try a different search or clear the filters." />
-        ) : view === "table" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[52rem] text-left text-sm">
-              <thead className="text-xs text-muted-foreground">
-                <tr className="border-b border-border">
-                  <th className="w-12 py-3 pl-4"><input type="checkbox" aria-label="Select all" checked={allSelected} onChange={() => setSelected(allSelected ? [] : filtered.map((p) => p.id))} className="size-4 accent-[var(--accent)]" /></th>
-                  <th className="py-3 font-semibold">Product</th>
-                  <th className="py-3 font-semibold">Category</th>
-                  <th className="py-3 font-semibold">Price</th>
-                  <th className="py-3 font-semibold">Stock</th>
-                  <th className="py-3 font-semibold">Status</th>
-                  <th className="py-3 pr-4 text-right font-semibold">Edit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p) => (
-                  <tr key={p.id} className={cn("border-b border-border last:border-0 hover:bg-surface/50", selected.includes(p.id) && "bg-accent-soft/50")}>
-                    <td className="py-3 pl-4"><input type="checkbox" aria-label={`Select ${p.name}`} checked={selected.includes(p.id)} onChange={() => toggle(p.id)} className="size-4 accent-[var(--accent)]" /></td>
-                    <td className="py-3">
-                      <Link href={`/admin/products/${p.id}`} className="flex items-center gap-3">
-                        <img src={p.image} alt="" className="h-14 w-11 rounded-xs bg-surface object-cover" />
-                        <span><span className="block font-bold hover:underline">{p.name}</span><span className="text-xs text-muted-foreground">{p.sku}</span></span>
-                      </Link>
-                    </td>
-                    <td className="py-3 text-muted-foreground">{p.category}</td>
-                    <td className="py-3">
-                      <InlineNumber label={`${p.name} price`} prefix="Rs. " value={p.price} onSave={(price) => patch(p.id, { price })} />
-                      {p.originalPrice && <p className="tabular text-xs text-muted-foreground line-through">{rs(p.originalPrice)}</p>}
-                    </td>
-                    <td className="py-3">
-                      <span className={cn(p.stock === 0 ? "text-danger" : p.stock <= 10 && "text-sale")}>
-                        <InlineNumber label={`${p.name} stock`} value={p.stock} onSave={(stock) => patch(p.id, { stock, status: stock === 0 ? "Out of stock" : p.status === "Out of stock" ? "Active" : p.status })} />
-                      </span>
-                    </td>
-                    <td className="py-3"><StatusPill tone={productStatusTone(p.status)}>{p.status}</StatusPill></td>
-                    <td className="py-3 pr-4 text-right"><Link href={`/admin/products/${p.id}`} aria-label={`Edit ${p.name}`} className="inline-grid size-9 place-items-center rounded-sm hover:bg-surface"><Pencil className="size-4" /></Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <ul className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {filtered.map((p) => (
-              <li key={p.id}>
-                <Link href={`/admin/products/${p.id}`} className="group block">
-                  <div className="relative aspect-[3/4] overflow-hidden rounded-sm bg-surface">
-                    <img src={p.image} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-                    <span className="absolute top-2 left-2"><StatusPill tone={productStatusTone(p.status)}>{p.status}</StatusPill></span>
-                  </div>
-                  <p className="mt-2 truncate text-sm font-bold">{p.name}</p>
-                  <p className="tabular text-xs text-muted-foreground">{rs(p.price)} · {p.stock} in stock</p>
-                </Link>
+        ) : !data ? (
+          <ul aria-busy="true" aria-label="Loading products">
+            {Array.from({ length: 5 }, (_, i) => (
+              <li key={i} className="border-b border-border p-4 last:border-0">
+                <div className="h-14 animate-pulse rounded-xs bg-surface" />
               </li>
             ))}
           </ul>
-        )}
+        ) : data.products.length === 0 ? (
+          <EmptyState
+            title={q ? "No products match your search" : tab === "ALL" ? "No products yet" : `No ${productStatusLabel(tab).toLowerCase()} products`}
+            description={q ? "Try part of the product name or its SKU." : tab === "ALL" ? "Use “Add product” to add your first one." : undefined}
+          />
+        ) : (
+          <div aria-busy={stale} className={cn("transition-opacity", stale && "opacity-60")}>
+            {/* Phones: one card per product. */}
+            <ul className="md:hidden">
+              {data.products.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 border-b border-border p-4 last:border-0">
+                  <Link href={ADMIN_ROUTES.product(p.id)} className="flex min-w-0 flex-1 items-center gap-3">
+                    <Thumb product={p} />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5">
+                        <span className="truncate font-bold">{p.name}</span>
+                        {p.source === "DEMO" && <DemoBadge />}
+                      </p>
+                      <p className="tabular mt-0.5 text-xs text-muted-foreground">
+                        {rs(p.sellingPrice)} · <StockSummary product={p} />
+                      </p>
+                      <span className="mt-1 inline-block">
+                        <StatusPill tone={productStatusTone(p.availability)}>{productStatusLabel(p.availability)}</StatusPill>
+                      </span>
+                    </div>
+                  </Link>
+                  <Button variant="secondary" size="sm" onClick={() => setStockFor(p)}>
+                    Stock
+                  </Button>
+                </li>
+              ))}
+            </ul>
 
-        <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted-foreground">
-          <span>Showing {filtered.length} of {items.length}</span>
-          <div className="flex gap-1.5"><Button size="sm" variant="secondary" disabled>Previous</Button><Button size="sm" variant="secondary" disabled>Next</Button></div>
-        </div>
+            {/* Larger screens: a table. */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs text-muted-foreground">
+                  <tr className="border-b border-border">
+                    <th className="px-5 py-3 font-semibold">Product</th>
+                    <th className="py-3 font-semibold">Category</th>
+                    <th className="py-3 font-semibold">Price</th>
+                    <th className="py-3 font-semibold">Stock</th>
+                    <th className="py-3 font-semibold">Status</th>
+                    <th className="py-3 pr-4 text-right font-semibold"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.products.map((p) => (
+                    <tr key={p.id} className="border-b border-border last:border-0 hover:bg-surface/50">
+                      <td className="px-5 py-3">
+                        <Link href={ADMIN_ROUTES.product(p.id)} className="flex items-center gap-3">
+                          <Thumb product={p} />
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5">
+                              <span className="font-bold hover:underline">{p.name}</span>
+                              {p.source === "DEMO" && <DemoBadge />}
+                            </span>
+                            <span className="text-xs text-muted-foreground">{p.sku}</span>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="py-3 text-muted-foreground">{p.categoryName}</td>
+                      <td className="tabular py-3">
+                        <span className="font-semibold">{rs(p.sellingPrice)}</span>
+                        {p.originalPrice ? <span className="block text-xs text-muted-foreground line-through">{rs(p.originalPrice)}</span> : null}
+                      </td>
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          onClick={() => setStockFor(p)}
+                          title="Change stock"
+                          aria-label={`Change stock: ${stockSummary(p)}`}
+                          className="tabular -mx-2 rounded-xs px-2 py-1 text-left text-xs text-muted-foreground hover:bg-surface"
+                        >
+                          <StockSummary product={p} />
+                        </button>
+                      </td>
+                      <td className="py-3">
+                        <StatusPill tone={productStatusTone(p.availability)}>{productStatusLabel(p.availability)}</StatusPill>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <div className="flex justify-end gap-1">
+                          <Button variant="secondary" size="sm" onClick={() => setStockFor(p)}>
+                            Stock
+                          </Button>
+                          <Link href={ADMIN_ROUTES.product(p.id)} aria-label={`Edit ${p.name}`} className="grid size-9 place-items-center rounded-sm hover:bg-surface">
+                            <Pencil className="size-4" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {lastPage > 1 && (
+              <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
+                <span className="tabular text-muted-foreground">
+                  {(data.page - 1) * data.pageSize + 1}–{Math.min(data.page * data.pageSize, data.total)} of {data.total}
+                </span>
+                <div className="flex gap-2">
+                  <Button variant="secondary" size="sm" disabled={data.page <= 1} onClick={() => go({ page: data.page - 1 })} aria-label="Previous page">
+                    <ChevronLeft />
+                  </Button>
+                  <Button variant="secondary" size="sm" disabled={data.page >= lastPage} onClick={() => go({ page: data.page + 1 })} aria-label="Next page">
+                    <ChevronRight />
+                  </Button>
+                </div>
+              </nav>
+            )}
+          </div>
+        )}
       </Card>
+
+      <StockDrawer
+        product={stockFor}
+        onClose={() => setStockFor(null)}
+        onSaved={() => {
+          setStockFor(null);
+          setReloads((n) => n + 1);
+        }}
+      />
     </>
+  );
+}
+
+type StockLoad = { status: "loading" } | { status: "ready"; product: AdminProduct } | { status: "error"; message: string };
+
+/** Stock for every size/colour of one product. Saves only what changed. */
+function StockDrawer({ product, onClose, onSaved }: { product: AdminProductSummary | null; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [load, setLoad] = useState<StockLoad>({ status: "loading" });
+  const [stock, setStock] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+
+  // A different product was opened: start again (during render, not in an effect).
+  const id = product?.id ?? null;
+  if (id !== shownFor) {
+    setShownFor(id);
+    setLoad({ status: "loading" });
+    setStock({});
+    setError(null);
+  }
+
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    getProduct(id, controller.signal)
+      .then((full) => {
+        setLoad({ status: "ready", product: full });
+        setStock(Object.fromEntries(full.variants.map((v) => [v.id, String(v.stock)])));
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setLoad({ status: "error", message: e instanceof AdminApiError ? e.message : "Couldn't load this product." });
+      });
+    return () => controller.abort();
+  }, [id]);
+
+  const full = load.status === "ready" ? load.product : null;
+  const changed = full ? full.variants.filter((v) => stock[v.id] !== undefined && stock[v.id] !== String(v.stock)) : [];
+  const invalid = changed.some((v) => !/^\d+$/.test(stock[v.id]));
+
+  async function save() {
+    if (!full || !changed.length || invalid) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateStock(full.id, { variants: changed.map((v) => ({ id: v.id, stock: Number(stock[v.id]), stockWas: v.stock })) });
+      await refreshShop();
+      toast("Stock updated");
+      onSaved();
+    } catch (e) {
+      setError(e instanceof AdminApiError ? (e.status === 409 ? "This product was changed meanwhile. Close and open Stock again." : e.message) : "Couldn't save. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer
+      open={Boolean(product)}
+      onClose={onClose}
+      title={product ? `Stock: ${product.name}` : "Stock"}
+      description="Units you have for each colour and size. 0 means sold out."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={save} disabled={!changed.length || invalid || saving}>
+            {saving ? "Saving…" : changed.length > 1 ? `Save ${changed.length} changes` : "Save"}
+          </Button>
+        </>
+      }
+    >
+      {load.status === "error" ? (
+        <p className="text-sm font-semibold text-danger">{load.message}</p>
+      ) : !full ? (
+        <div className="grid gap-2" aria-busy="true">
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="h-10 animate-pulse rounded-xs bg-surface" />)}
+        </div>
+      ) : (
+        <div className="grid gap-5">
+          {full.colours.map((colour) => {
+            const variants = full.variants.filter((v) => v.colour === colour.name);
+            if (!variants.length) return null;
+            return (
+              <fieldset key={colour.name} className="grid gap-2">
+                <legend className="mb-2 flex items-center gap-2 text-sm font-bold">
+                  <span className="size-4 rounded-full border border-border-strong" style={{ background: colour.hex }} />
+                  {colour.name}
+                </legend>
+                {variants.map((v) => {
+                  const value = stock[v.id] ?? "";
+                  return (
+                    <label key={v.id} className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-semibold">{v.size}</span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        value={value}
+                        aria-label={`Stock for ${colour.name} ${v.size}`}
+                        onChange={(e) => setStock((s) => ({ ...s, [v.id]: e.target.value }))}
+                        className={cn(
+                          "tabular h-10 w-24 rounded-xs border border-border-strong px-3 text-right text-sm focus:border-accent focus:outline-none",
+                          /^\d+$/.test(value) ? stockTone(Number(value)) : "border-danger",
+                        )}
+                      />
+                    </label>
+                  );
+                })}
+              </fieldset>
+            );
+          })}
+          {invalid && <p className="text-xs font-medium text-danger">Stock must be a whole number, 0 or more.</p>}
+          {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
+          <p className="text-xs text-muted-foreground">
+            If something sells while this is open, it&apos;s taken off your new number too, so stock stays right.
+          </p>
+        </div>
+      )}
+    </Drawer>
   );
 }

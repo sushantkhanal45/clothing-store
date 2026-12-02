@@ -145,9 +145,11 @@ function ActiveNavLinks({
 function Sidebar({
   badges,
   onNavigate,
+  storeName,
 }: {
   badges: Badges;
   onNavigate?: () => void;
+  storeName: string;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -156,7 +158,7 @@ function Sidebar({
           href="/admin"
           className="heading-display text-[1.375rem] leading-none font-semibold tracking-[-0.02em]"
         >
-          Clothing Store<span className="text-accent">.</span>
+          {storeName}<span className="text-accent">.</span>
         </Link>
 
         <span className="ml-2 rounded-xs bg-surface px-1.5 py-0.5 text-[0.625rem] font-bold tracking-wider text-muted-foreground uppercase">
@@ -226,7 +228,8 @@ function AccountBox() {
   );
 }
 
-export function AdminShell({ children }: { children: ReactNode }) {
+/** `storeName` is the name saved in Settings (the config file's until then). */
+export function AdminShell({ children, storeName }: { children: ReactNode; storeName: string }) {
   const [open, setOpen] = useState(false);
   const badges: Badges = { "/admin/orders": useNewOrdersCount() };
 
@@ -235,7 +238,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <div className="min-h-dvh lg:pl-64">
         {/* Desktop sidebar */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-background lg:block">
-          <Sidebar badges={badges} />
+          <Sidebar badges={badges} storeName={storeName} />
         </aside>
 
         {/* Mobile drawer */}
@@ -272,6 +275,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <Sidebar
               badges={badges}
               onNavigate={() => setOpen(false)}
+              storeName={storeName}
             />
           </aside>
         </div>

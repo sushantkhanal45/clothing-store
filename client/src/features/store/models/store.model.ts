@@ -20,6 +20,8 @@ export type SocialChannels = {
   whatsapp?: string;
   instagram?: string;
   facebook?: string;
+  tiktok?: string;
+  youtube?: string;
 };
 
 export type Store = {

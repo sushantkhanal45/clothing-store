@@ -8,8 +8,8 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:30
 /** The Express API, for server-side requests. Browsers use /api/v1 on this site, forwarded by next.config.ts. */
 export const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
-/** Cache tags for data fetched from the API (see catalog.service.ts). */
-export const CACHE_TAGS = { products: "products" } as const;
+/** Cache tags for data fetched from the API (catalog.service.ts, store.service.ts). */
+export const CACHE_TAGS = { products: "products", store: "store" } as const;
 
 /** Browser storage keys. Changing one resets that data for every shopper. */
 export const STORAGE_KEYS = {

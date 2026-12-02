@@ -1,7 +1,8 @@
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import type { Metadata } from "next";
-import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/icons/brand-icons";
+import { WhatsAppIcon } from "@/components/icons/brand-icons";
 import { WhatsAppMessageForm } from "@/features/store/components/whatsapp-message-form";
+import { socialProfiles } from "@/features/store/lib/social-profiles";
 import { getStore } from "@/features/store/services/store.service";
 
 export const metadata: Metadata = { title: "Contact us", description: "Questions about sizes, orders or delivery? Get in touch." };
@@ -15,7 +16,7 @@ export default async function ContactPage() {
     { icon: Mail, label: "Email", value: contact.email, href: `mailto:${contact.email}` },
     { icon: MapPin, label: "Visit", value: contact.address, href: contact.mapUrl },
     { icon: Clock, label: "Hours", value: contact.hours },
-  ];
+  ].filter((channel) => channel.value); // details left empty in Settings aren't shown
 
   return (
     <div className="container-page pt-8 pb-16 lg:pt-14 lg:pb-24">
@@ -52,16 +53,11 @@ export default async function ContactPage() {
                 <WhatsAppIcon className="size-4" /> WhatsApp
               </a>
             )}
-            {social.instagram && (
-              <a href={social.instagram} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full border border-border-strong px-5 text-sm font-semibold hover:border-foreground">
-                <InstagramIcon className="size-4" /> Instagram
+            {socialProfiles(social).map(({ key, label, href, Icon }) => (
+              <a key={key} href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full border border-border-strong px-5 text-sm font-semibold hover:border-foreground">
+                <Icon className="size-4" /> {label}
               </a>
-            )}
-            {social.facebook && (
-              <a href={social.facebook} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full border border-border-strong px-5 text-sm font-semibold hover:border-foreground">
-                <FacebookIcon className="size-4" /> Facebook
-              </a>
-            )}
+            ))}
           </div>
         </div>
 

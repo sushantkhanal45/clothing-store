@@ -5,8 +5,10 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { adminOrderRouter } from "./modules/orders/admin-order.routes.js";
 import { orderRouter } from "./modules/orders/order.routes.js";
+import { adminProductRouter } from "./modules/products/admin-product.routes.js";
 import { productRouter } from "./modules/products/product.routes.js";
 import { adminSettingsRouter } from "./modules/settings/admin-settings.routes.js";
+import { storeRouter } from "./modules/settings/store.routes.js";
 
 /**
  * API v1 router.
@@ -17,6 +19,8 @@ export const apiV1Router = Router();
 apiV1Router.use("/health", healthRouter);
 
 apiV1Router.use("/products", requireDatabase, productRouter);
+// Store name, contact details and social links saved in the admin (null until first saved).
+apiV1Router.use("/store", requireDatabase, storeRouter);
 
 apiV1Router.use("/orders", requireDatabase, orderRouter);
 
@@ -25,6 +29,9 @@ apiV1Router.use("/admin/auth", requireDatabase, authRouter);
 
 // Admin order management (signed-in admins only).
 apiV1Router.use("/admin/orders", requireDatabase, adminOrderRouter);
+
+// Product and stock management (signed-in admins only).
+apiV1Router.use("/admin/products", requireDatabase, adminProductRouter);
 
 // Store switches, such as hiding the demo products (signed-in admins only).
 apiV1Router.use("/admin/settings", requireDatabase, adminSettingsRouter);

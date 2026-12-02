@@ -1,6 +1,7 @@
 import { MessageCircle, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
-import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/icons/brand-icons";
+import { WhatsAppIcon } from "@/components/icons/brand-icons";
+import { socialProfiles } from "@/features/store/lib/social-profiles";
 import type { Store } from "@/features/store/models/store.model";
 import { ROUTES } from "@/constants/routes";
 
@@ -57,29 +58,28 @@ export function SiteFooter({ store }: { store: Store }) {
             {store.name}
             <span className="text-accent">.</span>
           </p>
-          <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">{store.tagline}</p>
-          <address className="mt-5 grid gap-1 text-sm not-italic text-muted-foreground">
-            <span>{store.contact.address}</span>
-            <a href={`tel:${store.contact.phone.replace(/[^\d+]/g, "")}`} className="hover:text-foreground">
-              {store.contact.phone}
-            </a>
-          </address>
+          {store.tagline && <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">{store.tagline}</p>}
+          {(store.contact.address || store.contact.phone) && (
+            <address className="mt-5 grid gap-1 text-sm not-italic text-muted-foreground">
+              {store.contact.address && <span>{store.contact.address}</span>}
+              {store.contact.phone && (
+                <a href={`tel:${store.contact.phone.replace(/[^\d+]/g, "")}`} className="hover:text-foreground">
+                  {store.contact.phone}
+                </a>
+              )}
+            </address>
+          )}
           <div className="mt-5 flex gap-1">
             {store.social.whatsapp && (
               <a href={store.social.whatsapp} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
                 <WhatsAppIcon className="size-[1.125rem]" />
               </a>
             )}
-            {store.social.instagram && (
-              <a href={store.social.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
-                <InstagramIcon className="size-[1.125rem]" />
+            {socialProfiles(store.social).map(({ key, label, href, Icon }) => (
+              <a key={key} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
+                <Icon className="size-[1.125rem]" />
               </a>
-            )}
-            {store.social.facebook && (
-              <a href={store.social.facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid size-10 place-items-center border border-border transition-colors hover:border-foreground">
-                <FacebookIcon className="size-[1.125rem]" />
-              </a>
-            )}
+            ))}
           </div>
         </div>
 

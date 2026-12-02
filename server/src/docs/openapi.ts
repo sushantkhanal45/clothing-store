@@ -8,7 +8,16 @@
  *   3. Add a response schema under `components.schemas` if it's a new shape.
  *   4. Open http://localhost:4000/api/docs and try it.
  */
-import { createOrderSchema, IDEMPOTENCY_HEADER, ORDER_STATUSES, updateAdminSettingsSchema, updateOrderStatusSchema } from "@clothing-store/shared";
+import {
+  createOrderSchema,
+  IDEMPOTENCY_HEADER,
+  ORDER_STATUSES,
+  PRODUCT_AVAILABILITIES,
+  productInputSchema,
+  updateAdminSettingsSchema,
+  updateOrderStatusSchema,
+  updateStockSchema,
+} from "@clothing-store/shared";
 import { z, type ZodType } from "zod";
 import { loginSchema } from "../modules/auth/auth.validation.js";
 
@@ -33,6 +42,8 @@ const orderNumberParameter = {
   example: "CS-261202-0001",
 };
 
+const productIdParameter = { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[a-f0-9]{24}$" }, example: "6b0fc3ff93bfa9f46e2c7842" };
+
 export function buildOpenApiDocument() {
   return {
     openapi: "3.1.0",
@@ -51,10 +62,12 @@ export function buildOpenApiDocument() {
     tags: [
       { name: "Health", description: "Is the API up, and is the database connected?" },
       { name: "Products", description: "Public catalogue (published products only)." },
+      { name: "Store", description: "The store's name, contact details and social links, as saved in the admin." },
       { name: "Orders", description: "Guest checkout." },
       { name: "Admin auth", description: "Admin sign-in, sign-out and current admin." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
-      { name: "Admin settings", description: "Store switches, such as hiding the demo products (signed-in admins only)." },
+      { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
+      { name: "Admin settings", description: "Store details, social links and switches such as hiding the demo products (signed-in admins only)." },
     ],
     paths: {
       "/health": {
@@ -89,6 +102,18 @@ export function buildOpenApiDocument() {
           responses: {
             "200": { description: "The product.", content: json({ type: "object", properties: { product: ref("Product") } }) },
             "404": errorResponse("No published product with this slug.", { code: "NOT_FOUND", message: "Product not found" }),
+          },
+        },
+      },
+
+      "/store": {
+        get: {
+          tags: ["Store"],
+          summary: "Store details for the shop",
+          description: "Name, tagline, contact details and social links saved in the admin (Settings). `store` is `null` until they're first saved; the shop then uses the defaults in its config files. Empty strings mean \"don't show\". The WhatsApp number is 10 digits; the shop links to https://wa.me/977<number>.",
+          responses: {
+            "200": { description: "The saved details, or null.", content: json({ type: "object", properties: { store: { ...ref("StoreProfile"), nullable: true } } }, { store: {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}} }) },
+            "503": errorResponse("The database isn't connected."),
           },
         },
       },
@@ -245,6 +270,91 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/products": {
+        get: {
+          tags: ["Admin products"],
+          summary: "List products",
+          description: "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` but ignores `status`.",
+          security: [{ adminSession: [] }],
+          parameters: [
+            { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
+            { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU.", example: "linen" },
+            { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
+          ],
+          responses: {
+            "200": { description: "One page of products.", content: json(ref("AdminProductList")) },
+            "401": errorResponse("Not signed in."),
+          },
+        },
+        post: {
+          tags: ["Admin products"],
+          summary: "Add a product",
+          description: [
+            "The address (slug) comes from the name and never changes afterwards. Leave `sku` out to get one like `CS-7K2Q9D`; each size/colour gets `<sku>-<COLOUR>-<SIZE>`.",
+            "",
+            "Every size/colour pair in `variants` must use the product's `colours` and `sizes`.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(productInputSchema), {"name":"Linen Shirt","category":{"slug":"men-shirts","name":"Shirts"},"sellingPrice":2000,"originalPrice":2500,"images":[{"url":"https://res.cloudinary.com/demo/image/upload/shirt.jpg","alt":"Linen shirt"}],"colours":[{"name":"Navy","hex":"#1f2a44"}],"sizes":["M","L"],"variants":[{"size":"M","colour":"Navy","stock":5},{"size":"L","colour":"Navy","stock":3}],"availability":"DRAFT","flags":{"newArrival":true,"bestSeller":false,"trending":false,"featured":false,"onSale":false},"tags":["summer"],"description":"An easy shirt for warm days.","details":["100% linen","Regular fit"]}) },
+          responses: {
+            "201": { description: "The new product.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "400": errorResponse("Something in the form is missing or invalid. `details` lists each problem with its field (`path`)."),
+            "401": errorResponse("Not signed in."),
+            "409": errorResponse("The SKU is already used.", { code: "CONFLICT", message: "That SKU is already used by another product. Use a different one." }),
+          },
+        },
+      },
+      "/admin/products/{id}": {
+        get: {
+          tags: ["Admin products"],
+          summary: "One product, for the edit form",
+          security: [{ adminSession: [] }],
+          parameters: [productIdParameter],
+          responses: {
+            "200": { description: "The product.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No such product."),
+          },
+        },
+        put: {
+          tags: ["Admin products"],
+          summary: "Save the edit form",
+          description: [
+            "Same body as adding a product.",
+            "",
+            "- Send each existing size/colour with its `id` so carts that hold it keep working; ones without an `id` are added.",
+            "- `stockWas` is the stock the form showed. The server applies the difference, so units sold while the form was open aren't added back. Stock never goes below 0.",
+            "- The slug doesn't change.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          parameters: [productIdParameter],
+          requestBody: { required: true, content: json(fromZod(productInputSchema)) },
+          responses: {
+            "200": { description: "The saved product.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "400": errorResponse("Something in the form is missing or invalid."),
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No such product."),
+            "409": errorResponse("The SKU is already used."),
+          },
+        },
+      },
+      "/admin/products/{id}/stock": {
+        patch: {
+          tags: ["Admin products"],
+          summary: "Update stock",
+          description: "Quick stock edit from the product list. For each size/colour send the new `stock` and the `stockWas` the screen showed; the difference is applied, never below 0.",
+          security: [{ adminSession: [] }],
+          parameters: [productIdParameter],
+          requestBody: { required: true, content: json(fromZod(updateStockSchema), { variants: [{ id: "6b0fc3ff93bfa9f46e2c7843", stock: 12, stockWas: 5 }] }) },
+          responses: {
+            "200": { description: "The product with its new stock.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No such product."),
+            "409": errorResponse("A size/colour no longer exists: reload."),
+          },
+        },
+      },
+
       "/admin/settings": {
         get: {
           tags: ["Admin settings"],
@@ -263,12 +373,24 @@ export function buildOpenApiDocument() {
             "Send only the settings to change.",
             "",
             "- **showDemoProducts: false** hides the demo catalogue (products with source DEMO) from every public product endpoint, and orders for them are refused as `UNAVAILABLE`. Nothing is deleted: set it back to `true` to show them again.",
+            "- **store** saves the store's name, contact details and social links together (send every field; an empty string means \"don't show\"). Links may be sent without https://, and each social link must be on its own site (an Instagram link for `instagram`, and so on). The WhatsApp number must be a Nepali mobile number and is saved as 10 digits. The shop reads them from **GET /store**.",
           ].join("\n"),
           security: [{ adminSession: [] }],
-          requestBody: { required: true, content: json(fromZod(updateAdminSettingsSchema), { showDemoProducts: false }) },
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: fromZod(updateAdminSettingsSchema),
+                examples: {
+                  hideDemos: { summary: "Hide the demo products", value: { showDemoProducts: false } },
+                  storeDetails: { summary: "Save the store details and social links", value: { store: { ...{"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}}, social: { ...{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}, whatsapp: "+977 981-2345678", instagram: "instagram.com/himalthreads" } } } },
+                },
+              },
+            },
+          },
           responses: {
             "200": { description: "The settings after the change.", content: json({ type: "object", properties: { settings: ref("AdminSettings") } }) },
-            "400": errorResponse("Nothing to change, or an invalid value."),
+            "400": errorResponse("Nothing to change, or an invalid value. `details` lists each problem with its field, e.g. `path: [\"store\", \"social\", \"instagram\"]`."),
             "401": errorResponse("Not signed in."),
           },
         },
@@ -378,6 +500,47 @@ export function buildOpenApiDocument() {
             paymentMethod: { type: "string", enum: ["cod", "esewa", "khalti"] },
           },
         },
+        AdminProductSummary: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            name: { type: "string" },
+            slug: { type: "string" },
+            sku: { type: "string" },
+            image: ref("ProductImage"),
+            categoryName: { type: "string" },
+            sellingPrice: { type: "integer" },
+            originalPrice: { type: "integer" },
+            availability: { type: "string", enum: [...PRODUCT_AVAILABILITIES] },
+            source: { type: "string", enum: ["DEMO", "CLIENT", "INTERNAL"] },
+            totalStock: { type: "integer" },
+            soldOut: { type: "integer", description: "Sizes/colours with no stock left." },
+            lowStock: { type: "integer", description: "Sizes/colours with 1 or 2 left." },
+            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+        AdminProductList: {
+          type: "object",
+          properties: {
+            products: { type: "array", items: ref("AdminProductSummary") },
+            page: { type: "integer" },
+            pageSize: { type: "integer" },
+            total: { type: "integer" },
+            counts: { type: "object", additionalProperties: { type: "integer" }, example: { ALL: 31, ACTIVE: 28, COMING_SOON: 1, OUT_OF_STOCK: 0, DRAFT: 2, ARCHIVED: 0 } },
+          },
+        },
+        AdminProduct: {
+          allOf: [
+            ref("Product"),
+            {
+              type: "object",
+              properties: {
+                seo: { type: "object", properties: { title: { type: "string" }, description: { type: "string" } } },
+                updatedAt: { type: "string", format: "date-time" },
+              },
+            },
+          ],
+        },
         AdminSettings: {
           type: "object",
           required: ["showDemoProducts", "demoProductCount", "ownProductCount"],
@@ -386,9 +549,32 @@ export function buildOpenApiDocument() {
             demoProductCount: { type: "integer", description: "Published demo products." },
             ownProductCount: { type: "integer", description: "Published products that aren't demo." },
             updatedAt: { type: "string", format: "date-time" },
+            store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
             updatedBy: { type: "string", description: "Admin who last changed a setting." },
           },
-          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0 },
+          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0, store: null },
+        },
+        StoreProfile: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            tagline: { type: "string" },
+            contact: {
+              type: "object",
+              properties: { phone: { type: "string" }, email: { type: "string" }, address: { type: "string" }, hours: { type: "string" }, mapUrl: { type: "string" } },
+            },
+            social: {
+              type: "object",
+              properties: {
+                whatsapp: { type: "string", description: "10-digit Nepali mobile number, or empty." },
+                instagram: { type: "string" },
+                facebook: { type: "string" },
+                tiktok: { type: "string" },
+                youtube: { type: "string" },
+              },
+            },
+          },
+          example: {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}},
         },
         AdminOrderList: {
           type: "object",
