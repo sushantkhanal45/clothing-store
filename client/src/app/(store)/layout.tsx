@@ -7,6 +7,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SITE_URL } from "@/constants/app";
 import { getStore } from "@/features/store/services/store.service";
+import { ScrollToTop } from "@/components/layout/scroll-to-top";
 import "../globals.css";
 
 const manrope = Manrope({
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<BottomNavFallback />}>
           <BottomNav />
         </Suspense>
+        <ScrollToTop />
       </body>
     </html>
   );
