@@ -30,9 +30,10 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/health` | Server and database status |
 | GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
+| GET | `/store` | The store details saved in the admin (name, tagline, contact details, social links). Response: `{ store: StoreProfile | null }`; `null` until they're first saved, and the shop then uses its config files (see [Admin settings](#admin-settings)). |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 
-Admin endpoints (login, product and order management, stock) come in the next phase. Their routes will require a login.
+The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
 
 ## Admin orders
 
@@ -53,21 +54,60 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 - **History:** every change is recorded with the time, the admin's name and the optional note.
 - **Main button:** `nextOrderStatus(status)` gives the usual next step, for the admin screen's main button.
 
+## Admin products
+
+Signed-in admins only.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/products?status=&q=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. Returns `{ products, page, pageSize, total, counts }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs. |
+| POST | `/admin/products` | Add a product (body below). `201` with `{ product }`. |
+| GET | `/admin/products/:id` | One product for the edit form. `404` if not found. |
+| PUT | `/admin/products/:id` | Save the edit form (same body). |
+| PATCH | `/admin/products/:id/stock` | Quick stock change: `{ variants: [{ id, stock, stockWas }] }`. |
+
+**The body** (`productInputSchema` in `shared/src/admin-products.ts`; the admin form checks it with the same rules before sending):
+- name, category `{ slug, name }`, selling price;
+- optional original price (not lower than the selling price), SKU and brand;
+- colours `[{ name, hex }]` and sizes, plus `variants`: one `{ size, colour, stock }` for each colour/size pair;
+- status (`availability`), the five labels (`flags`), tags, description, details, optional colour video link and search listing (`seo`);
+- photos (`images`): up to 12, kept as sent. Uploading new photos isn't built yet.
+
+**Rules:**
+- **Address:** the slug comes from the name when the product is added (`linen-shirt`, then `linen-shirt-2`…) and never changes, so shared links keep working.
+- **SKU:** leave it out to get one like `CS-7K2Q9D`; each colour/size gets `<sku>-<COLOUR>-<SIZE>`. A SKU that's already used gets `409`.
+- **Editing sizes and colours:** send each existing colour/size with its `id`, so carts that hold it keep working. Ones without an `id` are added, and ones left out are removed.
+- **Stock while editing:** send `stockWas`, the stock the form showed. The server applies the difference, so units sold while the form was open aren't added back. Stock never goes below 0.
+- **Who sees it:** Active, Coming soon and Out of stock products are in the shop. Draft and Archived are hidden. There's no delete; Archived keeps the product for past orders.
+- **Errors:** `400` lists each problem with its field (`details[].path`), which the form shows next to the field.
+
+The admin screens are **Products** (list, search, status tabs, a quick **Stock** drawer) and the add/edit form. After each save they refresh the shop's product cache, so changes show straight away.
+
 ## Admin settings
 
 Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. |
-| PATCH | `/admin/settings` | Body `{ showDemoProducts: boolean }` (only the settings sent are changed). Returns the settings. |
+| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. `store` is the saved store details, or `null`. |
+| PATCH | `/admin/settings` | Body `{ showDemoProducts?: boolean, store?: StoreProfile }`, at least one. Only the settings sent are changed. Returns the settings. |
 
 **Show or hide demo products.** The demo catalogue from `npm run seed` has `source: "DEMO"`. With `showDemoProducts: false`:
 - **Shop:** `GET /products` and `GET /products/:slug` leave demo products out (a demo product's page is a 404).
 - **Orders:** an order for a demo product, for example one still in a shopper's cart, is refused as `UNAVAILABLE`.
 - **Nothing is deleted:** set it back to `true` to show them again.
 
-The setting is stored in the `storesettings` collection (one document, `_id: "store"`); until it's saved, demo products are shown. In the admin it's the switch under **Settings › General › Demo products**, which also refreshes the shop's product cache, so the change shows straight away.
+The setting is stored in the `storesettings` collection (one document, `_id: "store"`); until it's saved, demo products are shown. In the admin it's the switch under **Settings › General › Demo products**, which also refreshes the shop's product cache, so the change shows straight away. Shop tabs already open in the same browser reload their data too. New visits see the change at once; a shop page someone else already has open can show the old list for up to 5 minutes, but hidden demo products can't be ordered from it.
+
+**Store details and social links** (`storeProfileSchema` in `shared/src/store-profile.ts`). `store` is always sent as a whole:
+- **Details:** `name` (required), `tagline`, `contact` `{ phone, email, address, hours, mapUrl }` and `social` `{ whatsapp, instagram, facebook, tiktok, youtube }`.
+- **Empty means hidden:** the shop leaves out any detail or link that's empty.
+- **Links:** `https://` is added when it's missing. Each social link must be on that network's site (Instagram on instagram.com, YouTube on youtube.com or youtu.be, and so on).
+- **WhatsApp:** a Nepali mobile number, saved as 10 digits (`+977 981-234 5678` becomes `9812345678`). The shop turns it into a `https://wa.me/977…` chat link.
+- **Errors:** `400` names each field, for example `details[].path` `["store", "social", "instagram"]`.
+- **Before the first save:** `store` is `null` and the shop uses `client/src/config/store.config.ts` and `social.config.ts`.
+
+In the admin, these are **Settings › General** (name, tagline, contact) and **Settings › Social links**. Saving refreshes the shop's cached store details (cache tag `store`): the header, footer, menu, Contact page, product pages and the homepage's Instagram section show the change straight away, and shop tabs open in the same browser update too.
 
 ## Placing an order
 
@@ -142,4 +182,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - repeated submits;
 - out-of-stock and changed-price refusals;
 - delivery zones;
-- two shoppers buying the last item at the same moment.
+- two shoppers buying the last item at the same moment;
+- admin orders;
+- admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
+- admin products (adding, editing without losing units sold meanwhile, quick stock changes).

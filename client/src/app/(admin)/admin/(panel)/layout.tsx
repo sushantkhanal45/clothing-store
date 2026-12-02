@@ -1,5 +1,6 @@
 import { AdminShell } from "@/components/admin/shell";
 import { AdminSessionGate } from "@/features/admin/session/admin-session";
+import { getStore } from "@/features/store/services/store.service";
 
 /**
  * Admin pages are only shown after the browser confirms the session (GET /admin/auth/me),
@@ -10,10 +11,11 @@ import { AdminSessionGate } from "@/features/admin/session/admin-session";
 export const instant = false;
 
 /** Every admin page except sign-in: only for a signed-in admin. */
-export default function PanelLayout({ children }: { children: React.ReactNode }) {
+export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  const { name } = await getStore();
   return (
     <AdminSessionGate>
-      <AdminShell>{children}</AdminShell>
+      <AdminShell storeName={name}>{children}</AdminShell>
     </AdminSessionGate>
   );
 }

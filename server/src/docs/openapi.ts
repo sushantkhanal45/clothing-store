@@ -62,11 +62,12 @@ export function buildOpenApiDocument() {
     tags: [
       { name: "Health", description: "Is the API up, and is the database connected?" },
       { name: "Products", description: "Public catalogue (published products only)." },
+      { name: "Store", description: "The store's name, contact details and social links, as saved in the admin." },
       { name: "Orders", description: "Guest checkout." },
       { name: "Admin auth", description: "Admin sign-in, sign-out and current admin." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
       { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
-      { name: "Admin settings", description: "Store switches, such as hiding the demo products (signed-in admins only)." },
+      { name: "Admin settings", description: "Store details, social links and switches such as hiding the demo products (signed-in admins only)." },
     ],
     paths: {
       "/health": {
@@ -101,6 +102,18 @@ export function buildOpenApiDocument() {
           responses: {
             "200": { description: "The product.", content: json({ type: "object", properties: { product: ref("Product") } }) },
             "404": errorResponse("No published product with this slug.", { code: "NOT_FOUND", message: "Product not found" }),
+          },
+        },
+      },
+
+      "/store": {
+        get: {
+          tags: ["Store"],
+          summary: "Store details for the shop",
+          description: "Name, tagline, contact details and social links saved in the admin (Settings). `store` is `null` until they're first saved; the shop then uses the defaults in its config files. Empty strings mean \"don't show\". The WhatsApp number is 10 digits; the shop links to https://wa.me/977<number>.",
+          responses: {
+            "200": { description: "The saved details, or null.", content: json({ type: "object", properties: { store: { ...ref("StoreProfile"), nullable: true } } }, { store: {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}} }) },
+            "503": errorResponse("The database isn't connected."),
           },
         },
       },
@@ -360,12 +373,24 @@ export function buildOpenApiDocument() {
             "Send only the settings to change.",
             "",
             "- **showDemoProducts: false** hides the demo catalogue (products with source DEMO) from every public product endpoint, and orders for them are refused as `UNAVAILABLE`. Nothing is deleted: set it back to `true` to show them again.",
+            "- **store** saves the store's name, contact details and social links together (send every field; an empty string means \"don't show\"). Links may be sent without https://, and each social link must be on its own site (an Instagram link for `instagram`, and so on). The WhatsApp number must be a Nepali mobile number and is saved as 10 digits. The shop reads them from **GET /store**.",
           ].join("\n"),
           security: [{ adminSession: [] }],
-          requestBody: { required: true, content: json(fromZod(updateAdminSettingsSchema), { showDemoProducts: false }) },
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: fromZod(updateAdminSettingsSchema),
+                examples: {
+                  hideDemos: { summary: "Hide the demo products", value: { showDemoProducts: false } },
+                  storeDetails: { summary: "Save the store details and social links", value: { store: { ...{"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}}, social: { ...{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}, whatsapp: "+977 981-2345678", instagram: "instagram.com/himalthreads" } } } },
+                },
+              },
+            },
+          },
           responses: {
             "200": { description: "The settings after the change.", content: json({ type: "object", properties: { settings: ref("AdminSettings") } }) },
-            "400": errorResponse("Nothing to change, or an invalid value."),
+            "400": errorResponse("Nothing to change, or an invalid value. `details` lists each problem with its field, e.g. `path: [\"store\", \"social\", \"instagram\"]`."),
             "401": errorResponse("Not signed in."),
           },
         },
@@ -524,9 +549,32 @@ export function buildOpenApiDocument() {
             demoProductCount: { type: "integer", description: "Published demo products." },
             ownProductCount: { type: "integer", description: "Published products that aren't demo." },
             updatedAt: { type: "string", format: "date-time" },
+            store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
             updatedBy: { type: "string", description: "Admin who last changed a setting." },
           },
-          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0 },
+          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0, store: null },
+        },
+        StoreProfile: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            tagline: { type: "string" },
+            contact: {
+              type: "object",
+              properties: { phone: { type: "string" }, email: { type: "string" }, address: { type: "string" }, hours: { type: "string" }, mapUrl: { type: "string" } },
+            },
+            social: {
+              type: "object",
+              properties: {
+                whatsapp: { type: "string", description: "10-digit Nepali mobile number, or empty." },
+                instagram: { type: "string" },
+                facebook: { type: "string" },
+                tiktok: { type: "string" },
+                youtube: { type: "string" },
+              },
+            },
+          },
+          example: {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}},
         },
         AdminOrderList: {
           type: "object",

@@ -105,3 +105,49 @@ describe("admin settings: show or hide demo products", () => {
     expect((await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: "no" })).status).toBe(400);
   });
 });
+
+describe("admin settings: store details and social links", () => {
+  const details = {
+    name: "Himal Threads",
+    tagline: "Made in Kathmandu",
+    contact: { phone: "+977 1-4400000", email: "hello@himal.com", address: "Thamel, Kathmandu", hours: "10 am to 7 pm", mapUrl: "" },
+    social: { whatsapp: "+977 981-234 5678", instagram: "instagram.com/himal", facebook: "", tiktok: "https://www.tiktok.com/@himal", youtube: "" },
+  };
+
+  it("has nothing saved at first, so the shop keeps its config defaults", async () => {
+    const res = await request(app).get("/api/v1/store");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ store: null });
+    expect((await (await signedIn()).get("/api/v1/admin/settings")).body.settings.store).toBeNull();
+  });
+
+  it("saves the details, tidies pasted links, and shows them to the shop", async () => {
+    const agent = await signedIn();
+    const res = await agent.patch("/api/v1/admin/settings").send({ store: details });
+    expect(res.status).toBe(200);
+    const saved = {
+      ...details,
+      social: { whatsapp: "9812345678", instagram: "https://instagram.com/himal", facebook: "", tiktok: "https://www.tiktok.com/@himal", youtube: "" },
+    };
+    expect(res.body.settings).toMatchObject({ store: saved, showDemoProducts: true, updatedBy: "Store Owner" });
+    expect((await request(app).get("/api/v1/store")).body).toEqual({ store: saved });
+
+    // Hiding the demo products leaves the details alone, and the other way round.
+    await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: false });
+    expect((await request(app).get("/api/v1/store")).body.store.name).toBe("Himal Threads");
+    await agent.patch("/api/v1/admin/settings").send({ store: { ...details, name: "Himal Threads Co." } });
+    expect((await agent.get("/api/v1/admin/settings")).body.settings).toMatchObject({ showDemoProducts: false, store: { name: "Himal Threads Co." } });
+  });
+
+  it("explains each wrong field and saves nothing", async () => {
+    const agent = await signedIn();
+    const res = await agent.patch("/api/v1/admin/settings").send({
+      store: { ...details, name: "", social: { ...details.social, instagram: "facebook.com/himal", whatsapp: "123" } },
+    });
+    expect(res.status).toBe(400);
+    const fields = res.body.error.details.map((issue: { path: string[] }) => issue.path.join("."));
+    expect(fields).toEqual(expect.arrayContaining(["store.name", "store.social.instagram", "store.social.whatsapp"]));
+    expect((await request(app).get("/api/v1/store")).body.store).toBeNull();
+    expect((await request(app).patch("/api/v1/admin/settings").send({ store: details })).status).toBe(401);
+  });
+});

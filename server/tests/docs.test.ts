@@ -24,6 +24,7 @@ describe("API docs (Swagger)", () => {
         "/orders",
         "/products",
         "/products/{slug}",
+        "/store",
       ].sort(),
     );
     // Request bodies come from the routes' own Zod schemas.
