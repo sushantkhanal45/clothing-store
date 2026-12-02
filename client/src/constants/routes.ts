@@ -25,5 +25,8 @@ export const ADMIN_ROUTES = {
   login: "/admin/login",
   orders: "/admin/orders",
   order: (orderNumber: string) => `/admin/orders/${orderNumber}`,
+  products: "/admin/products",
+  newProduct: "/admin/products/new",
+  product: (id: string) => `/admin/products/${id}`,
   settings: "/admin/settings",
 } as const;

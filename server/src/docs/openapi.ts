@@ -8,7 +8,16 @@
  *   3. Add a response schema under `components.schemas` if it's a new shape.
  *   4. Open http://localhost:4000/api/docs and try it.
  */
-import { createOrderSchema, IDEMPOTENCY_HEADER, ORDER_STATUSES, updateAdminSettingsSchema, updateOrderStatusSchema } from "@clothing-store/shared";
+import {
+  createOrderSchema,
+  IDEMPOTENCY_HEADER,
+  ORDER_STATUSES,
+  PRODUCT_AVAILABILITIES,
+  productInputSchema,
+  updateAdminSettingsSchema,
+  updateOrderStatusSchema,
+  updateStockSchema,
+} from "@clothing-store/shared";
 import { z, type ZodType } from "zod";
 import { loginSchema } from "../modules/auth/auth.validation.js";
 
@@ -33,6 +42,8 @@ const orderNumberParameter = {
   example: "CS-261202-0001",
 };
 
+const productIdParameter = { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[a-f0-9]{24}$" }, example: "6b0fc3ff93bfa9f46e2c7842" };
+
 export function buildOpenApiDocument() {
   return {
     openapi: "3.1.0",
@@ -54,6 +65,7 @@ export function buildOpenApiDocument() {
       { name: "Orders", description: "Guest checkout." },
       { name: "Admin auth", description: "Admin sign-in, sign-out and current admin." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
+      { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
       { name: "Admin settings", description: "Store switches, such as hiding the demo products (signed-in admins only)." },
     ],
     paths: {
@@ -245,6 +257,91 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/products": {
+        get: {
+          tags: ["Admin products"],
+          summary: "List products",
+          description: "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` but ignores `status`.",
+          security: [{ adminSession: [] }],
+          parameters: [
+            { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
+            { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU.", example: "linen" },
+            { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
+          ],
+          responses: {
+            "200": { description: "One page of products.", content: json(ref("AdminProductList")) },
+            "401": errorResponse("Not signed in."),
+          },
+        },
+        post: {
+          tags: ["Admin products"],
+          summary: "Add a product",
+          description: [
+            "The address (slug) comes from the name and never changes afterwards. Leave `sku` out to get one like `CS-7K2Q9D`; each size/colour gets `<sku>-<COLOUR>-<SIZE>`.",
+            "",
+            "Every size/colour pair in `variants` must use the product's `colours` and `sizes`.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(productInputSchema), {"name":"Linen Shirt","category":{"slug":"men-shirts","name":"Shirts"},"sellingPrice":2000,"originalPrice":2500,"images":[{"url":"https://res.cloudinary.com/demo/image/upload/shirt.jpg","alt":"Linen shirt"}],"colours":[{"name":"Navy","hex":"#1f2a44"}],"sizes":["M","L"],"variants":[{"size":"M","colour":"Navy","stock":5},{"size":"L","colour":"Navy","stock":3}],"availability":"DRAFT","flags":{"newArrival":true,"bestSeller":false,"trending":false,"featured":false,"onSale":false},"tags":["summer"],"description":"An easy shirt for warm days.","details":["100% linen","Regular fit"]}) },
+          responses: {
+            "201": { description: "The new product.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "400": errorResponse("Something in the form is missing or invalid. `details` lists each problem with its field (`path`)."),
+            "401": errorResponse("Not signed in."),
+            "409": errorResponse("The SKU is already used.", { code: "CONFLICT", message: "That SKU is already used by another product. Use a different one." }),
+          },
+        },
+      },
+      "/admin/products/{id}": {
+        get: {
+          tags: ["Admin products"],
+          summary: "One product, for the edit form",
+          security: [{ adminSession: [] }],
+          parameters: [productIdParameter],
+          responses: {
+            "200": { description: "The product.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No such product."),
+          },
+        },
+        put: {
+          tags: ["Admin products"],
+          summary: "Save the edit form",
+          description: [
+            "Same body as adding a product.",
+            "",
+            "- Send each existing size/colour with its `id` so carts that hold it keep working; ones without an `id` are added.",
+            "- `stockWas` is the stock the form showed. The server applies the difference, so units sold while the form was open aren't added back. Stock never goes below 0.",
+            "- The slug doesn't change.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          parameters: [productIdParameter],
+          requestBody: { required: true, content: json(fromZod(productInputSchema)) },
+          responses: {
+            "200": { description: "The saved product.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "400": errorResponse("Something in the form is missing or invalid."),
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No such product."),
+            "409": errorResponse("The SKU is already used."),
+          },
+        },
+      },
+      "/admin/products/{id}/stock": {
+        patch: {
+          tags: ["Admin products"],
+          summary: "Update stock",
+          description: "Quick stock edit from the product list. For each size/colour send the new `stock` and the `stockWas` the screen showed; the difference is applied, never below 0.",
+          security: [{ adminSession: [] }],
+          parameters: [productIdParameter],
+          requestBody: { required: true, content: json(fromZod(updateStockSchema), { variants: [{ id: "6b0fc3ff93bfa9f46e2c7843", stock: 12, stockWas: 5 }] }) },
+          responses: {
+            "200": { description: "The product with its new stock.", content: json({ type: "object", properties: { product: ref("AdminProduct") } }) },
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No such product."),
+            "409": errorResponse("A size/colour no longer exists: reload."),
+          },
+        },
+      },
+
       "/admin/settings": {
         get: {
           tags: ["Admin settings"],
@@ -377,6 +474,47 @@ export function buildOpenApiDocument() {
             total: { type: "number" },
             paymentMethod: { type: "string", enum: ["cod", "esewa", "khalti"] },
           },
+        },
+        AdminProductSummary: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            name: { type: "string" },
+            slug: { type: "string" },
+            sku: { type: "string" },
+            image: ref("ProductImage"),
+            categoryName: { type: "string" },
+            sellingPrice: { type: "integer" },
+            originalPrice: { type: "integer" },
+            availability: { type: "string", enum: [...PRODUCT_AVAILABILITIES] },
+            source: { type: "string", enum: ["DEMO", "CLIENT", "INTERNAL"] },
+            totalStock: { type: "integer" },
+            soldOut: { type: "integer", description: "Sizes/colours with no stock left." },
+            lowStock: { type: "integer", description: "Sizes/colours with 1 or 2 left." },
+            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+        AdminProductList: {
+          type: "object",
+          properties: {
+            products: { type: "array", items: ref("AdminProductSummary") },
+            page: { type: "integer" },
+            pageSize: { type: "integer" },
+            total: { type: "integer" },
+            counts: { type: "object", additionalProperties: { type: "integer" }, example: { ALL: 31, ACTIVE: 28, COMING_SOON: 1, OUT_OF_STOCK: 0, DRAFT: 2, ARCHIVED: 0 } },
+          },
+        },
+        AdminProduct: {
+          allOf: [
+            ref("Product"),
+            {
+              type: "object",
+              properties: {
+                seo: { type: "object", properties: { title: { type: "string" }, description: { type: "string" } } },
+                updatedAt: { type: "string", format: "date-time" },
+              },
+            },
+          ],
         },
         AdminSettings: {
           type: "object",

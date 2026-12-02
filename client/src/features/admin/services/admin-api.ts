@@ -1,10 +1,14 @@
 import { loginUrlFor } from "../lib/admin-paths";
 
+/** One problem with a form field, from a 400 response (`path[0]` is the field). */
+export type FieldIssue = { path: (string | number)[]; message: string };
+
 /** Error from the admin API, with a message that's safe to show. `status` 0 means the server couldn't be reached. */
 export class AdminApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly details: FieldIssue[] = [],
   ) {
     super(message);
     this.name = "AdminApiError";
@@ -37,7 +41,7 @@ export async function adminRequest<T>(path: string, { body, allowUnauthorized, .
     throw new AdminApiError(0, "Can't reach the server. Check your connection and try again.");
   }
 
-  const data = (await response.json().catch(() => null)) as ({ error?: { message?: string } } & T) | null;
+  const data = (await response.json().catch(() => null)) as ({ error?: { message?: string; details?: unknown } } & T) | null;
   if (response.ok) return data as T;
 
   if (response.status === 401 && !allowUnauthorized) {
@@ -48,5 +52,6 @@ export async function adminRequest<T>(path: string, { body, allowUnauthorized, .
     response.status === 503
       ? "The server can't reach the database right now. Please try again shortly."
       : (data?.error?.message ?? (response.status === 429 ? "Too many requests. Please wait a moment and try again." : "Something went wrong. Please try again."));
-  throw new AdminApiError(response.status, message);
+  const details = response.status === 400 && Array.isArray(data?.error?.details) ? (data.error.details as FieldIssue[]) : [];
+  throw new AdminApiError(response.status, message, details);
 }
