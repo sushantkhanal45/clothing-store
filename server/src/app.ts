@@ -5,9 +5,10 @@ import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import type { Env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./core/middleware/error-handler.js";
+import { createDocsRouter } from "./docs/docs.routes.js";
 import { apiV1Router } from "./routes.js";
 
-type AppConfig = Pick<Env, "CORS_ORIGINS" | "NODE_ENV">;
+type AppConfig = Pick<Env, "CORS_ORIGINS" | "NODE_ENV"> & Partial<Pick<Env, "API_DOCS">>;
 
 /** Builds the Express app without starting a listener, so tests can drive it with Supertest. */
 export function createApp(config: AppConfig): Express {
@@ -15,6 +16,12 @@ export function createApp(config: AppConfig): Express {
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+
+  // API docs (Swagger UI) at /api/docs: on in development, in production only with API_DOCS=true.
+  // Mounted before helmet, whose strict Content-Security-Policy would block the Swagger UI page.
+  if (config.NODE_ENV !== "production" || config.API_DOCS === "true") {
+    app.use("/api", createDocsRouter());
+  }
 
   app.use(helmet());
   app.use(

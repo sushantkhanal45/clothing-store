@@ -8,6 +8,21 @@ The storefront calls it in two ways:
 
 Request and response types come from `shared/` (`@clothing-store/shared`), the same package the storefront uses.
 
+## Trying the API (Swagger)
+
+With the server running (`npm start` or `npm run dev:server`), open **http://localhost:4000/api/docs**.
+
+- Every endpoint is listed with its request and response formats and examples. **Try it out**, then **Execute**, sends a real request.
+- **Admin endpoints:** run **POST /admin/auth/login** first. The browser keeps the session cookie and sends it with the next requests on the page.
+- **Postman or Insomnia:** import **http://localhost:4000/api/docs.json**.
+- **Production:** docs are on in development, and off in production unless `API_DOCS=true` is set in `server/.env`.
+
+**Keep it up to date.** The docs list only endpoints that exist. When you add or change an endpoint, update `server/src/docs/openapi.ts` in the same change:
+1. Add or edit its block under `paths`.
+2. For the request body, use the route's own Zod schema with `fromZod(...)`, so the docs always match what the API validates.
+3. Add any new response shape under `components.schemas`.
+4. Add the path to the list in `server/tests/docs.test.ts`. That test fails if the docs and the list disagree.
+
 ## Public endpoints
 
 | Method | Path | What it does |
