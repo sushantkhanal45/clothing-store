@@ -23,6 +23,7 @@ npm start                            # runs client and server together
 
 - Client: http://localhost:3000
 - API: http://localhost:4000/api/v1 (health check at `/api/v1/health`)
+- API docs (Swagger, try every endpoint in the browser): http://localhost:4000/api/docs
 
 The storefront reads products from the API, so start the server (and seed it) before the client. Browsers call `/api/v1/...` on the storefront, which forwards to the API (`API_URL`, default http://localhost:4000; see `client/.env.example`).
 

@@ -19,6 +19,8 @@ const envSchema = z.object({
     ),
   JWT_SECRET: z.string().min(32).optional(),
   JWT_EXPIRES_IN: z.string().default("1d"),
+  /** "true" turns on the Swagger docs at /api/docs in production (always on in development). */
+  API_DOCS: z.enum(["true", "false"]).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

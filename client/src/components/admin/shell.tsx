@@ -22,6 +22,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { useAdminSession } from "@/features/admin/session/admin-session";
 import { ToastProvider } from "./ui";
 
 const NAV = [
@@ -111,17 +112,43 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <ActiveNavLinks onNavigate={onNavigate} />
       </Suspense>
 
-      <div className="border-t border-border p-3">
-        <div className="flex items-center gap-3 rounded-sm px-2 py-1.5">
-          <span className="grid size-9 place-items-center rounded-full bg-foreground text-xs font-bold text-background">SA</span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold">Store Admin</p>
-            <p className="truncate text-xs text-muted-foreground">hello@example.com</p>
-          </div>
-          <Link href="/admin/login" aria-label="Sign out" className="grid size-8 place-items-center rounded-sm text-muted-foreground hover:bg-surface hover:text-foreground">
-            <LogOut className="size-4" />
-          </Link>
+      <AccountBox />
+    </div>
+  );
+}
+
+/** "SN" for "Sushant Nepal", "S" for a single name. */
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")).toUpperCase() || "A";
+}
+
+/** The signed-in admin, with a sign-out button. */
+function AccountBox() {
+  const { admin, signOut } = useAdminSession();
+  const [signingOut, setSigningOut] = useState(false);
+
+  return (
+    <div className="border-t border-border p-3">
+      <div className="flex items-center gap-3 rounded-sm px-2 py-1.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-foreground text-xs font-bold text-background">{initials(admin.name)}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold">{admin.name}</p>
+          <p className="truncate text-xs text-muted-foreground">{admin.email}</p>
         </div>
+        <button
+          type="button"
+          onClick={async () => {
+            setSigningOut(true);
+            await signOut();
+          }}
+          disabled={signingOut}
+          aria-label="Sign out"
+          title="Sign out"
+          className="grid size-8 place-items-center rounded-sm text-muted-foreground hover:bg-surface hover:text-foreground disabled:opacity-50"
+        >
+          <LogOut className="size-4" />
+        </button>
       </div>
     </div>
   );

@@ -9,7 +9,8 @@
 ## Progress log entries
 
 - [2026-11-30](progress-log/2026-11-30.md): Project setup, design foundation, homepage, search island, shop, full storefront UI, products and orders API
-- [2026-12-01](progress-log/2026-12-01.md): Clearer behaviour when the database is unreachable (API retries, storefront error page)
+- [2026-12-01](progress-log/2026-12-01.md): Clearer behaviour when the database is unreachable (API retries, storefront error page), light search, offers carousel, admin build fix
+- [2026-12-02](progress-log/2026-12-02.md): Review of the admin sign-in API, admin sign-in screen connected and admin pages protected, Swagger API docs
 
 ## Writing a new entry
 
