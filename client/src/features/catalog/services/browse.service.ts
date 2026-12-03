@@ -16,44 +16,39 @@ export type BrowsePage = {
   hiddenFacets: MultiFacetKey[];
 };
 
-const CATEGORY_PREFIX = ROUTES.category("");
-const categorySlugOf = (href: string) => (href.startsWith(CATEGORY_PREFIX) ? href.slice(CATEGORY_PREFIX.length) : null);
-
 /**
- * Categories come from the store's navigation (store.config.ts), so the menu and the
- * pages can never disagree. Top-level items are departments; their links are subcategories.
+ * Category pages follow the admin's Categories: a visible department, or a visible category in a
+ * visible department. Hidden ones have no page (their products still show in Shop all and search).
  */
 export async function getCategoryPage(slug: string): Promise<BrowsePage | null> {
   "use cache";
   const store = await getStore();
   const shop = { label: "Shop", href: ROUTES.shop };
 
-  for (const item of store.navigation) {
-    const department = categorySlugOf(item.href);
-    if (!department) continue;
+  for (const department of store.categories) {
+    if (!department.visible) continue;
 
-    if (department === slug) {
+    if (department.slug === slug) {
       return {
         slug,
-        title: item.label,
-        description: `Everything in ${item.label.toLowerCase()}, from everyday basics to new arrivals.`,
+        title: department.name,
+        description: department.description || `Everything in ${department.name.toLowerCase()}, from everyday basics to new arrivals.`,
         breadcrumbs: [shop],
         scope: { kind: "department", department: slug },
         hiddenFacets: ["departments"],
       };
     }
 
-    for (const link of item.groups?.flatMap((group) => group.links) ?? []) {
-      if (categorySlugOf(link.href) === slug) {
-        return {
-          slug,
-          title: link.label,
-          description: `${item.label} · ${link.label}`,
-          breadcrumbs: [shop, { label: item.label, href: item.href }],
-          scope: { kind: "category", categorySlug: slug },
-          hiddenFacets: ["departments", "categories"],
-        };
-      }
+    const category = department.children.find((child) => child.visible && child.slug === slug);
+    if (category) {
+      return {
+        slug,
+        title: category.name,
+        description: category.description || `${department.name} · ${category.name}`,
+        breadcrumbs: [shop, { label: department.name, href: ROUTES.category(department.slug) }],
+        scope: { kind: "category", categorySlug: slug },
+        hiddenFacets: ["departments", "categories"],
+      };
     }
   }
   return null;
@@ -62,11 +57,9 @@ export async function getCategoryPage(slug: string): Promise<BrowsePage | null> 
 export async function listCategorySlugs(): Promise<string[]> {
   "use cache";
   const store = await getStore();
-  const slugs = store.navigation.flatMap((item) => [
-    categorySlugOf(item.href),
-    ...(item.groups?.flatMap((group) => group.links.map((link) => categorySlugOf(link.href))) ?? []),
-  ]);
-  return [...new Set(slugs.filter((slug): slug is string => Boolean(slug)))];
+  return store.categories
+    .filter((department) => department.visible)
+    .flatMap((department) => [department.slug, ...department.children.filter((child) => child.visible).map((child) => child.slug)]);
 }
 
 export async function getCollectionPage(slug: string): Promise<BrowsePage | null> {

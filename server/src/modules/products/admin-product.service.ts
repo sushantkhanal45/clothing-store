@@ -19,6 +19,7 @@ import {
 import mongoose, { isValidObjectId, Types } from "mongoose";
 import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
+import { productCategoryNames } from "../categories/category.service.js";
 import { toProductSummary } from "./product.mapper.js";
 import { Product, type ProductDocument, type ProductRecord } from "./product.model.js";
 
@@ -152,7 +153,21 @@ function rethrowDuplicate(error: unknown): never {
 
 const isPublic = (availability: string) => availability === "ACTIVE" || availability === "COMING_SOON" || availability === "OUT_OF_STOCK";
 
+const CATEGORY_GONE = "Choose a category: this one isn't in the shop any more.";
+
+/** The input with its category as the shop has it now (current name), or a 400 on the category box. */
+async function inShopCategory(input: ProductInput): Promise<ProductInput> {
+  const name = (await productCategoryNames()).get(input.category.slug);
+  if (name === undefined) throw new AppError(400, CATEGORY_GONE, "VALIDATION_ERROR", [{ path: ["category"], message: CATEGORY_GONE }]);
+  return { ...input, category: { slug: input.category.slug, name } };
+}
+
 export async function createProduct(input: ProductInput): Promise<AdminProduct> {
+  return saveNewProduct(await inShopCategory(input));
+}
+
+/** Creates a product whose category has been checked. */
+async function saveNewProduct(input: ProductInput): Promise<AdminProduct> {
   const sku = input.sku ?? newProductSku();
   try {
     const created = await Product.create({
@@ -198,7 +213,8 @@ async function changeProduct(id: string, change: (doc: ProductDocument) => void)
 }
 
 /** Saves the whole edit form. The slug never changes, so links to the product keep working. */
-export async function updateProduct(id: string, input: ProductInput): Promise<AdminProduct> {
+export async function updateProduct(id: string, raw: ProductInput): Promise<AdminProduct> {
+  const input = await inShopCategory(raw);
   return changeProduct(id, (doc) => {
     const wasPublic = isPublic(doc.availability);
     const sku = input.sku ?? doc.sku;
@@ -254,6 +270,7 @@ export async function importProducts({ dryRun, products }: z.output<typeof impor
     Product.find({ sku: { $in: codes } }, { sku: 1 }).lean<{ sku: string }[]>(),
     variantSkus.length ? Product.find({ "variants.sku": { $in: variantSkus } }, { "variants.sku": 1 }).lean<{ variants: { sku: string }[] }[]>() : [],
   ]);
+  const categories = await productCategoryNames();
   const codesInShop = new Set(takenCodes.map((p) => p.sku));
   const variantSkusInShop = new Set(takenVariants.flatMap((p) => p.variants.map((v) => v.sku)));
 
@@ -270,6 +287,9 @@ export async function importProducts({ dryRun, products }: z.output<typeof impor
       product.issues.push({ path: ["sku"], message: "Another product in this import has the same code." });
     }
     codesInFile.add(code);
+    const category = categories.get(input.category.slug);
+    if (category === undefined) product.issues.push({ path: ["category"], message: "This category isn't in your shop. Choose one from the template's list." });
+    else input.category = { slug: input.category.slug, name: category };
     input.variants.forEach((v, i) => {
       if (!v.sku) return;
       if (variantSkusInShop.has(v.sku)) product.issues.push({ path: ["variants", i, "sku"], message: "This variant SKU is already used by a product in your shop." });
@@ -287,7 +307,7 @@ export async function importProducts({ dryRun, products }: z.output<typeof impor
       results.push({ status: "ready", issues: [] });
     } else {
       try {
-        const saved = await createProduct(product.input);
+        const saved = await saveNewProduct(product.input);
         results.push({ status: "created", id: saved.id, issues: [] });
         created++;
       } catch (error) {

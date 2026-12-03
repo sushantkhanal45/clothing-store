@@ -1,4 +1,5 @@
 export * from "./catalog.js";
+export * from "./categories.js";
 export * from "./checkout.js";
 export * from "./delivery.js";
 export * from "./nepal.js";

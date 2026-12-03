@@ -68,6 +68,8 @@ export type ProductSummary = {
   brand?: string;
   categorySlug: string;
   categoryName: string;
+  /** The category's department as the shop names it ("Women"). Public product lists only. */
+  departmentName?: string;
   sellingPrice: number;
   originalPrice?: number;
   images: ProductImage[];

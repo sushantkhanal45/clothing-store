@@ -1,31 +1,21 @@
 import "server-only";
+import { productCategoriesOf } from "@clothing-store/shared";
 import { collectionsConfig } from "@/config/collections.config";
 import { getStore } from "@/features/store/services/store.service";
 
-/** A category a product can go in: a subcategory from the shop's menu (e.g. Women › Tops). */
-export type CategoryOption = { slug: string; name: string; department: string };
+/** A category a product can go in (e.g. Women › Tops). `visible` false: hidden in the shop's menu. */
+export type CategoryOption = { slug: string; name: string; department: string; visible?: boolean };
 /** A tag that puts a product into a collection (e.g. "festive" → The Festive Edit). */
 export type CollectionTag = { tag: string; title: string };
 export type ProductFormOptions = { categories: CategoryOption[]; collectionTags: CollectionTag[] };
 
-const CATEGORY_PREFIX = "/categories/";
-
 /**
- * Choices for the product form, read from the shop's own settings so the admin can only
- * pick categories that exist in the menu (store.config.ts) and tags that collections use
+ * Choices for the product form: the shop's categories (admin › Categories, hidden ones too, so a
+ * product can be filed before its category is shown) and the tags collections use
  * (collections.config.ts). Runs on the server; the page passes the result to the form.
  */
 export async function getProductFormOptions(): Promise<ProductFormOptions> {
   const store = await getStore();
-  const categories = store.navigation.flatMap((item) =>
-    item.href.startsWith(CATEGORY_PREFIX)
-      ? (item.groups ?? []).flatMap((group) =>
-          group.links
-            .filter((link) => link.href.startsWith(CATEGORY_PREFIX))
-            .map((link) => ({ slug: link.href.slice(CATEGORY_PREFIX.length), name: link.label, department: item.label })),
-        )
-      : [],
-  );
   const collectionTags = collectionsConfig.flatMap((c) => (c.source.kind === "tag" ? [{ tag: c.source.tag, title: c.title }] : []));
-  return { categories: [...new Map(categories.map((c) => [c.slug, c])).values()], collectionTags };
+  return { categories: productCategoriesOf(store.categories), collectionTags };
 }

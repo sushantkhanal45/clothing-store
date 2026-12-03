@@ -1,8 +1,11 @@
-import type { ProductImage, ProductSummary } from "@clothing-store/shared";
+import { departmentSlugOf, type ProductImage, type ProductSummary } from "@clothing-store/shared";
 import type { ProductRecord } from "./product.model.js";
 
-/** Database record → the public product shape the storefront renders. */
-export function toProductSummary(record: ProductRecord): ProductSummary {
+/**
+ * Database record → the public product shape the storefront renders. With `departments`
+ * (slug → name), the product also gets its department's name for the shop's filters.
+ */
+export function toProductSummary(record: ProductRecord, departments?: Map<string, string>): ProductSummary {
   return {
     id: record._id.toString(),
     slug: record.slug,
@@ -11,6 +14,7 @@ export function toProductSummary(record: ProductRecord): ProductSummary {
     brand: record.brand ?? undefined,
     categorySlug: record.category!.slug,
     categoryName: record.category!.name,
+    departmentName: departments?.get(departmentSlugOf(record.category!.slug)),
     sellingPrice: record.sellingPrice,
     originalPrice: record.originalPrice ?? undefined,
     images: record.images.map((image) => stripEmpty(image) as ProductImage),

@@ -5,5 +5,5 @@ export const metadata = { title: "Collections" };
 export const instant = false;
 
 export default function AdminCollectionsPage() {
-  return <CatalogGroups kind="collection" />;
+  return <CatalogGroups />;
 }

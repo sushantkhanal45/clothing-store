@@ -30,7 +30,7 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/health` | Server and database status |
 | GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
-| GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[] }`. `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts` (see [Admin settings](#admin-settings)). |
+| GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts` (see [Admin settings](#admin-settings)). |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 | POST | `/orders/lookup` | A shopper checks an order with its number and mobile number ([below](#looking-up-an-order)). |
 
@@ -123,6 +123,7 @@ Signed-in admins only.
 - **Editing sizes and colours:** send each existing colour/size with its `id`, so carts that hold it keep working. Ones without an `id` are added, and ones left out are removed.
 - **Stock while editing:** send `stockWas`, the stock the form showed. The server applies the difference, so units sold while the form was open aren't added back. Stock never goes below 0.
 - **Who sees it:** Active, Coming soon and Out of stock products are in the shop. Draft and Archived are hidden. There's no delete; Archived keeps the product for past orders.
+- **Category:** must be one the shop has (hidden ones too); otherwise `400` on `category`. The saved name is the shop's current one, whatever name was sent.
 - **Errors:** `400` lists each problem with its field (`details[].path`), which the form shows next to the field.
 
 The admin screens are **Products** (list, search, status tabs, a quick **Stock** drawer, **Import** and **Export**) and the add/edit form. After each save they refresh the shop's product cache, so changes show straight away.
@@ -138,6 +139,33 @@ The file is a CSV with the columns of `docs/product-import-template.xlsx`: one r
   - the answer is `{ dryRun, created, results: [{ status: "ready" | "created" | "failed", id?, issues: [{ path, message }] }] }`, in the order sent;
   - up to 500 products at a time, and the body may be up to 10 MB (other endpoints: 1 MB).
 - **Export** (`GET /admin/products/export`) uses the list's filters and gives the same columns, UTF-8 with a byte-order mark so Excel reads it correctly. Text that starts with `=`, `+`, `-` or `@` gets a leading `'` so Excel doesn't run it as a formula; the import removes it again. An exported file imports as new products once the Product codes are changed.
+
+## Admin categories
+
+Signed-in admins only. The shop's departments (Women, Men…) and the categories inside them. They make the shop's menu and category pages, and every product goes in one category.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/categories` | Departments and their categories in menu order, hidden ones included, each with `products` (how many products of any status are in it). Returns `{ departments }`. |
+| POST | `/admin/categories` | Add a department (`{ name, description?, visible? }`) or a category in one (add `parent`, the department's slug). It goes at the end. `201`. |
+| PUT | `/admin/categories/:slug` | Rename, describe, hide or show: `{ name, description, visible }`. |
+| DELETE | `/admin/categories/:slug` | Delete an empty one. |
+| PUT | `/admin/categories/order` | `{ parent, order }`: the departments (`parent: null`) or one department's categories, every one listed once, in the new order. |
+
+Every change answers with the whole list, like `GET`.
+
+**Rules** (`server/src/modules/categories/`, shapes and checks in `shared/src/categories.ts`):
+- **Starting list:** until the owner first changes something, nothing is saved and `DEFAULT_CATEGORIES` is used (the original menu: 5 departments, 36 categories). The first change saves that list, then applies itself.
+- **Slugs** are made from the name when added and never change, so links and products keep working after a rename. A department's slug has no hyphen ("Home & Living" → `homeliving`); a category's starts with its department's (`women-sarees`). So the department of any product is the first part of its category slug, which the shop's filters rely on. A category can't move to another department.
+- **Names** must be different within a department, and between departments (`400` on `name`).
+- **Renaming a category** renames it on its products too (each product keeps a copy of its category's name). That isn't counted as an edit to the products.
+- **Hidden:** out of the menu, and its page is gone. A hidden department hides all its categories. Products in a hidden category still show in Shop all, search and the department's page; to take them out of the shop, set them to Draft.
+- **Deleting:** only a category with no products (of any status), or a department with no categories; never the last department. Otherwise `409` with what to do, for example "1 product is in Shirts. Move it to another category first, or hide Shirts instead."
+- **Order:** a list that doesn't match (a category added or deleted meanwhile) gets `409`.
+
+**The shop:** `GET /store` returns the categories. The menu is New Arrivals, the visible departments with their visible categories, then Sale (`menuConfig` in `client/src/config/store.config.ts` adds the extras and a promo card per department). Public product lists also give each product its `departmentName`, for the filters. After each change the admin refreshes the shop's cache, so the menu changes straight away.
+
+**Admin screen:** **Categories**: open a department to see its categories, with how many products are in each. Move up and down, hide or show with the eye, and edit or delete in a side panel. The product form lists hidden categories too, marked "(hidden in the shop)".
 
 ## Admin settings
 
@@ -265,6 +293,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
   - Each line is saved as a copy of what was bought at the price charged, so later product edits don't change past orders.
   - Each order also stores its customer details, payment method, totals, status (starting at `PENDING`) and status history.
 - **Counter:** the daily sequence used for order numbers.
+- **Category** (`server/src/modules/categories/category.model.ts`): slug (unique), name, `parent` (the department's slug, or null for a department), description, visible, position among its siblings. Products store `{ slug, name }` of their category.
 
 ## Demo data
 
@@ -291,4 +320,5 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
 - delivery charges and ways to pay (saved fees charged on orders, free delivery off, a fee changed during checkout, a way to pay turned off, wrong values refused);
 - changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);
-- admin products (adding, editing without losing units sold meanwhile, quick stock changes).
+- admin products (adding, editing without losing units sold meanwhile, quick stock changes);
+- admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, deleting only what's empty, reordering, products only in the shop's categories).
