@@ -6,7 +6,7 @@ import { aboutPage } from "@/config/pages.config";
 import { IMAGES } from "@/constants/images";
 import { ROUTES } from "@/constants/routes";
 
-export const metadata: Metadata = { title: "About us", description: aboutPage.intro };
+export const metadata: Metadata = { title: "About us", description: aboutPage.intro, alternates: { canonical: ROUTES.about } };
 
 export default function AboutPage() {
   return (

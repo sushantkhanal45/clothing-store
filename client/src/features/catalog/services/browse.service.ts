@@ -2,7 +2,9 @@ import "server-only";
 import { collectionsConfig } from "@/config/collections.config";
 import { ROUTES } from "@/constants/routes";
 import { getStore } from "@/features/store/services/store.service";
+import { applyScope } from "../lib/listing";
 import type { ListingScope, MultiFacetKey } from "../models/listing.model";
+import { getCatalog } from "./catalog.service";
 
 /** Everything a category or collection page needs to render its listing. */
 export type BrowsePage = {
@@ -79,6 +81,14 @@ export async function getCollectionPage(slug: string): Promise<BrowsePage | null
     scope: { kind: "source", source: collection.source },
     hiddenFacets: [],
   };
+}
+
+/**
+ * True when a category or collection page has products to show. Empty ones ("Nothing here yet")
+ * are left out of the sitemap and ask search engines not to index them until they fill up.
+ */
+export async function hasProducts(page: BrowsePage): Promise<boolean> {
+  return applyScope(await getCatalog(), page.scope).length > 0;
 }
 
 export async function listCollectionSlugs(): Promise<string[]> {

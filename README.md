@@ -36,7 +36,7 @@ The storefront reads products from the API, so start the server (and seed it) be
 | `npm start` / `npm run dev` | Client and server dev servers together ([start.js](start.js)) |
 | `npm run dev:client` / `npm run dev:server` | One app only |
 | `npm run seed` | Add or update the demo products (`npm run seed -- --reset` deletes all products first). Not allowed in production. |
-| `npm run build` | Production build (shared, server, client). The API must be running: pages are prerendered from its data. |
+| `npm run build` | Production build (shared, server, client). The API must be running: pages are prerendered from its data. Set `NEXT_PUBLIC_SITE_URL` in `client/.env.local` to the shop's real address first: the sitemap, robots.txt and canonical links use it (the build warns if it's missing). |
 | `npm run lint` | ESLint (client) |
 | `npm run typecheck` | TypeScript checks for all workspaces |
 | `npm test` | Tests (shared and client: Vitest; server: Vitest + Supertest against an in-memory MongoDB, downloaded on first run) |

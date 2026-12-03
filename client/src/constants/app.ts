@@ -2,7 +2,10 @@ import { MAX_LINE_QUANTITY } from "@clothing-store/shared";
 
 /** App-wide constants that aren't client settings (those live in src/config). */
 
-/** Public site URL, used for absolute links in social previews. Set NEXT_PUBLIC_SITE_URL in production. */
+/**
+ * Public site URL, for the sitemap, robots.txt, canonical links and social previews.
+ * Set NEXT_PUBLIC_SITE_URL in production: it's built in, so set it before `next build`.
+ */
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 /** The Express API, for server-side requests. Browsers use /api/v1 on this site, forwarded by next.config.ts. */

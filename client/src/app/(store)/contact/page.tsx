@@ -4,8 +4,9 @@ import { WhatsAppIcon } from "@/components/icons/brand-icons";
 import { WhatsAppMessageForm } from "@/features/store/components/whatsapp-message-form";
 import { socialProfiles } from "@/features/store/lib/social-profiles";
 import { getStore } from "@/features/store/services/store.service";
+import { ROUTES } from "@/constants/routes";
 
-export const metadata: Metadata = { title: "Contact us", description: "Questions about sizes, orders or delivery? Get in touch." };
+export const metadata: Metadata = { title: "Contact us", description: "Questions about sizes, orders or delivery? Get in touch.", alternates: { canonical: ROUTES.contact } };
 
 export default async function ContactPage() {
   const store = await getStore();

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { OrderLookupView } from "@/features/orders/views/order-lookup-view";
 import { getStore } from "@/features/store/services/store.service";
+import { ROUTES } from "@/constants/routes";
 
 export const metadata: Metadata = {
   title: "Track your order",
   description: "See where your order is with your order number and the mobile number you ordered with.",
+  alternates: { canonical: ROUTES.trackOrder },
 };
 
 export default async function TrackOrderPage() {
