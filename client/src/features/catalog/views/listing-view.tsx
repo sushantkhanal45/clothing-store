@@ -5,9 +5,10 @@ import { FilterGroups } from "../components/listing/filter-groups";
 import { FilterSheet } from "../components/listing/filter-sheet";
 import { ListingProvider } from "../components/listing/listing-provider";
 import { EmptyResults, ListingResults } from "../components/listing/listing-results";
+import { LoadMore } from "../components/listing/load-more";
 import { ActiveFilters, DesktopListingBar, MobileListingBar } from "../components/listing/listing-toolbar";
 import { applyListingQuery, applyScope, buildFacets, parseListingQuery } from "../lib/listing";
-import type { ListingScope, MultiFacetKey } from "../models/listing.model";
+import { PAGE_SIZE, type ListingScope, type MultiFacetKey } from "../models/listing.model";
 import { getCatalog } from "../services/catalog.service";
 import { ROUTES } from "@/constants/routes";
 
@@ -77,6 +78,8 @@ async function ListingContent({ basePath, searchParams, scope, fixedParams, hidd
   const query = parseListingQuery(params);
   const products = applyListingQuery(scoped, query);
   const facets = buildFacets(scoped, query);
+  // Only the pages asked for are sent to the browser: 24 products, then 48 after one Load more…
+  const visible = products.slice(0, query.page * PAGE_SIZE);
 
   return (
     <ListingProvider basePath={basePath} query={query} fixedParams={fixedParams}>
@@ -95,8 +98,8 @@ async function ListingContent({ basePath, searchParams, scope, fixedParams, hidd
             <ListingResults>
               {products.length > 0 ? (
                 <ul className="grid grid-cols-2 gap-x-3 gap-y-8 max-lg:mt-4 sm:grid-cols-3 lg:gap-x-5 lg:gap-y-10 xl:grid-cols-4">
-                  {products.map((product, index) => (
-                    <li key={product.id}>
+                  {visible.map((product, index) => (
+                    <li key={product.id} data-listing-item={index}>
                       <ProductCard
                         product={product}
                         priority={index < 4}
@@ -108,6 +111,7 @@ async function ListingContent({ basePath, searchParams, scope, fixedParams, hidd
               ) : (
                 <EmptyResults scopeEmpty={scoped.length === 0} />
               )}
+              <LoadMore shown={visible.length} total={products.length} />
             </ListingResults>
           </div>
         </div>

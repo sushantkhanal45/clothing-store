@@ -35,7 +35,14 @@ export type ListingQuery = {
   price: PriceRangeValue | null;
   inStock: boolean;
   sort: SortValue;
+  /** How many pages of results are shown ("Load more" adds one). Filters and sorting go back to 1. */
+  page: number;
 };
+
+/** Products per "page": fills 2, 3 and 4 columns evenly. */
+export const PAGE_SIZE = 24;
+/** Highest page number read from a URL: 1,000 × 24 products is more than any shop here will have. */
+export const MAX_PAGE = 1000;
 
 export type FacetOption = {
   value: string;

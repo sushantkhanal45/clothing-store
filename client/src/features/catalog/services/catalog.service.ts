@@ -34,7 +34,10 @@ export async function getProductsForSource(source: SectionProductSource, limit: 
   return selectBySource(await getCatalog(), source).slice(0, limit);
 }
 
-/** Compact index for instant search suggestions in the header. */
+/**
+ * Compact index for the header's search suggestions. It stays on the server: the browser
+ * asks /search/suggestions for the few that match, instead of downloading every product.
+ */
 export async function getSearchIndex(): Promise<SearchItem[]> {
   "use cache";
   cacheLife("minutes");
@@ -51,6 +54,14 @@ export async function getSearchIndex(): Promise<SearchItem[]> {
     keywords: [...product.tags, ...product.colours.map((colour) => colour.name), product.categorySlug.replace(/-/g, " ")],
     trending: product.flags.trending,
   }));
+}
+
+/** The header search's "Trending now": the only products it shows before the shopper types. */
+export async function getTrendingSearchItems(limit = 4): Promise<SearchItem[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CACHE_TAGS.products);
+  return (await getSearchIndex()).filter((item) => item.trending).slice(0, limit);
 }
 
 export async function getProductBySlug(slug: string): Promise<ProductSummary | null> {

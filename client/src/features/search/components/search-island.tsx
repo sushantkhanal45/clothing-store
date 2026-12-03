@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, Search, TrendingUp, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion, type Transition, type Variants } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useHydrated } from "@/lib/use-hydrated";
 import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
@@ -12,12 +12,13 @@ import { ProductMedia } from "@/features/catalog/components/product-media";
 import type { NavLink } from "@/features/store/models/store.model";
 import { cn } from "@/lib/cn";
 import { discountPercent, formatNPR } from "@/lib/money";
-import { searchItems } from "../lib/match";
+import { useSuggestions } from "../hooks/use-suggestions";
 import type { SearchItem } from "../models/search.model";
 import { ROUTES } from "@/constants/routes";
 
 type SearchIslandProps = {
-  items: SearchItem[];
+  /** "Trending now", shown before the shopper types. Suggestions for what they type come from the server. */
+  trending: SearchItem[];
   popularSearches: string[];
   categories: NavLink[];
   /**
@@ -45,10 +46,10 @@ const HINT_SECONDS = 2.6;
 
 /**
  * Search as a "dynamic island": a light, frosted-glass pill that morphs into a floating
- * glass search panel. Suggestions are instant (client-side over a small index); pressing
- * Enter goes to the full search page.
+ * glass search panel. Suggestions come from the shop's server as the shopper types
+ * (useSuggestions); pressing Enter goes to the full search page.
  */
-export function SearchIsland({ items, popularSearches, categories, variant }: SearchIslandProps) {
+export function SearchIsland({ trending, popularSearches, categories, variant }: SearchIslandProps) {
   const desktop = variant === "desktop";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -63,8 +64,8 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
   const resultsId = useId();
   const hydrated = useHydrated();
 
-  const results = useMemo(() => searchItems(items, query), [items, query]);
-  const trending = useMemo(() => items.filter((item) => item.trending).slice(0, 4), [items]);
+  const suggestions = useSuggestions(query);
+  const results = suggestions.items;
   const transition = reduceMotion ? { duration: 0 } : ISLAND_SPRING;
 
   /** Lines the desktop panel up with the pill (the header may sit below the announcement bar or at the very top). */
@@ -301,18 +302,25 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                 {/* data-lenis-prevent: this list scrolls by itself, not the page behind it. */}
                 <div id={resultsId} data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 sm:px-4">
                   <p className="sr-only" role="status" aria-live="polite">
-                    {hasQuery ? `${results.length} suggestions` : ""}
+                    {!hasQuery || suggestions.loading
+                      ? ""
+                      : suggestions.failed
+                        ? "Suggestions aren't available. Press Enter to search."
+                        : `${results.length} ${results.length === 1 ? "suggestion" : "suggestions"}`}
                   </p>
 
                   {hasQuery ? (
-                    results.length > 0 ? (
-                      <ul className="grid gap-0.5">
+                    results.length > 0 || suggestions.loading || suggestions.failed ? (
+                      <ul aria-busy={suggestions.loading} className={cn("grid gap-0.5 transition-opacity", suggestions.loading && results.length > 0 && "opacity-60")}>
                         {results.map((item) => (
                           <li key={item.id}>
                             <ResultRow item={item} onSelect={() => setOpen(false)} />
                           </li>
                         ))}
-                        <li className="mt-2 px-2">
+                        {suggestions.failed && (
+                          <li className="px-2 pt-2 pb-1 text-xs text-muted-foreground">Suggestions aren&apos;t available right now, but searching still works.</li>
+                        )}
+                        <li className={cn("px-2", results.length > 0 && "mt-2")}>
                           <button
                             type="button"
                             data-island-option

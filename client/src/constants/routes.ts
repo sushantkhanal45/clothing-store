@@ -20,6 +20,8 @@ export const ROUTES = {
   category: (slug: string) => `/categories/${slug}`,
   collection: (slug: string) => `/collections/${slug}`,
   searchFor: (query: string) => `/search?q=${encodeURIComponent(query)}`,
+  /** Header search suggestions as the shopper types (JSON, not a page). */
+  searchSuggestions: (query: string) => `/search/suggestions?q=${encodeURIComponent(query)}`,
 } as const;
 
 /** Admin area (own layout, not indexed by search engines). */
