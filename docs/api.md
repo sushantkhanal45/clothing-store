@@ -30,7 +30,7 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/health` | Server and database status |
 | GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
-| GET | `/store` | The store details saved in the admin (name, tagline, contact details, social links). Response: `{ store: StoreProfile | null }`; `null` until they're first saved, and the shop then uses its config files (see [Admin settings](#admin-settings)). |
+| GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[] }`. `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts` (see [Admin settings](#admin-settings)). |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 
 The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
@@ -98,13 +98,17 @@ Signed-in admins only.
 | GET | `/admin/products/:id` | One product for the edit form. `404` if not found. |
 | PUT | `/admin/products/:id` | Save the edit form (same body). |
 | PATCH | `/admin/products/:id/stock` | Quick stock change: `{ variants: [{ id, stock, stockWas }] }`. |
+| GET | `/admin/products/export?status=&q=&stock=` | CSV file of every product the list would show (all pages, up to 5,000), in the bulk import's columns. See below. |
+| POST | `/admin/products/import` | Bulk import: `{ dryRun, products: [ProductInput with sku] }`. See below. |
 
 **The body** (`productInputSchema` in `shared/src/admin-products.ts`; the admin form checks it with the same rules before sending):
 - name, category `{ slug, name }`, selling price;
 - optional original price (not lower than the selling price), SKU and brand;
 - colours `[{ name, hex }]` and sizes, plus `variants`: one `{ size, colour, stock }` for each colour/size pair;
 - status (`availability`), the five labels (`flags`), tags, description, details, optional colour video link and search listing (`seo`);
-- photos (`images`): up to 12, kept as sent. Uploading new photos isn't built yet.
+- optional specifications (`specs`): up to 30 `{ label, value }` lines, like `{ label: "Material", value: "100% linen" }`, each label once;
+- photos (`images`): up to 12, kept as sent. A photo can name one of the product's colours (`colour`); the product page then shows it when that colour is picked. Uploading new photos isn't built yet;
+- a new colour/size may bring its own `sku` (bulk import); otherwise one is made.
 
 **Rules:**
 - **Address:** the slug comes from the name when the product is added (`linen-shirt`, then `linen-shirt-2`…) and never changes, so shared links keep working.
@@ -114,7 +118,19 @@ Signed-in admins only.
 - **Who sees it:** Active, Coming soon and Out of stock products are in the shop. Draft and Archived are hidden. There's no delete; Archived keeps the product for past orders.
 - **Errors:** `400` lists each problem with its field (`details[].path`), which the form shows next to the field.
 
-The admin screens are **Products** (list, search, status tabs, a quick **Stock** drawer) and the add/edit form. After each save they refresh the shop's product cache, so changes show straight away.
+The admin screens are **Products** (list, search, status tabs, a quick **Stock** drawer, **Import** and **Export**) and the add/edit form. After each save they refresh the shop's product cache, so changes show straight away.
+
+### Bulk import and export
+
+The file is a CSV with the columns of `docs/product-import-template.xlsx`: one row per colour and size, product details on each product's first row, rows with the same Product code making one product. The rules are in `shared/src/product-import.ts`.
+
+- **Reading the file** happens in the browser (`readProductSheet`). Columns are matched by name, in any order; unknown columns are skipped. Each problem is reported with its row and column, using the product form's rules. A colour's swatch is filled in for common colour names; others need a Colour hex.
+- **Import** (`POST /admin/products/import`) adds new products only. Each product is checked on its own, so one with problems doesn't stop the others:
+  - a Product code (`sku`) the shop already uses is refused, so an import never changes existing products; so is a variant `sku` that's taken;
+  - `dryRun: true` checks everything and saves nothing; the admin's Import dialog does this first and shows every problem by row before anything is saved;
+  - the answer is `{ dryRun, created, results: [{ status: "ready" | "created" | "failed", id?, issues: [{ path, message }] }] }`, in the order sent;
+  - up to 500 products at a time, and the body may be up to 10 MB (other endpoints: 1 MB).
+- **Export** (`GET /admin/products/export`) uses the list's filters and gives the same columns, UTF-8 with a byte-order mark so Excel reads it correctly. Text that starts with `=`, `+`, `-` or `@` gets a leading `'` so Excel doesn't run it as a formula; the import removes it again. An exported file imports as new products once the Product codes are changed.
 
 ## Admin settings
 
@@ -122,8 +138,11 @@ Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. `store` is the saved store details, or `null`. |
-| PATCH | `/admin/settings` | Body `{ showDemoProducts?: boolean, store?: StoreProfile }`, at least one. Only the settings sent are changed. Returns the settings. |
+| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, delivery, paymentMethods, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. `store` is the saved store details, or `null`. |
+| PATCH | `/admin/settings` | Body `{ showDemoProducts?, store?, delivery?, paymentMethods? }`, at least one. Only the parts sent are changed. Returns the settings. |
+| POST | `/admin/auth/password` | Change the signed-in admin's password (below). |
+
+**No Save button.** The admin's Settings screen saves each part on its own as it's edited: typing saves once the admin pauses (under a second) or leaves the box, switches save at once, and a status by the tabs says "Saving…", "All changes saved" or "Not saved" with Try again. A box with a mistake is marked in red and keeps its saved value until it's fixed; the rest still saves. Leaving the page with a change not saved yet asks first. Only the password has a button.
 
 **Show or hide demo products.** The demo catalogue from `npm run seed` has `source: "DEMO"`. With `showDemoProducts: false`:
 - **Shop:** `GET /products` and `GET /products/:slug` leave demo products out (a demo product's page is a 404).
@@ -142,6 +161,22 @@ The setting is stored in the `storesettings` collection (one document, `_id: "st
 
 In the admin, these are **Settings › General** (name, tagline, contact) and **Settings › Social links**. Saving refreshes the shop's cached store details (cache tag `store`): the header, footer, menu, Contact page, product pages and the homepage's Instagram section show the change straight away, and shop tabs open in the same browser update too.
 
+**Delivery charges** (`deliverySettingsSchema` in `shared/src/delivery.ts`). `delivery` is always sent as a whole:
+- **Fees:** `insideValleyFee` (Kathmandu, Lalitpur, Bhaktapur) and `outsideValleyFee`, whole rupees from 0 to 5,000.
+- **Free delivery:** valley orders at or above `freeInsideValleyOver` ship free; `null` turns free delivery off.
+- **Times:** `insideValleyTime` and `outsideValleyTime`, short text such as "1 to 2 working days".
+- **Orders** are charged the saved fees from the moment they're saved. The shop shows them on product pages, the cart, checkout, the footer, the announcement bar and the Policies page.
+
+**Ways to pay** (`paymentMethodsSchema` in `shared/src/checkout.ts`): `paymentMethods` is a list of `cod`, `esewa` and `khalti`, at least one, saved once each in that order. Checkout offers only these; an order paid any other way is refused (`409 PAYMENT_UNAVAILABLE`). eSewa and Khalti aren't connected to the shop: the shopper chooses one, and the store sends its payment details when confirming the order.
+
+In the admin, delivery and payment are **Settings › Delivery & payment**. Until they're saved, the starting values in `shared/src/store-settings.ts` are used.
+
+**Changing the password** (`POST /admin/auth/password`, body `{ currentPassword, newPassword }`, rules in `changePasswordSchema` in `shared/src/admin-settings.ts`):
+- The new password must be 12 to 128 characters and differ from the current one. A wrong current password is a `400` naming `currentPassword` (not a `401`, so the admin stays signed in).
+- **Other devices are signed out at once.** Each admin has a session version, carried in the sign-in cookie; changing the password raises it, so older sign-ins get `401 "Your password was changed. Please sign in again."` The device that changed it gets a renewed cookie and stays signed in.
+- Limited to 10 attempts per 15 minutes per IP, like signing in.
+- In the admin it's **Settings › Account**.
+
 ## Placing an order
 
 ```http
@@ -153,7 +188,8 @@ Content-Type: application/json
   "customer": { "fullName": "…", "phone": "98…", "province": "Bagmati", "district": "Kathmandu",
                 "municipality": "…", "ward": 3, "tole": "…", "landmark": "…", "instructions": "…",
                 "paymentMethod": "cod" },
-  "items": [{ "productId": "…", "variantId": "…", "quantity": 2, "unitPrice": 2450 }]
+  "items": [{ "productId": "…", "variantId": "…", "quantity": 2, "unitPrice": 2450 }],
+  "deliveryFee": 100
 }
 ```
 
@@ -163,12 +199,14 @@ What the server does:
 2. **Checks:**
    - It validates the customer details with the same rules as the checkout form (`shared/src/checkout.ts`).
    - It loads each product and checks that it can be ordered and that enough stock is left.
+   - It checks the way to pay is one the store offers now.
    - It compares each line's `unitPrice` with the current price. The browser's price is never charged; it is only used to catch prices that changed while the item sat in the cart.
+   - It compares `deliveryFee` (the charge the checkout showed; optional) with the charge for this order under the store's current settings, to catch a change made in the admin while the shopper was checking out.
 3. **Saving, in one transaction:**
    - It reserves stock for every line. Each reservation is a single update that only succeeds while enough stock is left, so the last unit can't be sold twice.
    - It allocates the order number and saves the order.
    - If any step fails, everything is rolled back.
-4. **Totals:** the subtotal uses the server's prices. The delivery fee comes from the delivery rules in `shared/src/store-settings.ts`.
+4. **Totals:** the subtotal uses the server's prices. The delivery fee uses the store's delivery settings (saved in the admin, or the starting values in `shared/src/store-settings.ts`) and the rule in `shared/src/delivery.ts`.
 
 Order numbers look like `CS-261130-0001`: the store's prefix, the date in Nepal time, then a counter that restarts each day.
 
@@ -182,8 +220,12 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | Invalid body. `details` lists the problems. |
 | 400 | `BAD_REQUEST` | Missing or invalid `Idempotency-Key` |
+| 400 | `BAD_REQUEST` | A body that isn't valid JSON |
 | 404 | `NOT_FOUND` | Unknown product or route |
 | 409 | `CART_CHANGED` | Some lines can't be ordered as sent. `details.problems` lists each one: `{ variantId, name, reason, available?, unitPrice? }`, where `reason` is `OUT_OF_STOCK`, `PRICE_CHANGED` or `UNAVAILABLE`. The checkout page updates the cart and explains each change to the shopper. |
+| 409 | `DELIVERY_CHANGED` | The store changed its delivery charges while the shopper was checking out. `details.deliveryFee` is the charge now; the checkout shows it, with the old one, and the shopper places the order again. |
+| 409 | `PAYMENT_UNAVAILABLE` | The chosen way to pay was turned off. `details.paymentMethods` lists the ways still on; the checkout offers only those. |
+| 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB (10 MB for the bulk import) |
 | 429 | `TOO_MANY_REQUESTS` | Rate limit reached |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are written to the server log only. |
 
@@ -220,4 +262,6 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
 - admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
+- delivery charges and ways to pay (saved fees charged on orders, free delivery off, a fee changed during checkout, a way to pay turned off, wrong values refused);
+- changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);
 - admin products (adding, editing without losing units sold meanwhile, quick stock changes).
