@@ -29,7 +29,8 @@ function searchFilter(q: string | undefined): Record<string, unknown> {
   return { $or: [{ name: text }, { sku: text }, { "variants.sku": text }] };
 }
 
-function toAdminSummary(record: ProductRecord): AdminProductSummary {
+/** One row of the product list (also the dashboard's restock list). */
+export function toAdminSummary(record: ProductRecord): AdminProductSummary {
   const stocks = record.variants.map((variant) => variant.stock);
   return {
     id: record._id.toString(),

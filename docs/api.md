@@ -35,6 +35,24 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 
 The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
 
+## Admin dashboard
+
+Signed-in admins only, like every admin endpoint.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/dashboard?range=7d` | Everything on the admin home page. `range` is `7d` (default) or `30d`. Returns `{ range, today, days, totals, previous, waiting, restock, restockTotal, topProducts, recentOrders }`. |
+
+How the numbers are worked out (`server/src/modules/dashboard/admin-dashboard.service.ts`):
+- **Days:** Nepal days (UTC+5:45), today so far included. `days` lists every day in the range, with `0` for days without orders.
+- **Sales:** order totals, delivery included. Cancelled orders are left out of sales, orders and average order.
+- **Comparison:** `previous` covers the same number of days just before, up to the same time of day, so a morning isn't compared with a whole day.
+- **New customers:** phone numbers whose first order that wasn't cancelled falls in the period.
+- **Waiting:** orders in New, Confirmed and Shipped, whenever they were placed.
+- **Restock:** the store's own Active products with a size or colour sold out or at 2 or fewer (`LOW_STOCK_AT`), sold out first, up to 5. Demo products are never listed: their stock is staged so the shop shows "only 2 left" on some sizes.
+- **Best sellers:** up to 5 products by units sold in the range, with their current name and photo.
+- **Recent orders:** the 5 newest, any status.
+
 ## Admin orders
 
 Signed-in admins only: every request goes through `authenticateAdmin` (the `store_admin_token` cookie from `POST /admin/auth/login`). Without a valid session, the answer is `401`.
@@ -184,5 +202,6 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - delivery zones;
 - two shoppers buying the last item at the same moment;
 - admin orders;
+- the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
 - admin products (adding, editing without losing units sold meanwhile, quick stock changes).

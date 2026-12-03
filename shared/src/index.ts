@@ -8,3 +8,4 @@ export * from "./admin-orders.js";
 export * from "./admin-settings.js";
 export * from "./admin-products.js";
 export * from "./store-profile.js";
+export * from "./admin-dashboard.js";

@@ -13,6 +13,7 @@ describe("API docs (Swagger)", () => {
         "/admin/auth/login",
         "/admin/auth/logout",
         "/admin/auth/me",
+        "/admin/dashboard",
         "/admin/orders",
         "/admin/orders/{orderNumber}",
         "/admin/orders/{orderNumber}/status",
