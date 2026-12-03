@@ -13,9 +13,11 @@ import { changePasswordSchema, loginSchema } from "./auth.validation.js";
 
 export const authRouter = Router();
 
+/** 10 failed sign-ins per 15 minutes from one address. Successful sign-ins don't count toward it. */
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  skipSuccessfulRequests: true,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   handler: (_req, res) => {

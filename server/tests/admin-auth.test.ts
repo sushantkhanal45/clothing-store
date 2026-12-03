@@ -1,0 +1,103 @@
+import request from "supertest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { useTestDatabase } from "./setup-db.js";
+
+// Admin sessions are signed with JWT_SECRET; set one before the app loads.
+process.env.JWT_SECRET ??= "test-secret-test-secret-test-secret-test-secret";
+
+const { createApp } = await import("../src/app.js");
+const { Admin } = await import("../src/modules/admins/admin.model.js");
+const { hashPassword } = await import("../src/core/security/password.js");
+
+useTestDatabase();
+const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
+const PASSWORD = "correct horse battery staple";
+const email = "owner@example.com";
+
+let passwordHash: string;
+
+beforeAll(async () => {
+  passwordHash = await hashPassword(PASSWORD);
+});
+
+beforeEach(async () => {
+  await Admin.deleteMany({});
+  await Admin.create({ name: "Store Owner", email, passwordHash, status: "ACTIVE" });
+});
+
+// The attempt limit is per address; the app trusts one proxy, so each test signs in from its own.
+const signIn = (from: string, password: string) =>
+  request(app).post("/api/v1/admin/auth/login").set("X-Forwarded-For", from).send({ email, password });
+
+const cookieOf = (res: request.Response) => String(res.headers["set-cookie"]?.[0] ?? "");
+
+describe("admin sign-in: attempt limit", () => {
+  it("doesn't count successful sign-ins", async () => {
+    for (let i = 0; i < 12; i++) {
+      expect((await signIn("203.0.113.1", PASSWORD)).status).toBe(200);
+    }
+  });
+
+  it("stops an address after 10 wrong passwords, counting only the wrong ones", async () => {
+    const from = "203.0.113.2";
+    for (let i = 0; i < 9; i++) expect((await signIn(from, "not the password")).status).toBe(401);
+    // Signing in correctly in between doesn't use up attempts...
+    for (let i = 0; i < 3; i++) expect((await signIn(from, PASSWORD)).status).toBe(200);
+    // ...and it doesn't reset them either: this is the 10th wrong one.
+    expect((await signIn(from, "not the password")).status).toBe(401);
+
+    const blocked = await signIn(from, PASSWORD);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toEqual({ code: "TOO_MANY_REQUESTS", message: "Too many login attempts. Please try again later." });
+
+    // Another address isn't affected.
+    expect((await signIn("203.0.113.3", PASSWORD)).status).toBe(200);
+  });
+});
+
+describe("admin sign-in: cookie lifetime", () => {
+  const original = process.env.JWT_EXPIRES_IN;
+  afterEach(() => {
+    if (original === undefined) delete process.env.JWT_EXPIRES_IN;
+    else process.env.JWT_EXPIRES_IN = original;
+  });
+
+  const tokenLifetime = (res: request.Response) => {
+    const token = /store_admin_token=([^;]+)/.exec(cookieOf(res))![1]!;
+    const payload = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")) as { iat: number; exp: number };
+    return payload.exp - payload.iat;
+  };
+
+  it("lasts as long as the sign-in: 1 day by default", async () => {
+    delete process.env.JWT_EXPIRES_IN;
+    const res = await signIn("203.0.113.10", PASSWORD);
+    expect(res.status).toBe(200);
+    expect(cookieOf(res)).toMatch(/Max-Age=86400;/);
+    expect(tokenLifetime(res)).toBe(86_400);
+  });
+
+  it("follows JWT_EXPIRES_IN instead of a fixed 24 hours", async () => {
+    process.env.JWT_EXPIRES_IN = "12h";
+    const res = await signIn("203.0.113.11", PASSWORD);
+    expect(cookieOf(res)).toMatch(/Max-Age=43200;/);
+    expect(tokenLifetime(res)).toBe(43_200);
+    expect(cookieOf(res)).toMatch(/HttpOnly/);
+    expect(cookieOf(res)).toMatch(/SameSite=Strict/);
+    expect(cookieOf(res)).toMatch(/Path=\/api\/v1/);
+  });
+
+  it("is renewed with the same lifetime after a password change, and cleared on sign-out", async () => {
+    process.env.JWT_EXPIRES_IN = "30m";
+    const agent = request.agent(app);
+    expect((await agent.post("/api/v1/admin/auth/login").set("X-Forwarded-For", "203.0.113.12").send({ email, password: PASSWORD })).status).toBe(200);
+
+    const changed = await agent.post("/api/v1/admin/auth/password").send({ currentPassword: PASSWORD, newPassword: "another long passphrase" });
+    expect(changed.status).toBe(200);
+    expect(cookieOf(changed)).toMatch(/Max-Age=1800;/);
+
+    const out = await agent.post("/api/v1/admin/auth/logout");
+    expect(cookieOf(out)).toMatch(/^store_admin_token=;/);
+    expect(cookieOf(out)).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect((await agent.get("/api/v1/admin/auth/me")).status).toBe(401);
+  });
+});

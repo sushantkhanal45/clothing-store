@@ -7,6 +7,9 @@ import {
 const TOKEN_ISSUER = "clothing-store-api";
 const TOKEN_AUDIENCE = "clothing-store-admin";
 
+/** A sign-in lifetime: a whole number and s, m, h or d. */
+export const JWT_DURATION = /^(\d+)(s|m|h|d)$/;
+
 interface AdminTokenPayload {
   sub: string;
   email: string;
@@ -18,12 +21,10 @@ interface AdminTokenPayload {
   exp: number;
 }
 
-/**
- * Supports durations such as 30s, 15m, 12h and 1d.
- */
-function getExpirySeconds(): number {
+/** How long a sign-in lasts: JWT_EXPIRES_IN, e.g. 30s, 15m, 12h or 1d (checked at startup in env.ts). */
+export function adminTokenLifetimeSeconds(): number {
   const value = process.env.JWT_EXPIRES_IN ?? "1d";
-  const match = /^(\d+)(s|m|h|d)$/.exec(value);
+  const match = JWT_DURATION.exec(value);
 
   if (!match) {
     throw new Error(
@@ -31,23 +32,13 @@ function getExpirySeconds(): number {
     );
   }
 
-  const amount = Number(match[1]);
-  const unit = match[2];
-
   const multipliers: Record<string, number> = {
     s: 1,
     m: 60,
     h: 60 * 60,
     d: 60 * 60 * 24,
   };
-
-  const multiplier = multipliers[unit!];
-
-if (!multiplier) {
-  throw new Error("Unsupported JWT_EXPIRES_IN unit");
-}
-
-const seconds = amount * multiplier;
+  const seconds = Number(match[1]) * multipliers[match[2]!]!;
 
   if (!Number.isSafeInteger(seconds) || seconds <= 0) {
     throw new Error("JWT_EXPIRES_IN must be a positive valid duration");
@@ -95,7 +86,7 @@ export function createAdminToken(admin: {
     iss: TOKEN_ISSUER,
     aud: TOKEN_AUDIENCE,
     iat: now,
-    exp: now + getExpirySeconds(),
+    exp: now + adminTokenLifetimeSeconds(),
   };
 
   const encodedPayload = encode(payload);
