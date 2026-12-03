@@ -208,11 +208,12 @@ export function buildFacets(products: ProductSummary[], query: ListingQuery): Li
     return [...options.values()];
   };
 
+  // Departments are named as the admin's Categories name them (departmentName comes with the product).
   const departments = tally(
     "departments",
-    (p) => [{ value: departmentOf(p), label: DEPARTMENT_LABELS[departmentOf(p)] ?? departmentOf(p) }],
+    (p) => [{ value: departmentOf(p), label: p.departmentName ?? departmentLabel(departmentOf(p)) }],
     query.departments,
-  ).sort((a, b) => Object.keys(DEPARTMENT_LABELS).indexOf(a.value) - Object.keys(DEPARTMENT_LABELS).indexOf(b.value));
+  ).sort((a, b) => byDepartmentOrder(a.value, b.value));
 
   const categories = tally("categories", (p) => [{ value: typeOf(p), label: p.categoryName }], query.categories).sort((a, b) =>
     a.label.localeCompare(b.label),

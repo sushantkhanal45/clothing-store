@@ -29,8 +29,10 @@ export function OfferCarousel({ section, products }: { section: OfferCarouselSec
   // One chip per department that has deals, in menu order, with how many deals it has.
   const counts = new Map<string, number>();
   for (const slide of slides) counts.set(slide.department, (counts.get(slide.department) ?? 0) + 1);
+  // Departments are named as the admin's Categories name them.
+  const labels = new Map(products.map((product) => [departmentOf(product), product.departmentName ?? departmentLabel(departmentOf(product))]));
   const filters: DealFilter[] = section.departmentFilter
-    ? [...counts.keys()].sort(byDepartmentOrder).map((value) => ({ value, label: departmentLabel(value), count: counts.get(value)! }))
+    ? [...counts.keys()].sort(byDepartmentOrder).map((value) => ({ value, label: labels.get(value)!, count: counts.get(value)! }))
     : [];
 
   return (

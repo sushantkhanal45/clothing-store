@@ -1,4 +1,4 @@
-import type { DeliverySettings, PaymentMethod } from "@clothing-store/shared";
+import type { DeliverySettings, Department, PaymentMethod } from "@clothing-store/shared";
 
 /** Storefront configuration: one store per deployment, customised per client. */
 
@@ -31,7 +31,10 @@ export type Store = {
   announcements: Announcement[];
   /** Quick search chips shown when the search island opens. */
   popularSearches: string[];
+  /** The menu: New Arrivals, the visible departments and their categories, Sale (see buildNavigation). */
   navigation: NavItem[];
+  /** Departments and their categories as set in the admin (hidden ones too), or DEFAULT_CATEGORIES. */
+  categories: Department[];
   social: SocialChannels;
   contact: { phone: string; email: string; address: string; hours: string; mapUrl?: string };
   /** Delivery fees and times: saved in the admin (Settings › Delivery & payment), else storeSettings in @clothing-store/shared. The API charges the same. */

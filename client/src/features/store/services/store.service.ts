@@ -1,9 +1,10 @@
 import "server-only";
-import { whatsappUrl, type PublicStore, type StoreProfile } from "@clothing-store/shared";
+import { DEFAULT_CATEGORIES, whatsappUrl, type PublicStore, type StoreProfile } from "@clothing-store/shared";
 import { cacheLife, cacheTag } from "next/cache";
-import { storeAnnouncements, storeConfig } from "@/config/store.config";
+import { menuConfig, storeAnnouncements, storeConfig } from "@/config/store.config";
 import { CACHE_TAGS } from "@/constants/app";
 import { apiGet } from "@/lib/api";
+import { buildNavigation } from "../lib/navigation";
 import type { Store } from "../models/store.model";
 
 /** The saved details replace the config file's name, tagline, contact details and social links. Empty means "don't show". */
@@ -31,7 +32,8 @@ function withSavedDetails(config: Store, saved: StoreProfile): Store {
  * Starts from src/config/store.config.ts. GET /api/v1/store adds what the owner set in the
  * admin (Settings): the store details replace the config's name, tagline, contact details and
  * social links once saved, and the delivery fees and ways to pay are always the API's, since
- * those are what an order is charged. If the API can't be reached, the config is used so the
+ * those are what an order is charged. The menu is built from the API's categories (admin ›
+ * Categories) with the extras in menuConfig. If the API can't be reached, the config is used so the
  * shop still works. Saving in the admin refreshes this straight away (cache tag "store").
  */
 export async function getStore(): Promise<Store> {
@@ -43,5 +45,13 @@ export async function getStore(): Promise<Store> {
   const store = saved.store ? withSavedDetails(storeConfig, saved.store) : storeConfig;
   const delivery = saved.delivery ?? store.delivery;
   const paymentMethods = saved.paymentMethods?.length ? saved.paymentMethods : store.paymentMethods;
-  return { ...store, delivery, paymentMethods, announcements: storeAnnouncements(delivery, paymentMethods) };
+  const categories = saved.categories?.length ? saved.categories : DEFAULT_CATEGORIES;
+  return {
+    ...store,
+    delivery,
+    paymentMethods,
+    categories,
+    navigation: buildNavigation(categories, menuConfig),
+    announcements: storeAnnouncements(delivery, paymentMethods),
+  };
 }

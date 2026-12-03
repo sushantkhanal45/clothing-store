@@ -13,6 +13,6 @@ export function selectBySource(products: ProductSummary[], source: ProductSource
     case "tag":
       return products.filter((product) => product.tags.includes(source.tag));
     case "collection":
-      return []; // Collections arrive with the admin collections API.
+      return []; // For home page sections that follow a collection; comes with the home page admin.
   }
 }

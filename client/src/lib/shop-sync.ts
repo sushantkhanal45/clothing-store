@@ -8,7 +8,7 @@ import { CACHE_TAGS } from "@/constants/app";
  */
 const CHANNEL = "shop-changes";
 
-/** A part of the shop an admin change can affect: "products" or "store" (name, contact, social links). */
+/** A part of the shop an admin change can affect: "products", "store" (name, contact, menu…) or "collections". */
 export type ShopPart = keyof typeof CACHE_TAGS;
 
 export const isShopPart = (value: unknown): value is ShopPart => typeof value === "string" && Object.hasOwn(CACHE_TAGS, value);

@@ -1,5 +1,6 @@
 import type { ProductSummary } from "@clothing-store/shared";
 import { AppError } from "../../core/errors/app-error.js";
+import { departmentNames } from "../categories/category.service.js";
 import { publicProductFilter } from "../settings/settings.service.js";
 import { toProductSummary } from "./product.mapper.js";
 import { Product, type ProductRecord } from "./product.model.js";
@@ -9,14 +10,18 @@ import { Product, type ProductRecord } from "./product.model.js";
  * hidden the demo catalogue. (Catalogues are small; pagination comes with large imports.)
  */
 export async function listPublicProducts(): Promise<ProductSummary[]> {
-  const records = await Product.find(await publicProductFilter())
-    .sort({ publishedAt: -1, _id: 1 })
-    .lean<ProductRecord[]>();
-  return records.map(toProductSummary);
+  const [records, departments] = await Promise.all([
+    publicProductFilter().then((filter) => Product.find(filter).sort({ publishedAt: -1, _id: 1 }).lean<ProductRecord[]>()),
+    departmentNames(),
+  ]);
+  return records.map((record) => toProductSummary(record, departments));
 }
 
 export async function getPublicProduct(slug: string): Promise<ProductSummary> {
-  const record = await Product.findOne({ slug, ...(await publicProductFilter()) }).lean<ProductRecord>();
+  const [record, departments] = await Promise.all([
+    publicProductFilter().then((filter) => Product.findOne({ slug, ...filter }).lean<ProductRecord>()),
+    departmentNames(),
+  ]);
   if (!record) throw AppError.notFound("Product not found");
-  return toProductSummary(record);
+  return toProductSummary(record, departments);
 }

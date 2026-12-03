@@ -10,7 +10,12 @@
  */
 import {
   changePasswordSchema,
+  COLLECTION_FLAGS,
+  collectionInputSchema,
+  createCategorySchema,
   createOrderSchema,
+  DEFAULT_CATEGORIES,
+  DEFAULT_COLLECTIONS,
   CUSTOMER_SORTS,
   DASHBOARD_RANGES,
   IDEMPOTENCY_HEADER,
@@ -20,9 +25,12 @@ import {
   ORDER_STATUSES,
   PAYMENT_METHOD_VALUES,
   PRODUCT_AVAILABILITIES,
+  reorderCategoriesSchema,
+  reorderCollectionsSchema,
   storeSettings,
   productInputSchema,
   updateAdminSettingsSchema,
+  updateCategorySchema,
   updateOrderStatusSchema,
   updateStockSchema,
 } from "@clothing-store/shared";
@@ -44,6 +52,10 @@ const errorResponse = (description: string, example?: { code: string; message: s
 
 const STORE_EXAMPLE = {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}};
 const DELIVERY_EXAMPLE = { insideValleyFee: 150, outsideValleyFee: 250, freeInsideValleyOver: 5000, insideValleyTime: "1 to 2 working days", outsideValleyTime: "3 to 5 working days" };
+const CATEGORY_LIST = { type: "object", properties: { departments: { type: "array", items: { $ref: "#/components/schemas/AdminDepartment" } } } };
+const SLUG_PARAM = { name: "slug", in: "path", required: true, schema: { type: "string" }, example: "men-shirts" };
+const COLLECTION_LIST = { type: "object", properties: { collections: { type: "array", items: { $ref: "#/components/schemas/AdminCollection" } } } };
+const COLLECTION_SLUG_PARAM = { name: "slug", in: "path", required: true, schema: { type: "string" }, example: "festive" };
 const PAYMENT_METHODS_SCHEMA = { type: "array", items: { type: "string", enum: [...PAYMENT_METHOD_VALUES] }, description: "Ways customers may pay, in display order." };
 
 /** Sales, orders, average order and new customers for one period (dashboard). */
@@ -77,13 +89,16 @@ export function buildOpenApiDocument() {
     tags: [
       { name: "Health", description: "Is the API up, and is the database connected?" },
       { name: "Products", description: "Public catalogue (published products only)." },
-      { name: "Store", description: "The store's name, contact details, social links, delivery charges and ways to pay, as saved in the admin." },
+      { name: "Store", description: "The store's name, contact details, social links, delivery charges, ways to pay and categories, as saved in the admin." },
+      { name: "Collections", description: "The collections the shop shows (New Arrivals, Sale…) and how each picks its products." },
       { name: "Orders", description: "Guest checkout." },
       { name: "Admin auth", description: "Admin sign-in, sign-out, current admin and changing the password." },
       { name: "Admin dashboard", description: "Sales for the last 7 or 30 days, orders waiting and products running low (signed-in admins only)." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
       { name: "Admin customers", description: "Everyone who has ordered, one per phone number, worked out from the orders (signed-in admins only)." },
       { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
+      { name: "Admin categories", description: "The shop's departments and the categories inside them: its menu, its category pages and where products go (signed-in admins only)." },
+      { name: "Admin collections", description: "Collections such as New Arrivals, Sale and seasonal edits, each with its own page in the shop (signed-in admins only)." },
       { name: "Admin settings", description: "Store details, social links, delivery charges, ways to pay and switches such as hiding the demo products (signed-in admins only)." },
     ],
     paths: {
@@ -126,13 +141,14 @@ export function buildOpenApiDocument() {
       "/store": {
         get: {
           tags: ["Store"],
-          summary: "Store details, delivery charges and ways to pay",
+          summary: "Store details, delivery charges, ways to pay and categories",
           description: [
             "What the shop shows and charges, as saved in the admin (Settings).",
             "",
             "- `store`: name, tagline, contact details and social links. `null` until they're first saved; the shop then uses the defaults in its config files. Empty strings mean \"don't show\". The WhatsApp number is 10 digits; the shop links to https://wa.me/977<number>.",
             "- `delivery`: fees and times for Kathmandu Valley and the rest of Nepal. Valley orders at or above `freeInsideValleyOver` ship free; `null` means no free delivery. The starting values are used until the owner saves their own.",
             "- `paymentMethods`: the ways customers may pay, in display order. All of them until the owner chooses.",
+            "- `categories`: the departments and their categories in menu order (admin › Categories), hidden ones included with `visible: false`. The shop leaves hidden ones out of its menu and has no page for them. The starting list is used until the owner changes it.",
           ].join("\n"),
           responses: {
             "200": {
@@ -141,7 +157,30 @@ export function buildOpenApiDocument() {
                 store: STORE_EXAMPLE,
                 delivery: DELIVERY_EXAMPLE,
                 paymentMethods: ["cod", "esewa"],
+                categories: DEFAULT_CATEGORIES.slice(0, 1).map((d) => ({ ...d, children: d.children.slice(0, 2) })),
               }),
+            },
+            "503": errorResponse("The database isn't connected."),
+          },
+        },
+      },
+
+      "/collections": {
+        get: {
+          tags: ["Collections"],
+          summary: "Collections the shop shows",
+          description: [
+            "The visible collections in order (admin › Collections). Each page is /collections/<slug>. The starting list is used until the owner changes it.",
+            "",
+            "Which products are in each is worked out by the shop from **GET /products**, using `source`:",
+            "- `flag`: products with that flag set (`flags.<flag>` is true);",
+            "- `tag`: products whose `tags` include it;",
+            "- `manual`: the products with these slugs, in this order (ones not in the shop are skipped).",
+          ].join("\n"),
+          responses: {
+            "200": {
+              description: "The collections.",
+              content: json({ type: "object", properties: { collections: { type: "array", items: ref("Collection") } } }, { collections: DEFAULT_COLLECTIONS.slice(3, 5) }),
             },
             "503": errorResponse("The database isn't connected."),
           },
@@ -549,6 +588,167 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/categories": {
+        get: {
+          tags: ["Admin categories"],
+          summary: "Departments and categories",
+          description: "In menu order, hidden ones included, each with how many products (any status) are in it. A department's count is its categories' added up. Every change below answers with this same list.",
+          security: [{ adminSession: [] }],
+          responses: {
+            "200": { description: "The list.", content: json(CATEGORY_LIST) },
+            "401": errorResponse("Not signed in."),
+          },
+        },
+        post: {
+          tags: ["Admin categories"],
+          summary: "Add a department or category",
+          description: [
+            "Without `parent`, adds a department at the end of the menu; with `parent` (a department's slug), adds a category at the end of that department.",
+            "",
+            "- **Slugs** are made from the name and never change: a department's has no hyphen (\"Home & Living\" → `homeliving`), a category's starts with its department's (`women-sarees`). The department of any product is the first part of its category slug.",
+            "- **Names** must differ within a department, and between departments.",
+            "- The first change of all saves the starting categories, then applies itself.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(createCategorySchema), { name: "Sarees", parent: "women", description: "Silk, georgette and cotton sarees.", visible: true }) },
+          responses: {
+            "201": { description: "Added. The whole list.", content: json(CATEGORY_LIST) },
+            "400": errorResponse("A name missing, too long or already used (`details` says so on `name`), or a parent that's a category."),
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("The department doesn't exist."),
+          },
+        },
+      },
+      "/admin/categories/order": {
+        put: {
+          tags: ["Admin categories"],
+          summary: "Reorder departments, or one department's categories",
+          description: "`parent` null reorders the departments; a department's slug reorders its categories. `order` must list every one of them exactly once.",
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(reorderCategoriesSchema), { parent: null, order: ["men", "women", "kids", "footwear", "accessories"] }) },
+          responses: {
+            "200": { description: "Reordered. The whole list.", content: json(CATEGORY_LIST) },
+            "401": errorResponse("Not signed in."),
+            "409": errorResponse("The list changed since the page loaded (one added or deleted)."),
+          },
+        },
+      },
+      "/admin/categories/{slug}": {
+        put: {
+          tags: ["Admin categories"],
+          summary: "Rename, describe, hide or show",
+          description: [
+            "The slug, and a category's department, stay as they are.",
+            "",
+            "- **Renaming a category** renames it on its products too (they keep a copy of the name). That isn't counted as an edit to the products.",
+            "- **Hidden** (`visible: false`): out of the shop's menu, and its page is gone. A hidden department hides its categories too. Products in it still show in Shop all and search.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          parameters: [SLUG_PARAM],
+          requestBody: { required: true, content: json(fromZod(updateCategorySchema), { name: "Shirts & Overshirts", description: "", visible: true }) },
+          responses: {
+            "200": { description: "Saved. The whole list.", content: json(CATEGORY_LIST) },
+            "400": errorResponse("A name missing, too long or already used in the department."),
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No department or category with that slug."),
+          },
+        },
+        delete: {
+          tags: ["Admin categories"],
+          summary: "Delete an empty department or category",
+          description: "A category with products in it (any status), a department with categories in it, and the last department can't be deleted: hide them instead.",
+          security: [{ adminSession: [] }],
+          parameters: [SLUG_PARAM],
+          responses: {
+            "200": { description: "Deleted. The whole list.", content: json(CATEGORY_LIST) },
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No department or category with that slug."),
+            "409": errorResponse("Not empty, or the last department.", { code: "CONFLICT", message: "1 product is in Shirts. Move it to another category first, or hide Shirts instead." }),
+          },
+        },
+      },
+
+      "/admin/collections": {
+        get: {
+          tags: ["Admin collections"],
+          summary: "Collections",
+          description: [
+            "Every collection in order, hidden ones included, each with `products`: how many products the shop shows in it right now (published, and not demo if the demo products are hidden).",
+            "A hand-picked collection also has `picked`: its products as product-list rows, in order, drafts and archived ones included. Every change below answers with this same list.",
+          ].join(" "),
+          security: [{ adminSession: [] }],
+          responses: {
+            "200": { description: "The list.", content: json(COLLECTION_LIST) },
+            "401": errorResponse("Not signed in."),
+          },
+        },
+        post: {
+          tags: ["Admin collections"],
+          summary: "Add a collection",
+          description: [
+            "Adds it at the end.",
+            "",
+            "- **Slug** (the page address) is made from the title and never changes: \"Owner's Picks\" → `owners-picks`, then `owners-picks-2` if that's taken.",
+            "- **Titles** must differ (ignoring case).",
+            "- **Tags** are lowercased, like products' tags.",
+            "- **Hand-picked** slugs that don't belong to any product are dropped; drafts can be picked and show once published. Up to 200.",
+            "- The first change of all saves the starting collections, then applies itself.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: {
+            required: true,
+            content: json(fromZod(collectionInputSchema), { title: "Dashain Edit", description: "Kurtas and saris for the festival.", visible: true, source: { kind: "tag", tag: "dashain" } }),
+          },
+          responses: {
+            "201": { description: "Added. The whole list.", content: json(COLLECTION_LIST) },
+            "400": errorResponse("A title missing, too long or already used (`details` says so on `title`), or a source that isn't valid."),
+            "401": errorResponse("Not signed in."),
+          },
+        },
+      },
+      "/admin/collections/order": {
+        put: {
+          tags: ["Admin collections"],
+          summary: "Reorder the collections",
+          description: "`order` must list every collection exactly once.",
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(reorderCollectionsSchema), { order: ["sale", "festive", "new-arrivals", "best-sellers", "trending", "winter"] }) },
+          responses: {
+            "200": { description: "Reordered. The whole list.", content: json(COLLECTION_LIST) },
+            "401": errorResponse("Not signed in."),
+            "409": errorResponse("The list changed since the page loaded (one added or deleted)."),
+          },
+        },
+      },
+      "/admin/collections/{slug}": {
+        put: {
+          tags: ["Admin collections"],
+          summary: "Edit a collection",
+          description: "Title, description, visibility and how it picks its products. The slug stays, so links keep working. **Hidden** (`visible: false`): its page is gone; its products still show everywhere else.",
+          security: [{ adminSession: [] }],
+          parameters: [COLLECTION_SLUG_PARAM],
+          requestBody: { required: true, content: json(fromZod(collectionInputSchema), { title: "Winter Sale", description: "", visible: true, source: { kind: "flag", flag: "onSale" } }) },
+          responses: {
+            "200": { description: "Saved. The whole list.", content: json(COLLECTION_LIST) },
+            "400": errorResponse("A title missing, too long or used by another collection, or a source that isn't valid."),
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No collection with that slug."),
+          },
+        },
+        delete: {
+          tags: ["Admin collections"],
+          summary: "Delete a collection",
+          description: "Its page goes; its products stay. Links to it elsewhere in the shop (menu, home page) stop working, so the admin suggests hiding it instead.",
+          security: [{ adminSession: [] }],
+          parameters: [COLLECTION_SLUG_PARAM],
+          responses: {
+            "200": { description: "Deleted. The whole list.", content: json(COLLECTION_LIST) },
+            "401": errorResponse("Not signed in."),
+            "404": errorResponse("No collection with that slug."),
+          },
+        },
+      },
+
       "/admin/settings": {
         get: {
           tags: ["Admin settings"],
@@ -659,6 +859,7 @@ export function buildOpenApiDocument() {
             brand: { type: "string" },
             categorySlug: { type: "string", example: "men-shirts" },
             categoryName: { type: "string", example: "Shirts" },
+            departmentName: { type: "string", example: "Men", description: "The category's department, as named in the admin." },
             sellingPrice: { type: "number", example: 2450 },
             originalPrice: { type: "number", example: 2950 },
             images: { type: "array", items: ref("ProductImage") },
@@ -863,12 +1064,63 @@ export function buildOpenApiDocument() {
         },
         PublicStore: {
           type: "object",
-          required: ["store", "delivery", "paymentMethods"],
+          required: ["store", "delivery", "paymentMethods", "categories"],
           properties: {
             store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
             delivery: ref("DeliverySettings"),
             paymentMethods: PAYMENT_METHODS_SCHEMA,
+            categories: { type: "array", items: ref("Department"), description: "Departments and their categories in menu order, hidden ones included." },
           },
+        },
+        Category: {
+          type: "object",
+          required: ["slug", "name", "description", "visible"],
+          properties: {
+            slug: { type: "string", example: "women-tops" },
+            name: { type: "string", example: "Tops" },
+            description: { type: "string", description: "Shown at the top of its page. Empty: the shop writes a short line." },
+            visible: { type: "boolean", description: "false: not in the menu, and no page." },
+          },
+        },
+        Department: {
+          allOf: [ref("Category"), { type: "object", required: ["children"], properties: { children: { type: "array", items: ref("Category") } } }],
+        },
+        AdminCategory: {
+          allOf: [ref("Category"), { type: "object", required: ["products"], properties: { products: { type: "integer", description: "Products in it, any status." } } }],
+        },
+        AdminDepartment: {
+          allOf: [ref("AdminCategory"), { type: "object", required: ["children"], properties: { children: { type: "array", items: ref("AdminCategory") } } }],
+        },
+        Collection: {
+          type: "object",
+          required: ["slug", "title", "description", "visible", "source"],
+          properties: {
+            slug: { type: "string", example: "festive", description: "Its page is /collections/<slug>. Never changes." },
+            title: { type: "string", example: "The Festive Edit" },
+            description: { type: "string", description: "Shown at the top of its page." },
+            visible: { type: "boolean", description: "false: no page. Only the admin list includes hidden ones." },
+            source: {
+              description: "Which products are in it.",
+              oneOf: [
+                { type: "object", required: ["kind", "flag"], properties: { kind: { const: "flag" }, flag: { type: "string", enum: COLLECTION_FLAGS.map((f) => f.flag) } } },
+                { type: "object", required: ["kind", "tag"], properties: { kind: { const: "tag" }, tag: { type: "string", example: "festive" } } },
+                { type: "object", required: ["kind", "productSlugs"], properties: { kind: { const: "manual" }, productSlugs: { type: "array", items: { type: "string" }, description: "In the order the shop shows them." } } },
+              ],
+            },
+          },
+        },
+        AdminCollection: {
+          allOf: [
+            ref("Collection"),
+            {
+              type: "object",
+              required: ["products"],
+              properties: {
+                products: { type: "integer", description: "How many products the shop shows in it now." },
+                picked: { type: "array", items: ref("AdminProductSummary"), description: "Hand-picked collections only: the picked products, in order, any status." },
+              },
+            },
+          ],
         },
         DeliverySettings: {
           type: "object",

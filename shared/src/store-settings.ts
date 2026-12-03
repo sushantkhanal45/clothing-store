@@ -1,4 +1,5 @@
 import { PAYMENT_METHOD_VALUES, type PaymentMethod } from "./checkout.js";
+import type { Department } from "./categories.js";
 import type { DeliverySettings } from "./delivery.js";
 import type { StoreProfile } from "./store-profile.js";
 
@@ -34,4 +35,6 @@ export type PublicStore = {
   delivery: DeliverySettings;
   /** Ways customers may pay, in display order: the saved ones, or all of them. */
   paymentMethods: PaymentMethod[];
+  /** Departments and their categories in menu order, hidden ones included (`visible: false`): the saved ones, or DEFAULT_CATEGORIES. */
+  categories: Department[];
 };

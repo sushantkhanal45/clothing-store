@@ -10,6 +10,7 @@ import {
 } from "@clothing-store/shared";
 import type { z } from "zod";
 import type { AuthenticatedAdmin } from "../../core/middleware/authenticate-admin.js";
+import { listCategories } from "../categories/category.service.js";
 import { Product, PUBLIC_AVAILABILITY } from "../products/product.model.js";
 import { STORE_SETTINGS_ID, StoreSetting, type StoreSettingRecord } from "./store-setting.model.js";
 
@@ -76,10 +77,10 @@ export async function getStoreSettings(): Promise<SavedSettings> {
   };
 }
 
-/** GET /api/v1/store: the store's public details, delivery charges and ways to pay. */
+/** GET /api/v1/store: the store's public details, delivery charges, ways to pay and categories. */
 export async function getPublicStore(): Promise<PublicStore> {
-  const { profile, delivery, paymentMethods } = await getStoreSettings();
-  return { store: profile, delivery, paymentMethods };
+  const [{ profile, delivery, paymentMethods }, categories] = await Promise.all([getStoreSettings(), listCategories()]);
+  return { store: profile, delivery, paymentMethods, categories };
 }
 
 /**

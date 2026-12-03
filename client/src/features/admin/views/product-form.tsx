@@ -193,10 +193,10 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
   const original = toNumber(draft.originalPrice);
   const discount = original > selling && selling > 0 ? Math.round((1 - selling / original) * 100) : 0;
 
-  // The product's own category stays choosable even if it's no longer in the shop's menu.
+  // A product whose category isn't in the shop any more shows it, so the admin sees what to change.
   const categories = [...options.categories];
   if (product && !categories.some((c) => c.slug === product.categorySlug)) {
-    categories.push({ slug: product.categorySlug, name: product.categoryName, department: "Current" });
+    categories.push({ slug: product.categorySlug, name: product.categoryName, department: "No longer in the shop" });
   }
   const departments = [...new Set(categories.map((c) => c.department))];
   const collectionTagNames = new Set(options.collectionTags.map((c) => c.tag));
@@ -637,6 +637,7 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
                         .map((c) => (
                           <option key={c.slug} value={c.slug}>
                             {c.name}
+                            {c.visible === false ? " (hidden in the shop)" : ""}
                           </option>
                         ))}
                     </optgroup>

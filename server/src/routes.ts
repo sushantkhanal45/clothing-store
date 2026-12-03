@@ -2,6 +2,9 @@
 import { Router } from "express";
 import { requireDatabase } from "./core/middleware/require-database.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { adminCollectionRouter } from "./modules/collections/admin-collection.routes.js";
+import { collectionRouter } from "./modules/collections/collection.routes.js";
+import { adminCategoryRouter } from "./modules/categories/admin-category.routes.js";
 import { adminCustomerRouter } from "./modules/customers/admin-customer.routes.js";
 import { adminDashboardRouter } from "./modules/dashboard/admin-dashboard.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
@@ -24,6 +27,9 @@ apiV1Router.use("/products", requireDatabase, productRouter);
 // Store name, contact details and social links saved in the admin (null until first saved).
 apiV1Router.use("/store", requireDatabase, storeRouter);
 
+// Collections the shop shows: New Arrivals, Sale…
+apiV1Router.use("/collections", requireDatabase, collectionRouter);
+
 apiV1Router.use("/orders", requireDatabase, orderRouter);
 
 // Admin authentication requires an available database.
@@ -40,6 +46,12 @@ apiV1Router.use("/admin/customers", requireDatabase, adminCustomerRouter);
 
 // Product and stock management (signed-in admins only).
 apiV1Router.use("/admin/products", requireDatabase, adminProductRouter);
+
+// The shop's departments and categories (signed-in admins only).
+apiV1Router.use("/admin/categories", requireDatabase, adminCategoryRouter);
+
+// Collections such as New Arrivals and Sale (signed-in admins only).
+apiV1Router.use("/admin/collections", requireDatabase, adminCollectionRouter);
 
 // Store switches, such as hiding the demo products (signed-in admins only).
 apiV1Router.use("/admin/settings", requireDatabase, adminSettingsRouter);
