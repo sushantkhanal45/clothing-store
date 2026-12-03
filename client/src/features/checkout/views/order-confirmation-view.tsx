@@ -52,6 +52,13 @@ export function OrderConfirmationView({ storeName, social }: { storeName: string
         <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm">
           Order number <span className="font-bold tabular">{order.orderNumber}</span>
         </p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Keep this number. You can check on your order any time on{" "}
+          <Link href={ROUTES.trackOrderFor(order.orderNumber)} className="font-semibold text-foreground underline underline-offset-4 hover:text-accent">
+            Track your order
+          </Link>{" "}
+          with this number and your mobile number.
+        </p>
       </div>
 
       {social.whatsapp && (

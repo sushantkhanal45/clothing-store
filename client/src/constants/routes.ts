@@ -9,6 +9,9 @@ export const ROUTES = {
   cart: "/cart",
   checkout: "/checkout",
   orderConfirmation: "/checkout/success",
+  /** Shoppers check an order with its number and their phone (there are no accounts). */
+  trackOrder: "/track-order",
+  trackOrderFor: (orderNumber: string) => `/track-order?order=${encodeURIComponent(orderNumber)}`,
   wishlist: "/wishlist",
   about: "/about",
   contact: "/contact",

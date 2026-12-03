@@ -32,6 +32,7 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[] }`. `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts` (see [Admin settings](#admin-settings)). |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
+| POST | `/orders/lookup` | A shopper checks an order with its number and mobile number ([below](#looking-up-an-order)). |
 
 The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
 
@@ -212,6 +213,25 @@ Order numbers look like `CS-261130-0001`: the store's prefix, the date in Nepal 
 
 **Response:** `201 { order: PlacedOrder }` for a new order, or `200 { order: PlacedOrder }` for a repeated submit.
 
+## Looking up an order
+
+Shoppers have no accounts, so the **Track your order** page (`/track-order`) finds an order with its number and the mobile number it was placed with.
+
+```http
+POST /api/v1/orders/lookup
+Content-Type: application/json
+
+{ "orderNumber": "CS-261203-0001", "phone": "9841234567" }
+```
+
+- **Typing:** spaces and a leading `#` in the order number are ignored, and letters can be any case. The phone may have spaces, dashes or `+977`; the last 10 digits must match.
+- **Not found:** a wrong phone and an unknown order number get the same `404`, so the lookup doesn't reveal which order numbers exist.
+- **What it shows:** status, when each status was reached, the first name, the delivery area (municipality and district), the way to pay, the items and the totals. It leaves out the address, full name, phone and the notes the shop adds to status changes.
+- **Limit:** 10 failed lookups per 15 minutes per IP. Successful lookups don't count.
+- **POST, not GET:** so the phone number isn't kept in URLs or server logs.
+
+**Response:** `200 { order: OrderLookup }` (`OrderLookup` in `shared/src/orders.ts`).
+
 ## Errors
 
 Every error has the same shape: `{ error: { code, message, details? } }`.
@@ -221,7 +241,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | 400 | `VALIDATION_ERROR` | Invalid body. `details` lists the problems. |
 | 400 | `BAD_REQUEST` | Missing or invalid `Idempotency-Key` |
 | 400 | `BAD_REQUEST` | A body that isn't valid JSON |
-| 404 | `NOT_FOUND` | Unknown product or route |
+| 404 | `NOT_FOUND` | Unknown product or route, or no order with that number and phone |
 | 409 | `CART_CHANGED` | Some lines can't be ordered as sent. `details.problems` lists each one: `{ variantId, name, reason, available?, unitPrice? }`, where `reason` is `OUT_OF_STOCK`, `PRICE_CHANGED` or `UNAVAILABLE`. The checkout page updates the cart and explains each change to the shopper. |
 | 409 | `DELIVERY_CHANGED` | The store changed its delivery charges while the shopper was checking out. `details.deliveryFee` is the charge now; the checkout shows it, with the old one, and the shopper places the order again. |
 | 409 | `PAYMENT_UNAVAILABLE` | The chosen way to pay was turned off. `details.paymentMethods` lists the ways still on; the checkout offers only those. |
@@ -256,6 +276,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - order totals and order numbers;
 - repeated submits;
 - out-of-stock and changed-price refusals;
+- order lookup (number and phone typed loosely, private details and shop notes left out, the same answer for a wrong phone and an unknown order);
 - delivery zones;
 - two shoppers buying the last item at the same moment;
 - admin orders;

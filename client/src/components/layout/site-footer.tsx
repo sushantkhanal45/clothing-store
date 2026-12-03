@@ -30,6 +30,7 @@ export function SiteFooter({ store }: { store: Store }) {
     {
       title: "Help",
       links: [
+        { label: "Track your order", href: ROUTES.trackOrder },
         { label: "Delivery & returns", href: ROUTES.policies },
         { label: "Size guide", href: `${ROUTES.policies}#sizing` },
         { label: "Contact us", href: ROUTES.contact },

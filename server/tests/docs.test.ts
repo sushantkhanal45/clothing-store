@@ -27,6 +27,7 @@ describe("API docs (Swagger)", () => {
         "/admin/settings",
         "/health",
         "/orders",
+        "/orders/lookup",
         "/products",
         "/products/{slug}",
         "/store",

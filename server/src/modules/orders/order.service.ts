@@ -1,4 +1,14 @@
-import { createOrderSchema, deliveryFee, storeSettings, type OrderConflictDetails, type OrderProblem, type PlacedOrder } from "@clothing-store/shared";
+import {
+  createOrderSchema,
+  deliveryFee,
+  orderLookupSchema,
+  phoneDigits,
+  storeSettings,
+  type OrderConflictDetails,
+  type OrderLookup,
+  type OrderProblem,
+  type PlacedOrder,
+} from "@clothing-store/shared";
 import mongoose, { type ClientSession } from "mongoose";
 import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
@@ -182,6 +192,41 @@ export function toPlacedOrder(record: OrderRecord): PlacedOrder {
       name: item.name,
       size: item.size,
       colour: item.colour,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      image: item.image?.url ? { url: item.image.url, alt: item.image.alt ?? item.name } : undefined,
+    })),
+    subtotal: record.subtotal,
+    deliveryFee: record.deliveryFee,
+    total: record.total,
+  };
+}
+
+/**
+ * A shopper checking their order (they have no account): the order number and the mobile number
+ * it was placed with must both match. A wrong number and a wrong phone get the same answer, so
+ * the lookup doesn't tell anyone which order numbers exist.
+ */
+export async function lookupOrder({ orderNumber, phone }: z.output<typeof orderLookupSchema>): Promise<OrderLookup> {
+  const record = await Order.findOne({ orderNumber }).lean<OrderRecord>();
+  if (!record || phoneDigits(record.customer!.phone) !== phoneDigits(phone)) {
+    throw AppError.notFound("We couldn't find an order with that order number and mobile number. Check both and try again.");
+  }
+  const c = record.customer!;
+  const history = record.statusHistory.map((change) => ({ status: change.status, at: (change.at ?? record.createdAt).toISOString() }));
+  return {
+    orderNumber: record.orderNumber,
+    status: record.status,
+    placedAt: record.createdAt.toISOString(),
+    history: history.length ? history : [{ status: "PENDING", at: record.createdAt.toISOString() }],
+    firstName: c.fullName.trim().split(/\s+/)[0] ?? "",
+    deliveryArea: `${c.municipality}, ${c.district}`,
+    paymentMethod: record.paymentMethod as OrderLookup["paymentMethod"],
+    items: record.items.map((item) => ({
+      name: item.name,
+      slug: item.slug,
+      colour: item.colour,
+      size: item.size,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       image: item.image?.url ? { url: item.image.url, alt: item.image.alt ?? item.name } : undefined,
