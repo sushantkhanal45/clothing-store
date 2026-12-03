@@ -2,7 +2,7 @@
 import type { RequestHandler } from "express";
 import { env } from "../../config/env.js";
 import { authService } from "./auth.service.js";
-import type { LoginInput } from "./auth.validation.js";
+import type { ChangePasswordData, LoginInput } from "./auth.validation.js";
 
 const COOKIE_NAME = "store_admin_token";
 
@@ -31,6 +31,23 @@ export const login: RequestHandler = async (req, res, next) => {
     res.status(200).json({
       message: "Login successful",
       admin: result.admin,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Changes the password, signs out every other device, and renews this device's sign-in. */
+export const changePassword: RequestHandler = async (_req, res, next) => {
+  try {
+    const input = res.locals.validated.body as ChangePasswordData;
+    const result = await authService.changePassword(res.locals.admin!.id, input);
+
+    res.cookie(COOKIE_NAME, result.token, COOKIE_OPTIONS);
+
+    res.status(200).json({
+      message: "Password changed",
+      passwordChangedAt: result.passwordChangedAt,
     });
   } catch (error) {
     next(error);

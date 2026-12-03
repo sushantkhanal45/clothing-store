@@ -4,17 +4,17 @@ import {
   checkoutSchema,
   deliveryFee,
   NEPAL_PROVINCES,
-  PAYMENT_METHODS,
   type CheckoutDetails,
   type CheckoutFormValues,
   type DeliverySettings,
   type OrderProblem,
+  type PaymentMethod,
 } from "@clothing-store/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown, Lock, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,12 +24,17 @@ import { ROUTES } from "@/constants/routes";
 import type { CartItem } from "@/features/cart/models/cart.model";
 import { useCart } from "@/features/cart/view-models/use-cart";
 import { ProductMedia } from "@/features/catalog/components/product-media";
+import { refreshShopCache } from "@/features/store/actions/refresh-shop-cache";
+import { offeredPaymentMethods } from "@/features/store/lib/delivery-text";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
 import { PlaceOrderError, placeOrder } from "../services/order.service";
 
-type CheckoutViewProps = { delivery: DeliverySettings };
+type CheckoutViewProps = { delivery: DeliverySettings; paymentMethods: PaymentMethod[] };
+
+/** The delivery charge the server quoted for this district and subtotal, after the store changed its fees. */
+type Quote = { district: string; subtotal: number; fee: number };
 
 function describeProblem(problem: OrderProblem): string {
   switch (problem.reason) {
@@ -59,7 +64,7 @@ function SubmitError({ error }: { error: { message: string; lines: string[] } })
   );
 }
 
-export function CheckoutView({ delivery }: CheckoutViewProps) {
+export function CheckoutView({ delivery, paymentMethods }: CheckoutViewProps) {
   const cart = useCart();
   const hydrated = useHydrated();
   const router = useRouter();
@@ -67,6 +72,10 @@ export function CheckoutView({ delivery }: CheckoutViewProps) {
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<{ message: string; lines: string[] } | null>(null);
   const [redirecting, setRedirecting] = useState(false);
+  // What the server said when the store's settings changed while this page was open.
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [offered, setOffered] = useState<PaymentMethod[] | null>(null);
+  const available = offered ?? paymentMethods;
 
   const form = useForm<CheckoutFormValues, unknown, CheckoutDetails>({
     resolver: zodResolver(checkoutSchema),
@@ -80,7 +89,7 @@ export function CheckoutView({ delivery }: CheckoutViewProps) {
       tole: "",
       landmark: "",
       instructions: "",
-      paymentMethod: "cod",
+      paymentMethod: available[0] ?? "cod",
     },
     mode: "onTouched",
   });
@@ -89,29 +98,48 @@ export function CheckoutView({ delivery }: CheckoutViewProps) {
 
   const [province, district, paymentMethod] = useWatch({ control, name: ["province", "district", "paymentMethod"] });
   const districts = NEPAL_PROVINCES.find((p) => p.name === province)?.districts ?? [];
-  const fee = deliveryFee(cart.subtotal, district || undefined, delivery);
+  const fee =
+    quote && quote.district === district && quote.subtotal === cart.subtotal ? quote.fee : deliveryFee(cart.subtotal, district || undefined, delivery);
   const total = cart.subtotal + (fee ?? 0);
+
+  // A way to pay the store has since turned off can't stay chosen.
+  useEffect(() => {
+    if (available.length > 0 && !available.includes(paymentMethod)) setValue("paymentMethod", available[0]!);
+  }, [available, paymentMethod, setValue]);
 
   async function onSubmit(details: CheckoutDetails) {
     setSubmitError(null);
     const key = idempotencyKey ?? crypto.randomUUID();
     if (!idempotencyKey) setIdempotencyKey(key);
     try {
-      await placeOrder(key, details, cart.items);
+      await placeOrder(key, details, cart.items, fee);
       setRedirecting(true);
       router.push(ROUTES.orderConfirmation);
       cart.clear();
     } catch (error) {
       const problems = error instanceof PlaceOrderError ? error.problems : [];
+      const change = error instanceof PlaceOrderError ? error.change : undefined;
       // Bring the cart in line with the shop, so the next attempt can succeed.
       for (const problem of problems) {
         if (problem.reason === "PRICE_CHANGED" && problem.unitPrice !== undefined) cart.setUnitPrice(problem.variantId, problem.unitPrice);
         else if (problem.reason === "OUT_OF_STOCK" && problem.available !== undefined) cart.setQuantity(problem.variantId, problem.available);
         else if (problem.reason !== "PRICE_CHANGED") cart.removeItem(problem.variantId);
       }
+      const lines = problems.map(describeProblem);
+      // The store changed its delivery charges or ways to pay meanwhile: show the new ones, and reload the
+      // rest of the page (delivery times, footer) in the background.
+      if (change?.code === "DELIVERY_CHANGED") {
+        setQuote({ district: details.district, subtotal: cart.subtotal, fee: change.deliveryFee });
+        lines.push(`Delivery to ${details.district} is now ${change.deliveryFee === 0 ? "free" : formatNPR(change.deliveryFee)}${fee === null ? "" : ` (it was ${fee === 0 ? "free" : formatNPR(fee)})`}.`);
+      } else if (change?.code === "PAYMENT_UNAVAILABLE") {
+        setOffered(change.paymentMethods);
+        const names = offeredPaymentMethods(change.paymentMethods).map((method) => method.label);
+        lines.push(`You can pay by ${names.join(" or ")}.`);
+      }
+      if (change) void refreshShopCache("store").catch(() => undefined);
       setSubmitError({
         message: error instanceof PlaceOrderError ? error.message : "We couldn't place your order. Please try again.",
-        lines: problems.map(describeProblem),
+        lines,
       });
     }
   }
@@ -206,7 +234,7 @@ export function CheckoutView({ delivery }: CheckoutViewProps) {
 
         <FormSection title="Payment">
           <div className="grid gap-2" role="radiogroup" aria-label="Payment method">
-            {PAYMENT_METHODS.map((method) => (
+            {offeredPaymentMethods(available).map((method) => (
               <label
                 key={method.value}
                 className={cn(

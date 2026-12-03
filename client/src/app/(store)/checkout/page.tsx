@@ -16,7 +16,7 @@ export default async function CheckoutPage() {
         </Link>
       </nav>
       <h1 className="heading-display mt-2 mb-6 text-display-md lg:mb-8">Checkout</h1>
-      <CheckoutView delivery={store.delivery} />
+      <CheckoutView delivery={store.delivery} paymentMethods={store.paymentMethods} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountToFreeDelivery, deliveryFee, isInsideValley, type DeliverySettings } from "./delivery.js";
+import { amountToFreeDelivery, deliveryFee, deliverySettingsSchema, isInsideValley, type DeliverySettings } from "./delivery.js";
 
 const settings: DeliverySettings = {
   insideValleyFee: 100,
@@ -26,5 +26,28 @@ describe("delivery pricing", () => {
   it("reports how far the cart is from free delivery", () => {
     expect(amountToFreeDelivery(2450, settings)).toBe(550);
     expect(amountToFreeDelivery(5000, settings)).toBe(0);
+  });
+
+  it("can turn free delivery off", () => {
+    const noFree = { ...settings, freeInsideValleyOver: null };
+    expect(deliveryFee(50_000, "Kathmandu", noFree)).toBe(100);
+    expect(amountToFreeDelivery(2450, noFree)).toBeNull();
+  });
+});
+
+describe("delivery settings rules", () => {
+  it("accepts whole rupees, tidies the times, and allows no free delivery", () => {
+    expect(deliverySettingsSchema.parse({ ...settings, freeInsideValleyOver: null, insideValleyTime: "  Same day " })).toMatchObject({
+      freeInsideValleyOver: null,
+      insideValleyTime: "Same day",
+    });
+  });
+
+  it("explains each wrong field", () => {
+    const result = deliverySettingsSchema.safeParse({ ...settings, insideValleyFee: 99.5, outsideValleyFee: -1, freeInsideValleyOver: 0, outsideValleyTime: "" });
+    const fields = result.error?.issues.map((issue) => issue.path.join("."));
+    expect(fields).toEqual(expect.arrayContaining(["insideValleyFee", "outsideValleyFee", "freeInsideValleyOver", "outsideValleyTime"]));
+    const notANumber = deliverySettingsSchema.safeParse({ ...settings, insideValleyFee: Number.NaN });
+    expect(notANumber.error?.issues[0]?.message).toBe("Enter an amount in rupees, e.g. 150");
   });
 });

@@ -1,4 +1,4 @@
-import { createOrderSchema, deliveryFee, storeSettings, type OrderProblem, type PlacedOrder } from "@clothing-store/shared";
+import { createOrderSchema, deliveryFee, storeSettings, type OrderConflictDetails, type OrderProblem, type PlacedOrder } from "@clothing-store/shared";
 import mongoose, { type ClientSession } from "mongoose";
 import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
@@ -10,14 +10,15 @@ export type CreateOrderData = z.output<typeof createOrderSchema>;
 
 /** 409 listing the cart lines that can't be ordered as they are, so the storefront can fix the cart. */
 function cartChanged(problems: OrderProblem[]) {
-  return new AppError(409, "Some items in your cart have changed", "CART_CHANGED", { problems });
+  return new AppError(409, "Some items in your cart have changed", "CART_CHANGED", { problems } satisfies OrderConflictDetails["CART_CHANGED"]);
 }
 
 /**
  * Creates an order:
  * 1. A repeat of the same checkout (same idempotency key) returns the first order.
- * 2. Prices, availability and stock are checked against the database. The browser's
- *    prices are only used to spot changes the shopper hasn't seen yet.
+ * 2. The way to pay, prices, availability, stock and the delivery charge are checked against
+ *    the database and the store's settings. The browser's prices and delivery charge are only
+ *    used to spot changes the shopper hasn't seen yet.
  * 3. In one transaction: stock is reserved for every line (an atomic decrement that only
  *    succeeds while enough is left, so two shoppers can't both buy the last one), the
  *    order number is allocated and the order is saved. Any failure rolls it all back.
@@ -27,10 +28,15 @@ export async function createOrder(idempotencyKey: string, data: CreateOrderData)
   if (existing) return { order: toPlacedOrder(existing), created: false };
 
   const lines = mergeLines(data.items);
-  const [products, { showDemoProducts }] = await Promise.all([
+  const [products, { showDemoProducts, delivery, paymentMethods }] = await Promise.all([
     Product.find({ _id: { $in: lines.map((line) => line.productId) } }).lean<ProductRecord[]>(),
     getStoreSettings(),
   ]);
+
+  // Turned off in the admin since the checkout loaded.
+  if (!paymentMethods.includes(data.customer.paymentMethod)) {
+    throw new AppError(409, "That way to pay isn't available any more", "PAYMENT_UNAVAILABLE", { paymentMethods } satisfies OrderConflictDetails["PAYMENT_UNAVAILABLE"]);
+  }
 
   const problems: OrderProblem[] = [];
   const items = lines.flatMap((line) => {
@@ -67,7 +73,11 @@ export async function createOrder(idempotencyKey: string, data: CreateOrderData)
   if (problems.length > 0) throw cartChanged(problems);
 
   const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
-  const fee = deliveryFee(subtotal, data.customer.district, storeSettings.delivery) ?? storeSettings.delivery.outsideValleyFee;
+  const fee = deliveryFee(subtotal, data.customer.district, delivery) ?? delivery.outsideValleyFee;
+  // The store changed its delivery charges since the checkout loaded: never charge what the shopper didn't see.
+  if (data.deliveryFee !== undefined && data.deliveryFee !== fee) {
+    throw new AppError(409, "The delivery charge has changed", "DELIVERY_CHANGED", { deliveryFee: fee } satisfies OrderConflictDetails["DELIVERY_CHANGED"]);
+  }
 
   const session = await mongoose.startSession();
   try {

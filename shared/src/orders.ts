@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ProductImage } from "./catalog.js";
-import { checkoutSchema, type CheckoutDetails } from "./checkout.js";
+import { checkoutSchema, type CheckoutDetails, type PaymentMethod } from "./checkout.js";
 import { MAX_LINE_QUANTITY } from "./store-settings.js";
 
 /** Order steps: New (stored as PENDING) → Confirmed → Shipped → Delivered, or Cancelled. */
@@ -25,9 +25,14 @@ export type OrderLine = {
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 
-/** POST /api/v1/orders body. `unitPrice` is what the shopper saw, so price changes can be caught. */
+/**
+ * POST /api/v1/orders body. `unitPrice` and `deliveryFee` are what the shopper saw, so a
+ * change made in the admin meanwhile is caught instead of charged without them knowing.
+ */
 export const createOrderSchema = z.object({
   customer: checkoutSchema,
+  /** The delivery charge the checkout showed. Optional for older checkout pages still open. */
+  deliveryFee: z.number().int().nonnegative().optional(),
   items: z
     .array(
       z.object({
@@ -64,4 +69,17 @@ export type OrderProblem = {
   available?: number;
   /** Current price, for PRICE_CHANGED. */
   unitPrice?: number;
+};
+
+/**
+ * Why POST /api/v1/orders answered 409, by error code, with the details sent. The checkout
+ * fixes what it can and asks the shopper to check before placing the order again.
+ */
+export type OrderConflictDetails = {
+  /** Some cart lines can't be ordered as they are. */
+  CART_CHANGED: { problems: OrderProblem[] };
+  /** The delivery charge changed since the checkout loaded (the store changed its fees). */
+  DELIVERY_CHANGED: { deliveryFee: number };
+  /** The chosen way to pay was turned off since the checkout loaded. */
+  PAYMENT_UNAVAILABLE: { paymentMethods: PaymentMethod[] };
 };

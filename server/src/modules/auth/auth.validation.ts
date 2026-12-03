@@ -1,4 +1,5 @@
 
+import { changePasswordSchema } from "@clothing-store/shared";
 import { z } from "zod";
 
 export const loginSchema = z.object({
@@ -16,3 +17,7 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/** POST /admin/auth/password: the rules are shared with the admin's form. */
+export { changePasswordSchema };
+export type ChangePasswordData = z.output<typeof changePasswordSchema>;

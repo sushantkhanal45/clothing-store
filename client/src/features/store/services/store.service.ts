@@ -1,7 +1,7 @@
 import "server-only";
-import { whatsappUrl, type StoreProfile } from "@clothing-store/shared";
+import { whatsappUrl, type PublicStore, type StoreProfile } from "@clothing-store/shared";
 import { cacheLife, cacheTag } from "next/cache";
-import { storeConfig } from "@/config/store.config";
+import { storeAnnouncements, storeConfig } from "@/config/store.config";
 import { CACHE_TAGS } from "@/constants/app";
 import { apiGet } from "@/lib/api";
 import type { Store } from "../models/store.model";
@@ -28,17 +28,20 @@ function withSavedDetails(config: Store, saved: StoreProfile): Store {
  * Returns this storefront's configuration. Each client gets their own deployment,
  * so there is exactly one store per app.
  *
- * Starts from src/config/store.config.ts. Once the owner saves the store details in the
- * admin (Settings), GET /api/v1/store returns them and they replace the config's name,
- * tagline, contact details and social links. If the API can't be reached, the config is used
- * so the shop still works. Saving in the admin refreshes this straight away (cache tag "store").
+ * Starts from src/config/store.config.ts. GET /api/v1/store adds what the owner set in the
+ * admin (Settings): the store details replace the config's name, tagline, contact details and
+ * social links once saved, and the delivery fees and ways to pay are always the API's, since
+ * those are what an order is charged. If the API can't be reached, the config is used so the
+ * shop still works. Saving in the admin refreshes this straight away (cache tag "store").
  */
 export async function getStore(): Promise<Store> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CACHE_TAGS.store);
-  const saved = await apiGet<{ store: StoreProfile | null }>("/api/v1/store")
-    .then((response) => response.store)
-    .catch(() => null);
-  return saved ? withSavedDetails(storeConfig, saved) : storeConfig;
+  const saved = await apiGet<PublicStore>("/api/v1/store").catch(() => null);
+  if (!saved) return storeConfig;
+  const store = saved.store ? withSavedDetails(storeConfig, saved.store) : storeConfig;
+  const delivery = saved.delivery ?? store.delivery;
+  const paymentMethods = saved.paymentMethods?.length ? saved.paymentMethods : store.paymentMethods;
+  return { ...store, delivery, paymentMethods, announcements: storeAnnouncements(delivery, paymentMethods) };
 }

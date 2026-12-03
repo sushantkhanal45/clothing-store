@@ -1,9 +1,24 @@
 import type { Metadata } from "next";
-import { policySections, sizeChart } from "@/config/pages.config";
+import { policySections, sizeChart, type PolicySection } from "@/config/pages.config";
+import { freeDeliveryText, paymentPolicyText } from "@/features/store/lib/delivery-text";
+import type { Store } from "@/features/store/models/store.model";
+import { getStore } from "@/features/store/services/store.service";
 
 export const metadata: Metadata = { title: "Delivery, returns and policies" };
 
-export default function PoliciesPage() {
+/** The Delivery and Payment sections say what the store has set in the admin (Settings › Delivery & payment). */
+function withStoreSettings(sections: PolicySection[], { delivery, paymentMethods }: Store): PolicySection[] {
+  return sections.map((section) => {
+    if (section.id === "payment") return { ...section, paragraphs: [paymentPolicyText(paymentMethods)] };
+    if (section.id === "delivery" && freeDeliveryText(delivery) === null) {
+      return { ...section, paragraphs: section.paragraphs.filter((paragraph) => !paragraph.includes("delivery is free")) };
+    }
+    return section;
+  });
+}
+
+export default async function PoliciesPage() {
+  const sections = withStoreSettings(policySections, await getStore());
   return (
     <div className="container-page pt-8 pb-16 lg:pt-14 lg:pb-24">
       <p className="eyebrow text-editorial">Help</p>
@@ -12,7 +27,7 @@ export default function PoliciesPage() {
       <div className="mt-8 grid gap-10 lg:mt-12 lg:grid-cols-12 lg:gap-16">
         <nav aria-label="On this page" className="lg:col-span-3">
           <ul className="scroll-row -mx-4 gap-2 px-4 lg:sticky lg:top-[calc(var(--header-offset)+1.5rem)] lg:mx-0 lg:grid lg:gap-1 lg:overflow-visible lg:px-0">
-            {policySections.map((section) => (
+            {sections.map((section) => (
               <li key={section.id} className="shrink-0">
                 <a
                   href={`#${section.id}`}
@@ -26,7 +41,7 @@ export default function PoliciesPage() {
         </nav>
 
         <div className="grid gap-12 lg:col-span-8">
-          {policySections.map((section) => (
+          {sections.map((section) => (
             <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} className="scroll-mt-[calc(var(--header-offset)+1.5rem)]">
               <h2 id={`${section.id}-title`} className="heading-display text-display-sm">
                 {section.title}

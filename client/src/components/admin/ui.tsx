@@ -102,14 +102,16 @@ export function Toggle({
   onChange,
   label,
   description,
+  disabled,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   label?: string;
   description?: string;
+  disabled?: boolean;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-4">
+    <label className={cn("flex items-center justify-between gap-4", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
       {(label || description) && (
         <span className="grid">
           {label && <span className="text-sm font-semibold">{label}</span>}
@@ -121,9 +123,10 @@ export function Toggle({
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative h-6 w-10 shrink-0 rounded-full transition-colors",
+          "relative h-6 w-10 shrink-0 rounded-full transition-colors disabled:opacity-50",
           checked ? "bg-accent" : "bg-border-strong",
         )}
       >
@@ -142,13 +145,15 @@ export function Tabs<T extends string>({
   tabs,
   value,
   onChange,
+  className,
 }: {
   tabs: { id: T; label: string; count?: number }[];
   value: T;
   onChange: (id: T) => void;
+  className?: string;
 }) {
   return (
-    <div className="scroll-row mb-5 gap-1 border-b border-border" role="tablist">
+    <div className={cn("scroll-row mb-5 gap-1 border-b border-border", className)} role="tablist">
       {tabs.map((tab) => (
         <button
           key={tab.id}

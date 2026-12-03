@@ -1,54 +1,46 @@
 "use client";
 
 import {
+  deliverySettingsSchema,
+  PAYMENT_METHOD_VALUES,
   SOCIAL_NETWORK_KEYS,
   SOCIAL_NETWORKS,
   storeProfileSchema,
   type AdminSettings,
+  type DeliverySettings,
+  type PaymentMethod,
   type SocialNetwork,
+  type StoreProfile,
   type StoreProfileInput,
 } from "@clothing-store/shared";
 import { Info } from "lucide-react";
-import { useEffect, useState, type ChangeEvent, type ComponentType, type SVGProps } from "react";
+import { useCallback, useRef, useState, type ChangeEvent, type ComponentType, type SVGProps } from "react";
 import { FacebookIcon, InstagramIcon, TikTokIcon, WhatsAppIcon, YouTubeIcon } from "@/components/icons/brand-icons";
-import { Card, PageHeader, Tabs, useToast } from "@/components/admin/ui";
+import { Card, PageHeader, Tabs } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DemoProductsCard } from "../components/demo-products-card";
+import { DeliveryCard } from "../components/settings/delivery-card";
+import { PasswordCard } from "../components/settings/password-card";
+import { PaymentCard } from "../components/settings/payment-card";
+import { SaveStatus } from "../components/settings/save-status";
 import { useAdminSettings } from "../hooks/use-admin-settings";
+import { useAutosave } from "../hooks/use-autosave";
 import { formatOrderDate } from "../lib/order-display";
 import { refreshShop } from "../lib/refresh-shop";
-import { AdminApiError, type FieldIssue } from "../services/admin-api";
+import { checkPart, sameValue, toDeliveryForm, toDeliveryInput, type DeliveryForm, type Errors } from "../lib/settings-form";
 import { updateAdminSettings } from "../services/admin-settings";
 
-type Tab = "general" | "social";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "general", label: "General" },
-  { id: "social", label: "Social links" },
-];
+type Tab = "general" | "delivery" | "social" | "account";
 
 type ContactKey = keyof StoreProfileInput["contact"];
 type SocialKey = keyof StoreProfileInput["social"];
-/** A form field, named by its path in the store details ("contact.email"), the same as in the API's error details. */
+/** A store details box, named by its path ("contact.email"), the same as in the API's error details. */
 type FieldPath = "name" | "tagline" | `contact.${ContactKey}` | `social.${SocialKey}`;
-type Errors = Record<string, string>;
+type DeliveryKey = Exclude<keyof DeliveryForm, "freeDelivery">;
 
-const FIELDS: FieldPath[] = [
-  "name",
-  "tagline",
-  "contact.phone",
-  "contact.email",
-  "contact.address",
-  "contact.hours",
-  "contact.mapUrl",
-  "social.whatsapp",
-  "social.instagram",
-  "social.facebook",
-  "social.tiktok",
-  "social.youtube",
-];
-const isField = (path: string): path is FieldPath => (FIELDS as string[]).includes(path);
-const tabOf = (path: FieldPath): Tab => (path.startsWith("social.") ? "social" : "general");
+/** The parts of the settings saved on their own (PATCH /admin/settings sends only the parts that changed). */
+type Parts = { store: StoreProfile; delivery: DeliverySettings; paymentMethods: PaymentMethod[] };
 
 function readField(values: StoreProfileInput, path: FieldPath): string {
   const [group, key] = path.split(".");
@@ -64,11 +56,9 @@ function withField(values: StoreProfileInput, path: FieldPath, value: string): S
   return { ...values, [group as "name" | "tagline"]: value };
 }
 
-/** The first problem with each field. */
-function errorsFrom(issues: FieldIssue[]): Errors {
-  const errors: Errors = {};
-  for (const issue of issues) errors[issue.path.join(".")] ??= issue.message;
-  return errors;
+/** Only the problems with boxes the admin has finished with (left, or stopped typing in), keyed without `prefix`. */
+function shown(errors: Errors, prefix: string, seen: ReadonlySet<string>): Errors {
+  return Object.fromEntries(Object.entries(errors).filter(([path]) => seen.has(`${prefix}.${path}`)));
 }
 
 const SOCIAL_ICONS: Record<SocialNetwork, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -78,11 +68,26 @@ const SOCIAL_ICONS: Record<SocialNetwork, ComponentType<SVGProps<SVGSVGElement>>
   youtube: YouTubeIcon,
 };
 
-const FORM_ID = "store-details";
+/** How long after the last keystroke a wrong box is marked, so it isn't flagged mid-word. */
+const MARK_AFTER_MS = 800;
+
+/** Runs the last function given once `ms` pass without another. */
+function useLater(ms: number) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  return useCallback(
+    (run: () => void) => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(run, ms);
+    },
+    [ms],
+  );
+}
 
 /**
- * Settings: the demo products switch, plus the store's name, contact details and social links.
- * The shop shows the saved details (header, footer, menu, Contact page, product pages) right after saving.
+ * Settings: the store's details, delivery charges, ways to pay, social links and the admin's
+ * password. Everything except the password saves as it's edited, without a Save button: typing
+ * saves once the admin pauses, switches save at once, and the status by the tabs says when
+ * it's done. The shop shows the changes straight away.
  */
 export function SettingsView({ defaults, orderPrefix }: { defaults: StoreProfileInput; orderPrefix: string }) {
   const { load, setSettings, reload } = useAdminSettings();
@@ -90,7 +95,7 @@ export function SettingsView({ defaults, orderPrefix }: { defaults: StoreProfile
   if (load.status === "ready") return <SettingsForm settings={load.settings} onSettingsChange={setSettings} defaults={defaults} orderPrefix={orderPrefix} />;
   return (
     <>
-      <PageHeader title="Settings" description="Your store's details and social links." />
+      <PageHeader title="Settings" description="Your store's details, delivery, payment and social links." />
       {load.status === "loading" ? (
         <div className="grid max-w-3xl gap-6" aria-busy="true">
           <div className="h-11 animate-pulse rounded-xs bg-surface" />
@@ -120,219 +125,210 @@ function SettingsForm({
   defaults: StoreProfileInput;
   orderPrefix: string;
 }) {
-  const toast = useToast();
   const [tab, setTab] = useState<Tab>("general");
-  // What the shop shows now: the saved details, or the config file's until the first save.
-  const [saved, setSaved] = useState<StoreProfileInput>(() => settings.store ?? defaults);
-  const [values, setValues] = useState<StoreProfileInput>(() => settings.store ?? defaults);
-  const [errors, setErrors] = useState<Errors>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [reveal, setReveal] = useState(0);
+  // What the boxes hold. The shop shows the saved details, or the config file's until the first change.
+  const [profile, setProfile] = useState<StoreProfileInput>(() => settings.store ?? defaults);
+  const [delivery, setDelivery] = useState<DeliveryForm>(() => toDeliveryForm(settings.delivery));
+  const [payments, setPayments] = useState<PaymentMethod[]>(() => settings.paymentMethods);
+  // Boxes whose problems are shown: left, or not typed in for a moment. "store.contact.email", "delivery.outsideValleyFee".
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const later = useLater(MARK_AFTER_MS);
 
-  const changed = FIELDS.some((path) => readField(values, path) !== readField(saved, path));
+  // What's saved, so a part changed and changed back isn't sent. Updated from each save's answer.
+  const saved = useRef<Partial<Parts>>({ store: settings.store ?? undefined, delivery: settings.delivery, paymentMethods: settings.paymentMethods });
 
-  // After a failed save, bring the first problem into view (once its tab is showing).
-  useEffect(() => {
-    if (!reveal) return;
-    const first = document.querySelector<HTMLElement>(`#${FORM_ID} [aria-invalid="true"]`);
-    first?.focus({ preventScroll: true });
-    first?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [reveal]);
-
-  /** Changes one field and clears its error, so a fixed field stops showing as wrong. */
-  function update(path: FieldPath, value: string) {
-    setValues((current) => withField(current, path, value));
-    if (errors[path]) setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => field !== path)));
-  }
-
-  /** Props for one text box: its value, change handler and error. */
-  const field = (path: FieldPath) => ({
-    name: path,
-    value: readField(values, path),
-    onChange: (event: ChangeEvent<HTMLInputElement>) => update(path, event.target.value),
-    error: errors[path],
+  const autosave = useAutosave<Parts>(async (patch) => {
+    const changes = Object.fromEntries(Object.entries(patch).filter(([part, value]) => !sameValue(value, saved.current[part as keyof Parts])));
+    if (Object.keys(changes).length === 0) return;
+    const updated = await updateAdminSettings(changes);
+    saved.current = { store: updated.store ?? undefined, delivery: updated.delivery, paymentMethods: updated.paymentMethods };
+    onSettingsChange(updated);
+    // The shop (and its open tabs in this browser) shows the change now, not in a few minutes.
+    await refreshShop("store");
   });
 
-  function showErrors(next: Errors) {
-    setErrors(next);
-    setFormError(null);
-    const first = FIELDS.find((path) => next[path]);
-    if (first) setTab(tabOf(first));
-    setReveal((n) => n + 1);
+  // Each part as it would be saved now: boxes with a problem keep their saved value meanwhile.
+  const savedProfile = settings.store ?? defaults;
+  const profileCheck = checkPart(storeProfileSchema, profile, savedProfile);
+  const deliveryCheck = checkPart(deliverySettingsSchema, toDeliveryInput(delivery), settings.delivery);
+  const profileErrors = shown(profileCheck.errors, "store", seen);
+  const deliveryErrors = shown(deliveryCheck.errors, "delivery", seen);
+
+  function markSeen(key: string) {
+    setSeen((current) => (current.has(key) ? current : new Set(current).add(key)));
+  }
+  function markSoon(key: string) {
+    later(() => markSeen(key));
   }
 
-  async function save() {
-    if (saving) return;
-    // The first save always goes through: until then the shop shows the sample details.
-    if (!changed && settings.store !== null) {
-      toast("No changes to save");
-      return;
+  function changeProfile(path: FieldPath, value: string) {
+    const next = withField(profile, path, value);
+    setProfile(next);
+    markSoon(`store.${path}`);
+    const check = checkPart(storeProfileSchema, next, savedProfile);
+    if (check.value) autosave.queue({ store: check.value });
+  }
+
+  function leaveProfile(path: FieldPath) {
+    markSeen(`store.${path}`);
+    // Show the box as it's saved (https:// added to a link, a WhatsApp number shortened to 10 digits).
+    if (profileCheck.value && !profileCheck.errors[path]) {
+      const tidy = readField(profileCheck.value, path);
+      if (tidy !== readField(profile, path)) setProfile((current) => withField(current, path, tidy));
     }
-    const checked = storeProfileSchema.safeParse(values);
-    if (!checked.success) return showErrors(errorsFrom(checked.error.issues as FieldIssue[]));
+    autosave.flush();
+  }
 
-    const sent = values;
-    setSaving(true);
-    setErrors({});
-    setFormError(null);
-    try {
-      const updated = await updateAdminSettings({ store: sent });
-      onSettingsChange(updated);
-      const store = updated.store ?? checked.data;
-      setSaved(store);
-      // Show the details as saved (links completed with https://, number tidied), unless they were edited meanwhile.
-      setValues((current) => (current === sent ? store : current));
-      // Refresh the shop's copy (and open shop tabs) so the new details show now.
-      await refreshShop("store");
-      toast("Store details saved");
-    } catch (error) {
-      if (error instanceof AdminApiError && error.status === 400 && error.details.length) {
-        // The API names fields from the request body ("store.social.instagram").
-        showErrors(errorsFrom(error.details.map((issue) => ({ ...issue, path: issue.path[0] === "store" ? issue.path.slice(1) : issue.path }))));
-      } else {
-        setFormError(error instanceof AdminApiError ? error.message : "Couldn't save. Please try again.");
-      }
-    } finally {
-      setSaving(false);
+  function changeDelivery(next: DeliveryForm, { now = false }: { now?: boolean } = {}) {
+    const typed = (Object.keys(next) as (keyof DeliveryForm)[]).find((key) => next[key] !== delivery[key]);
+    setDelivery(next);
+    if (typed && typed !== "freeDelivery") markSoon(`delivery.${typed}`);
+    const check = checkPart(deliverySettingsSchema, toDeliveryInput(next), settings.delivery);
+    if (check.value) autosave.queue({ delivery: check.value }, { now });
+  }
+
+  function leaveDelivery(key: DeliveryKey) {
+    markSeen(`delivery.${key}`);
+    // "1,500" becomes "1500", times lose stray spaces.
+    if (deliveryCheck.value && !deliveryCheck.errors[key]) {
+      const tidy = key === "freeInsideValleyOver" ? String(deliveryCheck.value.freeInsideValleyOver ?? delivery[key]) : String(deliveryCheck.value[key]);
+      if (tidy !== delivery[key]) setDelivery((current) => ({ ...current, [key]: tidy }));
     }
+    autosave.flush();
   }
 
-  function discard() {
-    setValues(saved);
-    setErrors({});
-    setFormError(null);
+  function changePayment(method: PaymentMethod, on: boolean) {
+    const next = PAYMENT_METHOD_VALUES.filter((value) => (value === method ? on : payments.includes(value)));
+    if (next.length === 0) return;
+    setPayments(next);
+    autosave.queue({ paymentMethods: next }, { now: true });
   }
 
-  // Field problems give a summary at the top, naming the other tab if it has some too.
-  const tabsWithErrors = TABS.filter(({ id }) => FIELDS.some((path) => errors[path] && tabOf(path) === id));
-  const errorsHere = tabsWithErrors.some(({ id }) => id === tab);
-  const elsewhere = tabsWithErrors.filter(({ id }) => id !== tab).map(({ label }) => label);
-  const unplaced = Object.entries(errors).flatMap(([path, message]) => (isField(path) ? [] : [message]));
-  const banner =
-    formError ??
-    ([
-      errorsHere && "Please fix the highlighted fields.",
-      elsewhere.length > 0 && (errorsHere ? `Also check the ${elsewhere.join(" and ")} tab.` : `Please check the ${elsewhere.join(" and ")} tab.`),
-      ...unplaced,
-    ]
-      .filter(Boolean)
-      .join(" ") || null);
+  /** Props for one store details box. */
+  const field = (path: FieldPath) => ({
+    name: path,
+    value: readField(profile, path),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => changeProfile(path, event.target.value),
+    onBlur: () => leaveProfile(path),
+    error: profileErrors[path],
+  });
 
-  const saveLabel = saving ? "Saving…" : "Save changes";
+  const problemsIn = (paths: string[]) => paths.length || undefined;
+  const generalProblems = Object.keys(profileErrors).filter((path) => !path.startsWith("social."));
+  const socialProblems = Object.keys(profileErrors).filter((path) => path.startsWith("social."));
+  const deliveryProblems = Object.keys(deliveryErrors);
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: "general", label: "General", count: problemsIn(generalProblems) },
+    { id: "delivery", label: "Delivery & payment", count: problemsIn(deliveryProblems) },
+    { id: "social", label: "Social links", count: problemsIn(socialProblems) },
+    { id: "account", label: "Account" },
+  ];
+  const blocked = generalProblems.length + socialProblems.length + deliveryProblems.length > 0;
   const lastChanged = settings.updatedBy && settings.updatedAt ? `Last changed by ${settings.updatedBy}, ${formatOrderDate(settings.updatedAt)}.` : undefined;
 
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description={lastChanged ?? "Your store's details and social links."}
-        actions={
-          <Button type="submit" form={FORM_ID} disabled={saving}>
-            {saveLabel}
-          </Button>
-        }
-      />
-      <Tabs value={tab} onChange={setTab} tabs={TABS} />
+      <PageHeader title="Settings" description={lastChanged ?? "Your store's details, delivery, payment and social links."} />
+
+      {/* Stays in view while scrolling, so the save status is always visible. */}
+      <div className="sticky top-16 z-10 mb-5 flex items-end gap-3 bg-surface/95 backdrop-blur-sm">
+        <Tabs value={tab} onChange={setTab} tabs={tabs} className="mb-0 min-w-0 flex-1" />
+        {/* The password has its own button, so on Account the status only shows while something else is saving or failed. */}
+        {(tab !== "account" || autosave.status === "saving" || autosave.status === "error") && (
+          <SaveStatus status={autosave.status} blocked={blocked} onRetry={() => void autosave.retry()} className="border-b border-border" />
+        )}
+      </div>
 
       <div className="grid max-w-3xl gap-6">
-        {banner && (
-          <p role="alert" className="rounded-sm border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-semibold text-danger">
-            {banner}
-          </p>
-        )}
-
-        {settings.store === null && tab === "general" && (
-          <p className="flex gap-3 rounded-sm border border-border bg-surface px-4 py-3 text-sm">
-            <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <span>These are the sample details the store was set up with. The shop shows them until you save your own.</span>
-          </p>
-        )}
-
-        {tab === "general" && <DemoProductsCard settings={settings} onSaved={onSettingsChange} />}
-
-        <form
-          id={FORM_ID}
-          noValidate
-          autoComplete="off"
-          className="grid gap-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          {tab === "general" ? (
-            <>
-              <Card title="Store details">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label="Store name" hint="Shown in the header, footer and browser tab, and in order messages." {...field("name")} />
-                  <Input label="Order prefix" value={orderPrefix} readOnly disabled hint={`Order numbers look like ${orderPrefix}-1048. Set when the store was set up.`} />
-                  <div className="sm:col-span-2">
-                    <Input label="Tagline" placeholder="Everyday fashion, made for Kathmandu." hint="A short line about the store, shown in the footer and in search results." {...field("tagline")} />
-                  </div>
-                </div>
-              </Card>
-
-              <Card title="Contact" description="Shown on the Contact page and in the footer. Leave a box empty to hide it.">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label="Phone" type="tel" inputMode="tel" placeholder="+977 1-4400000" {...field("contact.phone")} />
-                  <Input label="Email" type="email" inputMode="email" placeholder="hello@yourshop.com" {...field("contact.email")} />
-                  <Input label="Address" placeholder="New Road, Kathmandu" {...field("contact.address")} />
-                  <Input label="Opening hours" placeholder="Sunday to Friday, 10 am to 7 pm" {...field("contact.hours")} />
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Map link"
-                      type="url"
-                      inputMode="url"
-                      placeholder="https://maps.app.goo.gl/…"
-                      hint="Find your shop in Google Maps, then Share › Copy link. The address on the Contact page opens this map."
-                      {...field("contact.mapUrl")}
-                    />
-                  </div>
-                </div>
-              </Card>
-            </>
-          ) : (
-            <Card title="Social links" description="Shown in the footer, the menu and on the Contact page. Leave a box empty to hide that link.">
-              <div className="grid gap-4">
-                <Input
-                  label="WhatsApp number"
-                  type="tel"
-                  inputMode="tel"
-                  placeholder="98XXXXXXXX"
-                  leading={<WhatsAppIcon />}
-                  hint="Customers can message you on WhatsApp from product pages, the Contact page and after ordering."
-                  {...field("social.whatsapp")}
-                />
-                {SOCIAL_NETWORK_KEYS.map((network) => {
-                  const Icon = SOCIAL_ICONS[network];
-                  return (
-                    <Input
-                      key={network}
-                      label={SOCIAL_NETWORKS[network].label}
-                      type="url"
-                      inputMode="url"
-                      placeholder={SOCIAL_NETWORKS[network].example}
-                      leading={<Icon />}
-                      {...field(`social.${network}`)}
-                    />
-                  );
-                })}
-              </div>
-            </Card>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {changed && (
-              <Button variant="ghost" onClick={discard} disabled={saving}>
-                Discard changes
-              </Button>
-            )}
-            <Button type="submit" disabled={saving}>
-              {saveLabel}
+        {autosave.status === "error" && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-danger/30 bg-danger/5 px-4 py-3 text-sm">
+            <p className="font-semibold text-danger">Your last change wasn&apos;t saved. {autosave.error}</p>
+            <Button variant="secondary" size="sm" onClick={() => void autosave.retry()}>
+              Try again
             </Button>
           </div>
-        </form>
+        )}
+
+        {tab === "general" && (
+          <>
+            {settings.store === null && (
+              <p className="flex gap-3 rounded-sm border border-border bg-background px-4 py-3 text-sm">
+                <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span>These are the sample details the store was set up with. Change any of them and the shop shows yours.</span>
+              </p>
+            )}
+
+            <DemoProductsCard settings={settings} onSaved={onSettingsChange} />
+
+            <Card title="Store details">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="Store name" hint="Shown in the header, footer and browser tab, and in order messages." {...field("name")} />
+                <Input label="Order prefix" value={orderPrefix} readOnly disabled hint={`Order numbers look like ${orderPrefix}-261203-0001. Set when the store was set up.`} />
+                <div className="sm:col-span-2">
+                  <Input label="Tagline" placeholder="Everyday fashion, made for Kathmandu." hint="A short line about the store, shown in the footer and in search results." {...field("tagline")} />
+                </div>
+              </div>
+            </Card>
+
+            <Card title="Contact" description="Shown on the Contact page and in the footer. Leave a box empty to hide it.">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="Phone" type="tel" inputMode="tel" placeholder="+977 1-4400000" {...field("contact.phone")} />
+                <Input label="Email" type="email" inputMode="email" placeholder="hello@yourshop.com" {...field("contact.email")} />
+                <Input label="Address" placeholder="New Road, Kathmandu" {...field("contact.address")} />
+                <Input label="Opening hours" placeholder="Sunday to Friday, 10 am to 7 pm" {...field("contact.hours")} />
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Map link"
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://maps.app.goo.gl/…"
+                    hint="Find your shop in Google Maps, then Share › Copy link. The address on the Contact page opens this map."
+                    {...field("contact.mapUrl")}
+                  />
+                </div>
+              </div>
+            </Card>
+          </>
+        )}
+
+        {tab === "delivery" && (
+          <>
+            <DeliveryCard form={delivery} errors={deliveryErrors} preview={deliveryCheck.value ?? settings.delivery} onChange={changeDelivery} onBlur={leaveDelivery} />
+            <PaymentCard methods={payments} onChange={changePayment} />
+          </>
+        )}
+
+        {tab === "social" && (
+          <Card title="Social links" description="Shown in the footer, the menu and on the Contact page. Leave a box empty to hide that link.">
+            <div className="grid gap-4">
+              <Input
+                label="WhatsApp number"
+                type="tel"
+                inputMode="tel"
+                placeholder="98XXXXXXXX"
+                leading={<WhatsAppIcon />}
+                hint="Customers can message you on WhatsApp from product pages, the Contact page and after ordering."
+                {...field("social.whatsapp")}
+              />
+              {SOCIAL_NETWORK_KEYS.map((network) => {
+                const Icon = SOCIAL_ICONS[network];
+                return (
+                  <Input
+                    key={network}
+                    label={SOCIAL_NETWORKS[network].label}
+                    type="url"
+                    inputMode="url"
+                    placeholder={SOCIAL_NETWORKS[network].example}
+                    leading={<Icon />}
+                    {...field(`social.${network}`)}
+                  />
+                );
+              })}
+            </div>
+          </Card>
+        )}
+
+        {tab === "account" && <PasswordCard />}
       </div>
     </>
   );

@@ -14,6 +14,9 @@ export interface AdminRecord {
   passwordHash: string;
   status: AdminStatus;
   lastLoginAt: Date | null;
+  /** Raised each time the password changes. Sign-ins carry it, so older ones stop working. */
+  sessionVersion: number;
+  passwordChangedAt: Date | null;
 }
 
 export type AdminDocument = HydratedDocument<AdminRecord>;
@@ -44,6 +47,14 @@ const adminSchema = new mongoose.Schema<AdminRecord>(
       index: true,
     },
     lastLoginAt: {
+      type: Date,
+      default: null,
+    },
+    sessionVersion: {
+      type: Number,
+      default: 0,
+    },
+    passwordChangedAt: {
       type: Date,
       default: null,
     },

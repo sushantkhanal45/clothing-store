@@ -1,4 +1,4 @@
-import type { DeliverySettings } from "@clothing-store/shared";
+import type { DeliverySettings, PaymentMethod } from "@clothing-store/shared";
 
 /** Storefront configuration: one store per deployment, customised per client. */
 
@@ -34,8 +34,10 @@ export type Store = {
   navigation: NavItem[];
   social: SocialChannels;
   contact: { phone: string; email: string; address: string; hours: string; mapUrl?: string };
-  /** From storeSettings in @clothing-store/shared (the API uses the same values). */
+  /** Delivery fees and times: saved in the admin (Settings › Delivery & payment), else storeSettings in @clothing-store/shared. The API charges the same. */
   delivery: DeliverySettings;
+  /** Ways customers may pay at checkout, in display order. Set in the same place. */
+  paymentMethods: PaymentMethod[];
 };
 
 /** One message in the announcement bar. */

@@ -117,7 +117,7 @@ describe("admin settings: store details and social links", () => {
   it("has nothing saved at first, so the shop keeps its config defaults", async () => {
     const res = await request(app).get("/api/v1/store");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ store: null });
+    expect(res.body.store).toBeNull();
     expect((await (await signedIn()).get("/api/v1/admin/settings")).body.settings.store).toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe("admin settings: store details and social links", () => {
       social: { whatsapp: "9812345678", instagram: "https://instagram.com/himal", facebook: "", tiktok: "https://www.tiktok.com/@himal", youtube: "" },
     };
     expect(res.body.settings).toMatchObject({ store: saved, showDemoProducts: true, updatedBy: "Store Owner" });
-    expect((await request(app).get("/api/v1/store")).body).toEqual({ store: saved });
+    expect((await request(app).get("/api/v1/store")).body.store).toEqual(saved);
 
     // Hiding the demo products leaves the details alone, and the other way round.
     await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: false });
