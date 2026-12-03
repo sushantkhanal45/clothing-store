@@ -26,7 +26,7 @@ export function WishlistButton({ productId, productName, className }: { productI
         initial={reduceMotion || !active ? false : { scale: 0.6 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 18 }}
-        className="grid size-8 place-items-center rounded-full bg-background/90 backdrop-blur-sm"
+        className="glass grid size-8 place-items-center rounded-full"
       >
         <Heart
           className={cn("size-4", active && "fill-accent text-accent")}
