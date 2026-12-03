@@ -5,6 +5,7 @@ import { getProductBySlug, getRelatedProducts, listProductSlugs } from "@/featur
 import { ProductDetailSkeleton, ProductDetailView } from "@/features/catalog/views/product-detail-view";
 import { getStore } from "@/features/store/services/store.service";
 import { formatNPR } from "@/lib/money";
+import { ROUTES } from "@/constants/routes";
 
 /**
  * Next.js 16 (Cache Components) needs at least one slug here. When the shop has no products
@@ -22,10 +23,12 @@ export async function generateMetadata({ params }: PageProps<"/products/[slug]">
   if (!product) return {};
   const image = product.images[0]?.url;
   const description = `${formatNPR(product.sellingPrice)} · ${product.description}`;
+  const url = ROUTES.product(product.slug);
   return {
     title: product.name,
     description,
-    openGraph: { title: product.name, description, type: "website", images: image ? [{ url: image, alt: product.images[0]!.alt }] : [] },
+    alternates: { canonical: url },
+    openGraph: { title: product.name, description, type: "website", url, images: image ? [{ url: image, alt: product.images[0]!.alt }] : [] },
   };
 }
 

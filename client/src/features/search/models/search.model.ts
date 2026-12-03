@@ -13,3 +13,10 @@ export type SearchItem = {
   keywords: string[];
   trending: boolean;
 };
+
+/** GET /search/suggestions: the products matching what the shopper has typed so far. */
+export type SearchSuggestions = {
+  /** The query the suggestions are for, normalised (see normaliseQuery). */
+  query: string;
+  items: SearchItem[];
+};

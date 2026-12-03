@@ -7,6 +7,12 @@ export const normalise = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "") // "Piqué" matches "pique"
     .trim();
 
+/** How many suggestions the header search shows. */
+export const SUGGESTION_LIMIT = 6;
+
+/** A query as typed → the form used to look it up: "  Black   Boots " → "black boots" (at most 80 characters). */
+export const normaliseQuery = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80).trim();
+
 /** True when every word of the query appears in the text (accents and case ignored). */
 export function matchesAllWords(text: string, query: string): boolean {
   const words = normalise(query).split(/\s+/).filter(Boolean);
@@ -19,7 +25,7 @@ export function matchesAllWords(text: string, query: string): boolean {
  * Instant search over the suggestion index. Every word in the query must appear
  * somewhere in the product's name, category or keywords. Name matches rank first.
  */
-export function searchItems(items: SearchItem[], query: string, limit = 6): SearchItem[] {
+export function searchItems(items: SearchItem[], query: string, limit = SUGGESTION_LIMIT): SearchItem[] {
   const words = normalise(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
 

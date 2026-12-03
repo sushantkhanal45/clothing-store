@@ -10,9 +10,12 @@ type ListingContextValue = {
   query: ListingQuery;
   /** True while new results are loading. */
   isPending: boolean;
+  /** Changes filters or sorting, going back to the first page of results. */
   update: (patch: Partial<ListingQuery>) => void;
   toggle: (key: MultiFacetKey, value: string) => void;
   clearFilters: () => void;
+  /** The URL for a listing state on this page (keeps fixed params such as the search query). */
+  hrefFor: (query: ListingQuery) => string;
   sheetOpen: boolean;
   setSheetOpen: (open: boolean) => void;
 };
@@ -39,25 +42,30 @@ export function ListingProvider({
   const [optimisticQuery, setOptimisticQuery] = useOptimistic(query);
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  const hrefFor = (next: ListingQuery) => {
+    const params = new URLSearchParams(fixedParams);
+    new URLSearchParams(serializeListingQuery(next)).forEach((value, key) => params.set(key, value));
+    const search = params.toString();
+    return search ? `${basePath}?${search}` : basePath;
+  };
+
   const navigate = (next: ListingQuery) => {
     startTransition(() => {
       setOptimisticQuery(next);
-      const params = new URLSearchParams(fixedParams);
-      new URLSearchParams(serializeListingQuery(next)).forEach((value, key) => params.set(key, value));
-      const search = params.toString();
-      router.push(search ? `${basePath}?${search}` : basePath, { scroll: false });
+      router.push(hrefFor(next), { scroll: false });
     });
   };
 
   const value: ListingContextValue = {
     query: optimisticQuery,
     isPending,
-    update: (patch) => navigate({ ...optimisticQuery, ...patch }),
+    update: (patch) => navigate({ ...optimisticQuery, page: 1, ...patch }),
     toggle: (key, item) => {
       const current = optimisticQuery[key];
-      navigate({ ...optimisticQuery, [key]: current.includes(item) ? current.filter((v) => v !== item) : [...current, item] });
+      navigate({ ...optimisticQuery, page: 1, [key]: current.includes(item) ? current.filter((v) => v !== item) : [...current, item] });
     },
-    clearFilters: () => navigate({ ...EMPTY_FILTERS, sort: optimisticQuery.sort }),
+    clearFilters: () => navigate({ ...EMPTY_FILTERS, sort: optimisticQuery.sort, page: 1 }),
+    hrefFor,
     sheetOpen,
     setSheetOpen,
   };

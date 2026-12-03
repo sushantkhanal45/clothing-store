@@ -3,8 +3,9 @@ import { policySections, sizeChart, type PolicySection } from "@/config/pages.co
 import { freeDeliveryText, paymentPolicyText } from "@/features/store/lib/delivery-text";
 import type { Store } from "@/features/store/models/store.model";
 import { getStore } from "@/features/store/services/store.service";
+import { ROUTES } from "@/constants/routes";
 
-export const metadata: Metadata = { title: "Delivery, returns and policies" };
+export const metadata: Metadata = { title: "Delivery, returns and policies", alternates: { canonical: ROUTES.policies } };
 
 /** The Delivery and Payment sections say what the store has set in the admin (Settings › Delivery & payment). */
 function withStoreSettings(sections: PolicySection[], { delivery, paymentMethods }: Store): PolicySection[] {

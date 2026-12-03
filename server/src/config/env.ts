@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JWT_DURATION } from "../core/security/admin-token.js";
 
 /**
  * Environment configuration, validated once at startup.
@@ -18,7 +19,12 @@ const envSchema = z.object({
         .filter(Boolean),
     ),
   JWT_SECRET: z.string().min(32).optional(),
-  JWT_EXPIRES_IN: z.string().default("1d"),
+  /** How long an admin stays signed in: 30s, 15m, 12h, 1d… The cookie lasts the same. */
+  JWT_EXPIRES_IN: z
+    .string()
+    .regex(JWT_DURATION, "Use a duration such as 30m, 12h or 1d")
+    .refine((value) => Number.parseInt(value, 10) > 0, "Must be longer than 0")
+    .default("1d"),
   /** "true" turns on the Swagger docs at /api/docs in production (always on in development). */
   API_DOCS: z.enum(["true", "false"]).optional(),
 });

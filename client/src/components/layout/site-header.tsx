@@ -1,4 +1,4 @@
-import { getSearchIndex } from "@/features/catalog/services/catalog.service";
+import { getTrendingSearchItems } from "@/features/catalog/services/catalog.service";
 import { SearchIsland } from "@/features/search/components/search-island";
 import type { Store } from "@/features/store/models/store.model";
 import { CategoryNav } from "./category-nav";
@@ -13,11 +13,11 @@ import { ROUTES } from "@/constants/routes";
  * - Desktop: logo on the left; search, wishlist and cart together on the right; then the category bar with mega menus.
  */
 export async function SiteHeader({ store }: { store: Store }) {
-  // If the API is down, the header still renders (without instant results) and the
-  // page below shows the error page with "Try again".
-  const searchIndex = await getSearchIndex().catch(() => []);
+  // Only the few trending products come with the page; suggestions are fetched as the shopper types.
+  // If the API is down, the header still renders (without them) and the page below shows the error page.
+  const trending = await getTrendingSearchItems().catch(() => []);
   const categories = store.navigation.map(({ label, href }) => ({ label, href }));
-  const search = { items: searchIndex, popularSearches: store.popularSearches, categories };
+  const search = { trending, popularSearches: store.popularSearches, categories };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85">

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ProductImage } from "./catalog.js";
 import { checkoutSchema, type CheckoutDetails, type PaymentMethod } from "./checkout.js";
+import { NEPAL_MOBILE_PATTERN } from "./nepal.js";
 import { MAX_LINE_QUANTITY } from "./store-settings.js";
 
 /** Order steps: New (stored as PENDING) → Confirmed → Shipped → Delivered, or Cancelled. */
@@ -82,4 +83,49 @@ export type OrderConflictDetails = {
   DELIVERY_CHANGED: { deliveryFee: number };
   /** The chosen way to pay was turned off since the checkout loaded. */
   PAYMENT_UNAVAILABLE: { paymentMethods: PaymentMethod[] };
+};
+
+/* ---------- Order lookup (shoppers have no accounts) ---------- */
+
+/** "CS-261203-0001": the store's prefix, the date in Nepal (YYMMDD) and the day's counter. */
+export const ORDER_NUMBER_PATTERN = /^[A-Z0-9]+-\d{6}-\d{4,}$/;
+
+/** The last 10 digits of a Nepali mobile number, so "+977 981-2345678" and "9812345678" match. */
+export const phoneDigits = (phone: string) => phone.replace(/\D/g, "").slice(-10);
+
+/**
+ * POST /api/v1/orders/lookup body: a shopper checks an order with its number and the mobile
+ * number it was placed with. Spaces and a leading # are ignored; letters can be any case.
+ */
+export const orderLookupSchema = z.object({
+  orderNumber: z
+    .string()
+    .transform((value) => value.replace(/[\s#]/g, "").toUpperCase())
+    .pipe(z.string().regex(ORDER_NUMBER_PATTERN, "Enter the order number, like CS-261203-0001")),
+  phone: z
+    .string()
+    .transform((value) => value.replace(/[\s-]/g, ""))
+    .pipe(z.string().regex(NEPAL_MOBILE_PATTERN, "Enter the mobile number you ordered with, e.g. 98XXXXXXXX")),
+});
+export type OrderLookupInput = z.input<typeof orderLookupSchema>;
+
+/**
+ * What a shopper sees when they look up an order: enough to follow it, but not their address,
+ * full name or phone, since anyone who knows both numbers can see it. The shop's notes on
+ * status changes are its own and aren't included.
+ */
+export type OrderLookup = {
+  orderNumber: string;
+  status: OrderStatus;
+  placedAt: string;
+  /** Each status the order reached and when, oldest first. Steps the shop skipped aren't listed. */
+  history: { status: OrderStatus; at: string }[];
+  firstName: string;
+  /** Municipality and district only, e.g. "Lalitpur Metropolitan City, Lalitpur". */
+  deliveryArea: string;
+  paymentMethod: PaymentMethod;
+  items: { name: string; slug: string; colour: string; size: string; quantity: number; unitPrice: number; image?: ProductImage }[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
 };

@@ -1,10 +1,10 @@
-import { createOrderSchema, IDEMPOTENCY_HEADER } from "@clothing-store/shared";
+import { createOrderSchema, IDEMPOTENCY_HEADER, orderLookupSchema } from "@clothing-store/shared";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { validate } from "../../core/middleware/validate.js";
-import { createOrder, type CreateOrderData } from "./order.service.js";
+import { createOrder, lookupOrder, type CreateOrderData } from "./order.service.js";
 
 export const orderRouter = Router();
 
@@ -25,4 +25,22 @@ orderRouter.post("/", orderLimiter, validate({ body: createOrderSchema }), async
 
   const { order, created } = await createOrder(key.data, res.locals.validated.body as CreateOrderData);
   res.status(created ? 201 : 200).json({ order });
+});
+
+/**
+ * Order lookup is public too. Only failed tries count towards its limit, so a shopper can check
+ * their order as often as they like, but guessing order numbers and phones is slowed right down.
+ */
+const lookupLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: process.env.NODE_ENV === "test" ? 1_000 : 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: { code: "TOO_MANY_REQUESTS", message: "Too many tries. Please wait 15 minutes, or contact us with your order number." } },
+});
+
+/** POST, not GET, so the phone number doesn't end up in links or server logs. */
+orderRouter.post("/lookup", lookupLimiter, validate({ body: orderLookupSchema }), async (_req, res) => {
+  res.json({ order: await lookupOrder(res.locals.validated.body as z.output<typeof orderLookupSchema>) });
 });

@@ -1,4 +1,5 @@
 import {
+  MAX_PAGE,
   PRICE_RANGES,
   SORT_OPTIONS,
   type FacetOption,
@@ -102,7 +103,14 @@ export function parseListingQuery(params: SearchParams): ListingQuery {
     price: PRICE_RANGES.some((range) => range.value === price) ? (price as PriceRangeValue) : null,
     inStock: list(params.stock)[0] === "in",
     sort: SORT_OPTIONS.some((option) => option.value === sort) ? (sort as SortValue) : "featured",
+    page: parsePage(list(params.page)[0]),
   };
+}
+
+/** "3" → 3. Anything else (missing, 0, "abc", "2.5") → 1; very large numbers stop at MAX_PAGE. */
+function parsePage(value: string | undefined) {
+  if (!value || !/^\d{1,6}$/.test(value)) return 1;
+  return Math.min(Math.max(Number(value), 1), MAX_PAGE);
 }
 
 /** Builds the query string for a listing state. Defaults are omitted to keep URLs short. */
@@ -115,10 +123,11 @@ export function serializeListingQuery(query: ListingQuery): string {
   if (query.price) params.set("price", query.price);
   if (query.inStock) params.set("stock", "in");
   if (query.sort !== "featured") params.set("sort", query.sort);
+  if (query.page > 1) params.set("page", String(query.page));
   return params.toString();
 }
 
-export const EMPTY_FILTERS: Omit<ListingQuery, "sort"> = {
+export const EMPTY_FILTERS: Omit<ListingQuery, "sort" | "page"> = {
   departments: [],
   categories: [],
   sizes: [],

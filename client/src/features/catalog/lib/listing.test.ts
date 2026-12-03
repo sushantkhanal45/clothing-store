@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductAvailability, ProductSummary } from "../models/product.model";
+import { MAX_PAGE } from "../models/listing.model";
 import { applyListingQuery, buildFacets, parseListingQuery, serializeListingQuery } from "./listing";
 
 function product(
@@ -48,7 +49,7 @@ const ids = (products: ProductSummary[]) => products.map((p) => p.id);
 
 describe("parseListingQuery / serializeListingQuery", () => {
   it("round-trips a query through the URL", () => {
-    const query = parseListingQuery({ department: "women,men", size: "M", colour: "Light Wash", price: "1500-3000", stock: "in", sort: "price-asc" });
+    const query = parseListingQuery({ department: "women,men", size: "M", colour: "Light Wash", price: "1500-3000", stock: "in", sort: "price-asc", page: "3" });
     expect(query).toEqual({
       departments: ["women", "men"],
       categories: [],
@@ -57,6 +58,7 @@ describe("parseListingQuery / serializeListingQuery", () => {
       price: "1500-3000",
       inStock: true,
       sort: "price-asc",
+      page: 3,
     });
     expect(parseListingQuery(Object.fromEntries(new URLSearchParams(serializeListingQuery(query))))).toEqual(query);
   });
@@ -67,6 +69,21 @@ describe("parseListingQuery / serializeListingQuery", () => {
     expect(query.price).toBeNull();
     expect(query.inStock).toBe(false);
     expect(serializeListingQuery(query)).toBe("");
+  });
+
+  it("reads the page number, treating anything odd as page 1", () => {
+    const page = (value?: string) => parseListingQuery({ page: value }).page;
+    expect(page(undefined)).toBe(1);
+    expect(page("2")).toBe(2);
+    for (const odd of ["0", "-1", "abc", "2.5", "1e3", " ", ""]) expect(page(odd)).toBe(1);
+    expect(page("999999")).toBe(MAX_PAGE);
+    expect(page("12345678")).toBe(1); // absurdly long: not a page anyone was sent to
+  });
+
+  it("leaves page 1 out of the URL and keeps later pages", () => {
+    const base = parseListingQuery({ sort: "newest" });
+    expect(serializeListingQuery({ ...base, page: 1 })).toBe("sort=newest");
+    expect(serializeListingQuery({ ...base, page: 4 })).toBe("sort=newest&page=4");
   });
 });
 
