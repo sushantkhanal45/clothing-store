@@ -16,7 +16,7 @@ type SectionProducts = Record<string, ProductSummary[]>;
 function renderSection(section: HomepageSection, products: SectionProducts) {
   switch (section.type) {
     case "hero":
-      return <HeroSection section={section} />;
+      return <HeroSection section={section} products={products} />;
     case "category-tiles":
       return <CategoryTiles section={section} />;
     case "product-rail":

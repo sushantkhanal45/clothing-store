@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUp } from "lucide-react";
+import { smoothScrollTo } from "@/components/motion/smooth-scroll";
 
 export function ScrollToTop() {
   const [visible, setVisible] = useState(false);
@@ -26,7 +27,7 @@ export function ScrollToTop() {
   return (
     <button
       type="button"
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      onClick={() => smoothScrollTo(0)}
       aria-label="Scroll to top"
       title="Scroll to top"
       className="

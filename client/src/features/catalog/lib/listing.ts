@@ -32,6 +32,15 @@ const DEPARTMENT_LABELS: Record<string, string> = {
 
 /** Category slugs are "<department>-<type>", e.g. "men-shirts". */
 export const departmentOf = (product: ProductSummary) => product.categorySlug.split("-")[0] ?? "";
+
+/** A department's display name ("women" → "Women"). */
+export const departmentLabel = (department: string) => DEPARTMENT_LABELS[department] ?? department;
+
+/** Sorts department slugs into menu order (Women, Men, Kids, Footwear, Accessories, then any others). */
+export const byDepartmentOrder = (a: string, b: string) => {
+  const order = Object.keys(DEPARTMENT_LABELS);
+  return (order.indexOf(a) + 1 || order.length + 1) - (order.indexOf(b) + 1 || order.length + 1);
+};
 const typeOf = (product: ProductSummary) => slugify(product.categoryName);
 
 /** Apparel sizes first in natural order, then baby, then kids, then shoe sizes, then everything else. */

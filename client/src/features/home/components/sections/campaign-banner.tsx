@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -16,7 +17,7 @@ export function CampaignBanner({ section }: { section: CampaignBannerSection }) 
   return (
     <section aria-labelledby={`${section.id}-title`} className="lg:container-page lg:py-4">
       <div className={cn("grid overflow-hidden md:grid-cols-2", tone.block)}>
-        <div className="flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-14 lg:py-16">
+        <Reveal variant="stagger" className="flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-14 lg:py-16">
           <div className="flex items-center gap-3">
             {section.label && <Badge tone="sale">{section.label}</Badge>}
             <p className="eyebrow opacity-70">{section.eyebrow}</p>
@@ -28,10 +29,10 @@ export function CampaignBanner({ section }: { section: CampaignBannerSection }) 
           <Link href={section.cta.href} className={buttonClasses({ variant: "inverse", className: "mt-7 self-start" })}>
             {section.cta.label}
           </Link>
-        </div>
-        <div className={cn("relative aspect-[4/3] md:aspect-auto md:min-h-[24rem]", tone.stage)}>
+        </Reveal>
+        <Reveal variant="unveil" className={cn("relative overflow-hidden aspect-[4/3] md:aspect-auto md:min-h-[24rem]", tone.stage)}>
           <CampaignVisual media={section.media} sizes="(min-width: 768px) 50vw, 100vw" artScale={0.82} />
-        </div>
+        </Reveal>
       </div>
     </section>
   );

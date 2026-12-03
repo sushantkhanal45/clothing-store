@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { Price } from "@/features/catalog/components/price";
 import { ProductMedia } from "@/features/catalog/components/product-media";
 import { getProductsBySlugs } from "@/features/catalog/services/catalog.service";
@@ -20,7 +21,8 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
   return (
     <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
       <div className="grid gap-x-10 gap-y-6 lg:grid-cols-12 lg:items-center">
-        <div
+        <Reveal
+          variant="unveil"
           className={cn(
             "relative overflow-hidden bg-surface",
             isPhoto ? "aspect-[4/5] lg:col-span-5" : "aspect-square sm:aspect-[5/4] lg:col-span-7",
@@ -43,7 +45,7 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
               );
             })}
           </CampaignVisual>
-        </div>
+        </Reveal>
 
         <div className={isPhoto ? "lg:col-span-6 lg:col-start-7" : "lg:col-span-5"}>
           <p className="eyebrow text-muted-foreground">{section.eyebrow}</p>
@@ -51,7 +53,7 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
             {section.heading}
           </h2>
 
-          <ol className="mt-6 divide-y divide-border border-y border-border">
+          <Reveal as="ol" variant="stagger" className="mt-6 divide-y divide-border border-y border-border">
             {section.items.map((item, index) => {
               const product = products.find((p) => p.slug === item.productSlug);
               if (!product) return null;
@@ -74,7 +76,7 @@ export async function ShopTheLook({ section }: { section: ShopTheLookSection }) 
                 </li>
               );
             })}
-          </ol>
+          </Reveal>
 
           <p className="tabular mt-4 flex items-baseline justify-between text-sm">
             <span className="text-muted-foreground">Complete look · {products.length} pieces</span>

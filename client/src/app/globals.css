@@ -134,6 +134,8 @@
   html {
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: calc(var(--header-height) + 1rem);
+    /* Keeps the scrollbar's space when a popup locks the page, so nothing jumps sideways. */
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -217,6 +219,24 @@
 
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---- Smooth scrolling (Lenis; see components/motion/smooth-scroll.tsx) ---- */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

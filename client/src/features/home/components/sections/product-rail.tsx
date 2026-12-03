@@ -1,3 +1,4 @@
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { ProductCard } from "@/features/catalog/components/product-card";
 import type { ProductSummary } from "@/features/catalog/models/product.model";
 import type { ProductRailSection } from "../../models/homepage.model";
@@ -22,7 +23,7 @@ export function ProductRail({ section, products }: { section: ProductRailSection
       {section.layout === "carousel" ? (
         <ProductCarousel label={section.heading}>{cards}</ProductCarousel>
       ) : (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-8 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-10">{cards}</div>
+        <Reveal variant="stagger" className="grid grid-cols-2 gap-x-3 gap-y-8 lg:grid-cols-4 lg:gap-x-5 lg:gap-y-10">{cards}</Reveal>
       )}
     </section>
   );

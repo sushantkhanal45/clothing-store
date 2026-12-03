@@ -11,6 +11,8 @@ export type CampaignMedia = {
   desktopUrl?: string;
   mobileUrl?: string;
   alt: string;
+  /** Which part of the photo to keep when it's cropped, as a CSS object-position, e.g. "50% 25%" (default: the centre). */
+  focus?: string;
   /** Demo fallback composition when no banner has been uploaded. */
   art?: { kind: GarmentKind; colour: string }[];
 };
@@ -25,17 +27,29 @@ export type ProductSource =
 
 type SectionBase = { id: string; enabled: boolean };
 
-export type HeroSection = SectionBase & {
-  type: "hero";
+/** What a hero slide shows beside its copy: a campaign photo, or a collage of three products. */
+export type HeroVisual = { kind: "photo"; media: CampaignMedia } | { kind: "products"; source: ProductSource };
+
+export type HeroSlide = {
+  id: string;
   eyebrow: string;
   title: string;
   subtitle: string;
   primaryCta: Cta;
   secondaryCta?: Cta;
-  media: CampaignMedia;
+  visual: HeroVisual;
   tone: "editorial" | "inverse" | "surface";
-  /** Small shoppable tag on the visual. */
+  /** Small shoppable tag on a photo. */
   spotlightProductSlug?: string;
+};
+
+/** The carousel at the top of the homepage. Slides change by themselves every `interval` seconds (people can pause). */
+export type HeroSection = SectionBase & {
+  type: "hero";
+  /** The page's main heading, for screen readers and search engines. Each slide's title is shown big. */
+  heading: string;
+  interval: number;
+  slides: HeroSlide[];
 };
 
 export type CategoryTilesSection = SectionBase & {
@@ -113,6 +127,8 @@ export type OfferCarouselSection = SectionBase & {
   source: ProductSource;
   limit: number;
   viewAll?: Cta;
+  /** Chips above the strip (All, Women, Men…) so shoppers can show one department's deals. */
+  departmentFilter?: boolean;
 };
 
 export type BrandStorySection = SectionBase & {

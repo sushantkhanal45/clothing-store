@@ -164,6 +164,11 @@ function SettingsForm({
 
   async function save() {
     if (saving) return;
+    // The first save always goes through: until then the shop shows the sample details.
+    if (!changed && settings.store !== null) {
+      toast("No changes to save");
+      return;
+    }
     const checked = storeProfileSchema.safeParse(values);
     if (!checked.success) return showErrors(errorsFrom(checked.error.issues as FieldIssue[]));
 
@@ -223,7 +228,7 @@ function SettingsForm({
         title="Settings"
         description={lastChanged ?? "Your store's details and social links."}
         actions={
-          <Button type="submit" form={FORM_ID} disabled={!changed || saving}>
+          <Button type="submit" form={FORM_ID} disabled={saving}>
             {saveLabel}
           </Button>
         }
@@ -237,7 +242,7 @@ function SettingsForm({
           </p>
         )}
 
-        {settings.store === null && (
+        {settings.store === null && tab === "general" && (
           <p className="flex gap-3 rounded-sm border border-border bg-surface px-4 py-3 text-sm">
             <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span>These are the sample details the store was set up with. The shop shows them until you save your own.</span>
@@ -323,7 +328,7 @@ function SettingsForm({
                 Discard changes
               </Button>
             )}
-            <Button type="submit" disabled={!changed || saving}>
+            <Button type="submit" disabled={saving}>
               {saveLabel}
             </Button>
           </div>
