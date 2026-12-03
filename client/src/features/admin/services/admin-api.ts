@@ -28,30 +28,53 @@ type RequestOptions = Omit<RequestInit, "body"> & {
 };
 
 export async function adminRequest<T>(path: string, { body, allowUnauthorized, ...init }: RequestOptions = {}): Promise<T> {
-  let response: Response;
+  const response = await send(path, {
+    ...init,
+    credentials: "same-origin",
+    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => null)) as ({ error?: { message?: string; details?: unknown } } & T) | null;
+  if (response.ok) return data as T;
+  throw failure(response, data, allowUnauthorized);
+}
+
+/**
+ * Downloads a file from the admin API (e.g. the products CSV) and saves it under the name the
+ * server gives. Errors are handled as for `adminRequest`.
+ */
+export async function adminDownload(path: string, fallbackName: string): Promise<void> {
+  const response = await send(path, { credentials: "same-origin" });
+  if (!response.ok) throw failure(response, await response.json().catch(() => null));
+  const blob = await response.blob();
+  const name = /filename="?([^";]+)"?/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
   try {
-    response = await fetch(`${ADMIN_API}${path}`, {
-      ...init,
-      credentials: "same-origin",
-      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    return await fetch(`${ADMIN_API}${path}`, init);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new AdminApiError(0, "Can't reach the server. Check your connection and try again.");
   }
+}
 
-  const data = (await response.json().catch(() => null)) as ({ error?: { message?: string; details?: unknown } } & T) | null;
-  if (response.ok) return data as T;
-
+/** The error for a failed response; a 401 also sends the admin to sign-in. */
+function failure(response: Response, data: { error?: { message?: string; details?: unknown } } | null, allowUnauthorized?: boolean): AdminApiError {
   if (response.status === 401 && !allowUnauthorized) {
     window.location.assign(loginUrlFor(window.location.pathname + window.location.search));
-    throw new AdminApiError(401, "Your session has ended. Please sign in again.");
+    return new AdminApiError(401, "Your session has ended. Please sign in again.");
   }
   const message =
     response.status === 503
       ? "The server can't reach the database right now. Please try again shortly."
       : (data?.error?.message ?? (response.status === 429 ? "Too many requests. Please wait a moment and try again." : "Something went wrong. Please try again."));
   const details = response.status === 400 && Array.isArray(data?.error?.details) ? (data.error.details as FieldIssue[]) : [];
-  throw new AdminApiError(response.status, message, details);
+  return new AdminApiError(response.status, message, details);
 }

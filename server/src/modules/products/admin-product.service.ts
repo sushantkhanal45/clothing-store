@@ -7,9 +7,13 @@ import {
   type AdminProduct,
   type AdminProductList,
   type AdminProductSummary,
+  type ImportProductsResult,
+  type ImportResultIssue,
   type ProductAvailability,
+  importProductsSchema,
   listProductsQuerySchema,
   productInputSchema,
+  productsToCsv,
   updateStockSchema,
 } from "@clothing-store/shared";
 import mongoose, { isValidObjectId, Types } from "mongoose";
@@ -20,6 +24,7 @@ import { Product, type ProductDocument, type ProductRecord } from "./product.mod
 
 type ProductInput = z.output<typeof productInputSchema>;
 type StockInput = z.output<typeof updateStockSchema>;
+type ListQuery = z.output<typeof listProductsQuerySchema>;
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -62,13 +67,18 @@ function toAdminProduct(record: ProductRecord): AdminProduct {
  */
 export const RUNNING_LOW = { source: { $ne: "DEMO" as const }, variants: { $elemMatch: { stock: { $lte: LOW_STOCK_AT } } } };
 
-/** Admin list: every product (drafts and archived too), newest first, with counts per status for the tabs. */
-export async function listProducts(query: z.output<typeof listProductsQuerySchema>): Promise<AdminProductList> {
+/** The list's filters: search, then the Running low filter (`base`), then the status tab (`filter`). */
+function listFilters(query: Pick<ListQuery, "q" | "stock" | "status">) {
   const search = searchFilter(query.q);
   const status = query.status ? { availability: query.status } : {};
-  // The tab counts respect the search and the stock filter; the "Running low" count respects the search and the tab.
   const base = { ...search, ...(query.stock === "low" ? RUNNING_LOW : {}) };
-  const filter = { ...base, ...status };
+  return { search, status, base, filter: { ...base, ...status } };
+}
+
+/** Admin list: every product (drafts and archived too), newest first, with counts per status for the tabs. */
+export async function listProducts(query: ListQuery): Promise<AdminProductList> {
+  // The tab counts respect the search and the stock filter; the "Running low" count respects the search and the tab.
+  const { search, status, base, filter } = listFilters(query);
   const [records, total, grouped, runningLow] = await Promise.all([
     Product.find(filter)
       .sort({ createdAt: -1, _id: -1 })
@@ -99,6 +109,8 @@ export async function getProduct(id: string): Promise<AdminProduct> {
 
 const skuPart = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]+/g, "").slice(0, 12) || "X";
 const newProductSku = () => `${storeSettings.orderPrefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+/** A new size/colour's stock code: the one given (bulk import), or the product's SKU + colour + size. */
+const variantSku = (productSku: string, v: ProductInput["variants"][number]) => v.sku ?? `${productSku}-${skuPart(v.colour)}-${skuPart(v.size)}`;
 
 /** A slug not used by another product: "linen-shirt", then "linen-shirt-2", … */
 async function uniqueSlug(name: string): Promise<string> {
@@ -128,6 +140,7 @@ function editableFields(input: ProductInput) {
     description: input.description,
     details: input.details.filter(Boolean),
     seo: input.seo ?? {},
+    specs: input.specs,
   };
 }
 
@@ -148,7 +161,7 @@ export async function createProduct(input: ProductInput): Promise<AdminProduct> 
       sku,
       source: "CLIENT",
       publishedAt: new Date(),
-      variants: input.variants.map((v) => ({ _id: new Types.ObjectId(), sku: `${sku}-${skuPart(v.colour)}-${skuPart(v.size)}`, size: v.size, colour: v.colour, stock: v.stock })),
+      variants: input.variants.map((v) => ({ _id: new Types.ObjectId(), sku: variantSku(sku, v), size: v.size, colour: v.colour, stock: v.stock })),
     });
     return toAdminProduct(created.toObject() as ProductRecord);
   } catch (error) {
@@ -192,7 +205,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<Ad
     const variants = input.variants.map((v) => {
       const existing = v.id ? doc.variants.find((current) => current._id.toString() === v.id) : undefined;
       if (existing) return { _id: existing._id, sku: existing.sku, size: v.size, colour: v.colour, stock: nextStock(existing.stock, v.stock, v.stockWas), price: existing.price };
-      return { _id: new Types.ObjectId(), sku: `${sku}-${skuPart(v.colour)}-${skuPart(v.size)}`, size: v.size, colour: v.colour, stock: v.stock };
+      return { _id: new Types.ObjectId(), sku: variantSku(sku, v), size: v.size, colour: v.colour, stock: v.stock };
     });
     doc.set({ ...editableFields(input), sku, variants });
     // Going live for the first time counts as new, so it sorts under "Newest".
@@ -209,4 +222,85 @@ export async function updateStock(id: string, input: StockInput): Promise<AdminP
       variant.stock = nextStock(variant.stock, change.stock, change.stockWas);
     }
   });
+}
+
+/* ---------- Bulk import and export ---------- */
+
+const MAX_EXPORT = 5000;
+
+const toIssue = (issue: { path: PropertyKey[]; message: string }): ImportResultIssue => ({
+  path: issue.path.map((part) => (typeof part === "number" ? part : String(part))),
+  message: issue.message,
+});
+
+/**
+ * Bulk import: each product is checked with the product form's rules and must have a Product
+ * code (`sku`) the shop doesn't use yet; existing products are never changed. Variant SKUs given
+ * in the file must be free too. With `dryRun` nothing is saved. Otherwise the products without
+ * problems are created one by one (in order, so names that repeat get "-2", "-3" addresses).
+ */
+export async function importProducts({ dryRun, products }: z.output<typeof importProductsSchema>): Promise<ImportProductsResult> {
+  const checked = products.map((raw): { input?: ProductInput; issues: ImportResultIssue[] } => {
+    const parsed = productInputSchema.safeParse(raw);
+    if (!parsed.success) return { issues: parsed.error.issues.map(toIssue) };
+    if (!parsed.data.sku) return { issues: [{ path: ["sku"], message: "Add the product code" }] };
+    return { input: parsed.data, issues: [] };
+  });
+
+  const inputs = checked.flatMap((c) => (c.input ? [c.input] : []));
+  const codes = inputs.map((input) => input.sku!);
+  const variantSkus = inputs.flatMap((input) => input.variants.flatMap((v) => (v.sku ? [v.sku] : [])));
+  const [takenCodes, takenVariants] = await Promise.all([
+    Product.find({ sku: { $in: codes } }, { sku: 1 }).lean<{ sku: string }[]>(),
+    variantSkus.length ? Product.find({ "variants.sku": { $in: variantSkus } }, { "variants.sku": 1 }).lean<{ variants: { sku: string }[] }[]>() : [],
+  ]);
+  const codesInShop = new Set(takenCodes.map((p) => p.sku));
+  const variantSkusInShop = new Set(takenVariants.flatMap((p) => p.variants.map((v) => v.sku)));
+
+  // Codes already in the shop, or used by an earlier product in this import.
+  const codesInFile = new Set<string>();
+  const variantSkusInFile = new Set<string>();
+  for (const product of checked) {
+    const input = product.input;
+    if (!input) continue;
+    const code = input.sku!;
+    if (codesInShop.has(code)) {
+      product.issues.push({ path: ["sku"], message: "A product with this code is already in your shop. An import only adds new products: use a new code, or change the existing product in the admin." });
+    } else if (codesInFile.has(code)) {
+      product.issues.push({ path: ["sku"], message: "Another product in this import has the same code." });
+    }
+    codesInFile.add(code);
+    input.variants.forEach((v, i) => {
+      if (!v.sku) return;
+      if (variantSkusInShop.has(v.sku)) product.issues.push({ path: ["variants", i, "sku"], message: "This variant SKU is already used by a product in your shop." });
+      else if (variantSkusInFile.has(v.sku)) product.issues.push({ path: ["variants", i, "sku"], message: "Another product in this import uses this variant SKU." });
+      variantSkusInFile.add(v.sku);
+    });
+  }
+
+  const results: ImportProductsResult["results"] = [];
+  let created = 0;
+  for (const product of checked) {
+    if (product.issues.length || !product.input) {
+      results.push({ status: "failed", issues: product.issues });
+    } else if (dryRun) {
+      results.push({ status: "ready", issues: [] });
+    } else {
+      try {
+        const saved = await createProduct(product.input);
+        results.push({ status: "created", id: saved.id, issues: [] });
+        created++;
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        results.push({ status: "failed", issues: [{ path: ["sku"], message: error.message }] });
+      }
+    }
+  }
+  return { dryRun, results, created };
+}
+
+/** CSV of the products the list shows (same search, status and Running low filter), every page, newest first. */
+export async function exportProducts(query: Pick<ListQuery, "q" | "stock" | "status">): Promise<string> {
+  const records = await Product.find(listFilters(query).filter).sort({ createdAt: -1, _id: -1 }).limit(MAX_EXPORT).lean<ProductRecord[]>();
+  return productsToCsv(records.map(toAdminProduct));
 }

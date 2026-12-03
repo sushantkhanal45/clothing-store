@@ -22,6 +22,16 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     return;
   }
 
+  // The body parser's own errors (body too large, JSON that doesn't parse) carry a 4xx status.
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    const tooLarge = status === 413;
+    res.status(status).json({
+      error: { code: tooLarge ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST", message: tooLarge ? "That's too much data to send at once." : "The request couldn't be read." },
+    });
+    return;
+  }
+
   console.error("[unhandled]", error);
   res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong" } });
 };

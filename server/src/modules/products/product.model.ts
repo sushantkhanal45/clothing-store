@@ -31,6 +31,8 @@ const imageSchema = new Schema(
       backdrop: { type: String },
       view: { type: String, enum: ["front", "back"] },
     },
+    /** The colour (a `colours[].name`) this photo shows; without one it's for every colour. */
+    colour: { type: String, trim: true },
   },
   { _id: false },
 );
@@ -77,6 +79,8 @@ const productSchema = new Schema(
     tags: { type: [String], default: [] },
     colourVideoUrl: { type: String, trim: true },
     description: { type: String, default: "" },
+    /** Specifications table on the product page: [{ label: "Material", value: "100% cotton" }]. */
+    specs: { type: [{ label: { type: String, required: true, trim: true }, value: { type: String, required: true, trim: true }, _id: false }], default: [] },
     details: { type: [String], default: [] },
     seo: {
       title: { type: String, trim: true },

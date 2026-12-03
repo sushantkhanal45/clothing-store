@@ -1,7 +1,15 @@
 "use client";
 
-import { LOW_STOCK_AT, PRODUCT_AVAILABILITIES, type AdminProduct, type AdminProductList, type AdminProductSummary, type ProductAvailability } from "@clothing-store/shared";
-import { AlertTriangle, ChevronLeft, ChevronRight, Pencil, Plus, RotateCw, Search } from "lucide-react";
+import {
+  LOW_STOCK_AT,
+  PRODUCT_AVAILABILITIES,
+  type AdminProduct,
+  type AdminProductList,
+  type AdminProductSummary,
+  type ImportCategory,
+  type ProductAvailability,
+} from "@clothing-store/shared";
+import { AlertTriangle, ChevronLeft, ChevronRight, Download, Pencil, Plus, RotateCw, Search, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -10,10 +18,11 @@ import { Card, Drawer, EmptyState, PageHeader, StatusPill, Tabs, rs, useToast } 
 import { ADMIN_ROUTES } from "@/constants/routes";
 import { ProductMedia } from "@/features/catalog/components/product-media";
 import { cn } from "@/lib/cn";
+import { ImportProductsDialog } from "../components/import-products-dialog";
 import { productStatusLabel, productStatusTone, stockSummary, stockTone } from "../lib/product-display";
 import { refreshShop } from "../lib/refresh-shop";
 import { AdminApiError } from "../services/admin-api";
-import { getProduct, listProducts, updateStock } from "../services/admin-products";
+import { exportProducts, getProduct, listProducts, updateStock } from "../services/admin-products";
 
 type Tab = "ALL" | ProductAvailability;
 /** `key` says which tab, search and page the result is for, so older results can be dimmed while the next loads. */
@@ -51,9 +60,12 @@ function DemoBadge() {
 /**
  * Products list (GET /admin/products). The tab, search, Running low filter and page live in the
  * URL, like the orders list. "Stock" opens a drawer to change stock without opening the whole form.
+ * Import adds products in bulk from a CSV (the shop's `categories` are the codes it accepts);
+ * Export downloads the products the list shows, in the same columns.
  */
-export function ProductsView() {
+export function ProductsView({ categories }: { categories: ImportCategory[] }) {
   const router = useRouter();
+  const toast = useToast();
   const params = useSearchParams();
   const rawStatus = params.get("status");
   const tab: Tab = isStatus(rawStatus) ? rawStatus : "ALL";
@@ -65,6 +77,19 @@ export function ProductsView() {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [reloads, setReloads] = useState(0);
   const [stockFor, setStockFor] = useState<AdminProductSummary | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  async function download() {
+    setExporting(true);
+    try {
+      await exportProducts({ status: tab === "ALL" ? undefined : tab, q: q || undefined, stock: lowOnly ? "low" : undefined });
+    } catch (error) {
+      toast(error instanceof AdminApiError ? error.message : "Couldn't export. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function go(next: { tab?: Tab; q?: string; low?: boolean; page?: number }) {
     const url = new URLSearchParams();
@@ -117,6 +142,17 @@ export function ProductsView() {
           <>
             <Button variant="secondary" onClick={() => setReloads((n) => n + 1)}>
               <RotateCw /> Refresh
+            </Button>
+            <Button variant="secondary" onClick={() => setImporting(true)}>
+              <Upload /> Import
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={download}
+              disabled={exporting || data?.total === 0}
+              title="Download the products shown (every page) as a CSV file in the import template's columns"
+            >
+              <Download /> {exporting ? "Exporting…" : "Export"}
             </Button>
             <Link href={ADMIN_ROUTES.newProduct} className={buttonClasses()}>
               <Plus /> Add product
@@ -312,6 +348,8 @@ export function ProductsView() {
           </div>
         )}
       </Card>
+
+      {importing && <ImportProductsDialog categories={categories} onClose={() => setImporting(false)} onImported={() => setReloads((n) => n + 1)} />}
 
       <StockDrawer
         product={stockFor}

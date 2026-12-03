@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { useCart } from "@/features/cart/view-models/use-cart";
 import { cn } from "@/lib/cn";
+import { photosFor } from "../lib/colour-photos";
 import type { ProductSummary } from "../models/product.model";
 
 export type QuickAddProduct = Pick<
@@ -44,7 +45,7 @@ export function QuickAddForm({ product, layout, onAdded }: QuickAddFormProps) {
       colour: variant.colour,
       quantity: 1,
       unitPrice: variant.price ?? product.sellingPrice,
-      image: product.images[0],
+      image: photosFor(product.images, variant.colour)[0],
     });
     const label = singleSize ? variant.colour : `${variant.colour} · ${variant.size}`;
     setAdded(label);

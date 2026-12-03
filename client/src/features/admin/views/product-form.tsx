@@ -3,6 +3,7 @@
 import {
   PRODUCT_AVAILABILITIES,
   PRODUCT_STATUS_LABELS,
+  SPEC_COLUMNS,
   productInputSchema,
   slugify,
   type AdminProduct,
@@ -11,6 +12,7 @@ import {
   type ProductColour,
   type ProductImage,
   type ProductInput,
+  type ProductSpec,
 } from "@clothing-store/shared";
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -57,6 +59,7 @@ type Draft = {
   tags: string[];
   colourVideoUrl: string;
   description: string;
+  specs: ProductSpec[];
   details: string[];
   seoTitle: string;
   seoDescription: string;
@@ -78,6 +81,7 @@ const CLEARS: Partial<Record<keyof Draft, string[]>> = {
   tags: ["tags"],
   colourVideoUrl: ["colourVideoUrl"],
   description: ["description"],
+  specs: ["specs"],
   details: ["details"],
   seoTitle: ["seo"],
   seoDescription: ["seo"],
@@ -105,6 +109,7 @@ function draftFrom(product?: AdminProduct): Draft {
     tags: product?.tags ?? [],
     colourVideoUrl: product?.colourVideoUrl ?? "",
     description: product?.description ?? "",
+    specs: product?.specs ?? [],
     details: product?.details.length ? product.details : [""],
     seoTitle: product?.seo?.title ?? "",
     seoDescription: product?.seo?.description ?? "",
@@ -217,6 +222,8 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
       tags: draft.tags,
       colourVideoUrl: draft.colourVideoUrl,
       description: draft.description,
+      // Half-filled lines are sent, so the check can point at them.
+      specs: draft.specs.filter((s) => s.label.trim() || s.value.trim()),
       details: draft.details.filter((d) => d.trim()),
       seo: { title: draft.seoTitle, description: draft.seoDescription },
     };
@@ -321,7 +328,7 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="grid gap-6">
           <Card title="Photos" description="The first photo is the cover shown in the shop.">
-            <Photos images={draft.images} onChange={(images) => set("images", images)} />
+            <Photos images={draft.images} colours={draft.colours} productName={draft.name} onChange={(images) => set("images", images)} />
             <ErrorMark message={errors.images} />
           </Card>
 
@@ -342,7 +349,7 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
                 </p>
               </div>
               <Textarea label="Description" value={draft.description} onChange={(e) => set("description", e.target.value)} placeholder="Tell customers about the fit, feel and occasion." rows={4} error={errors.description} />
-              <Field label="Product details" hint="Short points on fabric, fit and care.">
+              <Field label="Product details" hint="Short extra points, like “Chest pocket”. Fabric, fit and care go in Specifications.">
                 <div className="grid gap-2">
                   {draft.details.map((d, i) => (
                     <div key={i} className="flex gap-2">
@@ -364,6 +371,43 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
                 </div>
               </Field>
               <ErrorMark message={errors.details} />
+            </div>
+          </Card>
+
+          <Card title="Specifications" description="Shown as a table on the product page. Leave out what doesn't apply.">
+            <div className="grid gap-2">
+              {draft.specs.map((spec, i) => (
+                <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2">
+                  <input
+                    value={spec.label}
+                    list="spec-labels"
+                    aria-label={`Specification ${i + 1} name`}
+                    onChange={(e) => set("specs", (l) => l.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+                    placeholder="e.g. Material"
+                    className="h-10 min-w-0 rounded-xs border border-border-strong px-3 text-sm font-semibold focus:border-accent focus:outline-none"
+                  />
+                  <input
+                    value={spec.value}
+                    aria-label={`Specification ${i + 1} value`}
+                    onChange={(e) => set("specs", (l) => l.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
+                    placeholder="e.g. 100% cotton"
+                    className="h-10 min-w-0 rounded-xs border border-border-strong px-3 text-sm focus:border-accent focus:outline-none"
+                  />
+                  <Button variant="ghost" size="icon" className="size-10" aria-label="Remove specification" onClick={() => set("specs", (l) => l.filter((_, j) => j !== i))}>
+                    <X />
+                  </Button>
+                </div>
+              ))}
+              {/* Suggests the usual names (the import template's columns) that aren't used yet. */}
+              <datalist id="spec-labels">
+                {SPEC_COLUMNS.filter((label) => !draft.specs.some((s) => s.label.trim().toLowerCase() === label.toLowerCase())).map((label) => (
+                  <option key={label} value={label} />
+                ))}
+              </datalist>
+              <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => set("specs", (l) => [...l, { label: "", value: "" }])}>
+                <Plus /> Add specification
+              </Button>
+              <ErrorMark message={errors.specs} />
             </div>
           </Card>
 
@@ -416,7 +460,16 @@ export function ProductForm({ product, options, onSaved }: { product?: AdminProd
                       <span key={c.name} className="inline-flex h-9 items-center gap-2 rounded-full border border-border-strong pr-1 pl-2.5 text-sm font-semibold">
                         <span className="size-4 rounded-full border border-border-strong" style={{ background: c.hex }} />
                         {c.name}
-                        <button type="button" aria-label={`Remove ${c.name}`} onClick={() => set("colours", (l) => l.filter((x) => x.name !== c.name))} className="grid size-7 place-items-center rounded-full hover:bg-surface">
+                        <button
+                          type="button"
+                          aria-label={`Remove ${c.name}`}
+                          onClick={() => {
+                            set("colours", (l) => l.filter((x) => x.name !== c.name));
+                            // Its photos stay, now for every colour.
+                            if (draft.images.some((image) => image.colour === c.name)) set("images", (l) => l.map((image) => (image.colour === c.name ? { ...image, colour: undefined } : image)));
+                          }}
+                          className="grid size-7 place-items-center rounded-full hover:bg-surface"
+                        >
                           <X className="size-3.5" />
                         </button>
                       </span>
@@ -676,43 +729,94 @@ function ErrorMark({ message }: { message?: string }) {
   ) : null;
 }
 
-/** Current photos: reorder, make cover, remove. Uploading new photos needs image hosting (next step). */
-function Photos({ images, onChange }: { images: ProductImage[]; onChange: (images: ProductImage[]) => void }): ReactNode {
+/**
+ * Photos: reorder, make cover, choose the colour each one shows, remove, or add one by its link.
+ * Uploading photos needs image hosting (still to come).
+ */
+function Photos({ images, colours, productName, onChange }: { images: ProductImage[]; colours: ProductColour[]; productName: string; onChange: (images: ProductImage[]) => void }): ReactNode {
+  const [link, setLink] = useState("");
   const move = (from: number, to: number) => {
     const next = [...images];
     next.splice(to, 0, next.splice(from, 1)[0]);
     onChange(next);
   };
+  const linkValid = /^https:\/\/[^/\s]+\.[^/\s]+\S*$/i.test(link.trim());
+  const full = images.length >= 12;
+  function addLink() {
+    if (!linkValid || full) return;
+    onChange([...images, { url: link.trim(), alt: productName.trim() || "Product photo" }]);
+    setLink("");
+  }
   return (
     <div className="grid gap-3">
       {images.length > 0 && (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
           {images.map((image, index) => (
-            <li key={`${image.url ?? image.art?.kind}-${index}`} className="relative aspect-[3/4] overflow-hidden rounded-sm border border-border bg-surface">
-              <ProductMedia image={image} sizes="160px" />
-              {index === 0 && <span className="absolute top-1.5 left-1.5 rounded-xs bg-foreground px-1.5 py-0.5 text-[0.625rem] font-bold tracking-wider text-background uppercase">Cover</span>}
-              <div className="absolute inset-x-0 bottom-0 flex justify-between gap-1 bg-gradient-to-t from-foreground/70 to-transparent p-1.5">
-                <span className="flex gap-1">
-                  <button type="button" aria-label="Move earlier" disabled={index === 0} onClick={() => move(index, index - 1)} className="grid size-6 place-items-center rounded-xs bg-background/90 disabled:opacity-40">
-                    <ChevronLeft className="size-3.5" />
+            <li key={`${image.url ?? image.art?.kind}-${index}`} className="grid gap-1.5">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-sm border border-border bg-surface">
+                <ProductMedia image={image} sizes="160px" />
+                {index === 0 && <span className="absolute top-1.5 left-1.5 rounded-xs bg-foreground px-1.5 py-0.5 text-[0.625rem] font-bold tracking-wider text-background uppercase">Cover</span>}
+                <div className="absolute inset-x-0 bottom-0 flex justify-between gap-1 bg-gradient-to-t from-foreground/70 to-transparent p-1.5">
+                  <span className="flex gap-1">
+                    <button type="button" aria-label="Move earlier" disabled={index === 0} onClick={() => move(index, index - 1)} className="grid size-6 place-items-center rounded-xs bg-background/90 disabled:opacity-40">
+                      <ChevronLeft className="size-3.5" />
+                    </button>
+                    <button type="button" aria-label="Move later" disabled={index === images.length - 1} onClick={() => move(index, index + 1)} className="grid size-6 place-items-center rounded-xs bg-background/90 disabled:opacity-40">
+                      <ChevronRight className="size-3.5" />
+                    </button>
+                  </span>
+                  <button type="button" aria-label="Remove photo" onClick={() => onChange(images.filter((_, i) => i !== index))} className="grid size-6 place-items-center rounded-xs bg-background/90 text-danger">
+                    <Trash2 className="size-3.5" />
                   </button>
-                  <button type="button" aria-label="Move later" disabled={index === images.length - 1} onClick={() => move(index, index + 1)} className="grid size-6 place-items-center rounded-xs bg-background/90 disabled:opacity-40">
-                    <ChevronRight className="size-3.5" />
-                  </button>
-                </span>
-                <button type="button" aria-label="Remove photo" onClick={() => onChange(images.filter((_, i) => i !== index))} className="grid size-6 place-items-center rounded-xs bg-background/90 text-danger">
-                  <Trash2 className="size-3.5" />
-                </button>
+                </div>
               </div>
+              {/* Which colour it shows: the product page shows a colour's own photos when it's picked. */}
+              {colours.length > 1 && (
+                <select
+                  aria-label={`Colour in photo ${index + 1}`}
+                  value={colours.some((c) => c.name === image.colour) ? image.colour : ""}
+                  onChange={(e) => onChange(images.map((x, i) => (i === index ? { ...x, colour: e.target.value || undefined } : x)))}
+                  className="h-8 w-full min-w-0 cursor-pointer rounded-xs border border-border-strong bg-background px-1.5 text-xs focus:border-accent focus:outline-none"
+                >
+                  <option value="">All colours</option>
+                  {colours.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <div className="flex items-start gap-3 rounded-md border-2 border-dashed border-border-strong bg-surface/50 px-4 py-5">
+      <div className="flex gap-2">
+        <input
+          type="url"
+          value={link}
+          aria-label="Photo link"
+          onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addLink();
+            }
+          }}
+          placeholder="Paste a photo link: https://…"
+          disabled={full}
+          className="h-10 min-w-0 flex-1 rounded-xs border border-border-strong px-3 text-sm focus:border-accent focus:outline-none disabled:bg-surface"
+        />
+        <Button variant="secondary" disabled={!linkValid || full} onClick={addLink}>
+          Add photo
+        </Button>
+      </div>
+      {link.trim() && !linkValid && <p className="text-xs text-muted-foreground">Use a full link starting with https://</p>}
+      {full && <p className="text-xs text-muted-foreground">That&apos;s the most photos a product can have (12).</p>}
+      <div className="flex items-start gap-3 rounded-md border-2 border-dashed border-border-strong bg-surface/50 px-4 py-4">
         <ImagePlus className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
         <div className="text-xs text-muted-foreground">
-          <p className="text-sm font-semibold text-foreground">Photo upload is coming next</p>
-          <p>You can save the product now and add photos once upload is switched on. Until then the shop shows a plain placeholder.</p>
+          <p className="text-sm font-semibold text-foreground">Photo upload is coming</p>
+          <p>Until then, add photos by their link (only photos you have the right to use). Without photos the shop shows a plain placeholder.</p>
         </div>
       </div>
     </div>

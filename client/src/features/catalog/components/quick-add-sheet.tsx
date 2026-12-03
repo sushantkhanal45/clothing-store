@@ -89,7 +89,7 @@ export function QuickAddSheet({ product }: QuickAddSheetProps) {
 
             <div className="grid gap-4 pt-4">
               <QuickAddForm product={product} layout="sheet" onAdded={() => setAdded(true)} />
-              <ColourVideoNote colours={product.colours} videoUrl={product.colourVideoUrl} />
+              <ColourVideoNote colours={product.colours} images={product.images} videoUrl={product.colourVideoUrl} />
               {added && (
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={close} className="h-11 rounded-full border border-border-strong text-sm font-semibold">
