@@ -1,7 +1,7 @@
 "use client";
 
-import { PRODUCT_AVAILABILITIES, type AdminProduct, type AdminProductList, type AdminProductSummary, type ProductAvailability } from "@clothing-store/shared";
-import { ChevronLeft, ChevronRight, Pencil, Plus, RotateCw, Search } from "lucide-react";
+import { LOW_STOCK_AT, PRODUCT_AVAILABILITIES, type AdminProduct, type AdminProductList, type AdminProductSummary, type ProductAvailability } from "@clothing-store/shared";
+import { AlertTriangle, ChevronLeft, ChevronRight, Pencil, Plus, RotateCw, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -49,8 +49,8 @@ function DemoBadge() {
 }
 
 /**
- * Products list (GET /admin/products). The tab, search and page live in the URL, like the
- * orders list. "Stock" opens a drawer to change stock without opening the whole form.
+ * Products list (GET /admin/products). The tab, search, Running low filter and page live in the
+ * URL, like the orders list. "Stock" opens a drawer to change stock without opening the whole form.
  */
 export function ProductsView() {
   const router = useRouter();
@@ -58,6 +58,7 @@ export function ProductsView() {
   const rawStatus = params.get("status");
   const tab: Tab = isStatus(rawStatus) ? rawStatus : "ALL";
   const q = params.get("q") ?? "";
+  const lowOnly = params.get("stock") === "low";
   const page = Math.max(1, Number(params.get("page")) || 1);
 
   const [search, setSearch] = useState(q);
@@ -65,13 +66,14 @@ export function ProductsView() {
   const [reloads, setReloads] = useState(0);
   const [stockFor, setStockFor] = useState<AdminProductSummary | null>(null);
 
-  function go(next: { tab?: Tab; q?: string; page?: number }) {
+  function go(next: { tab?: Tab; q?: string; low?: boolean; page?: number }) {
     const url = new URLSearchParams();
     const nextTab = next.tab ?? tab;
     const nextQ = next.q ?? q;
     const nextPage = next.page ?? 1;
     if (nextTab !== "ALL") url.set("status", nextTab);
     if (nextQ) url.set("q", nextQ);
+    if (next.low ?? lowOnly) url.set("stock", "low");
     if (nextPage > 1) url.set("page", String(nextPage));
     router.replace(url.size ? `${ADMIN_ROUTES.products}?${url}` : ADMIN_ROUTES.products, { scroll: false });
   }
@@ -87,18 +89,18 @@ export function ProductsView() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const key = `${tab}|${q}|${page}|${reloads}`;
-    listProducts({ status: tab === "ALL" ? undefined : tab, q: q || undefined, page }, controller.signal)
+    const key = `${tab}|${q}|${lowOnly}|${page}|${reloads}`;
+    listProducts({ status: tab === "ALL" ? undefined : tab, q: q || undefined, stock: lowOnly ? "low" : undefined, page }, controller.signal)
       .then((data) => setLoad({ status: "ready", key, data }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setLoad({ status: "error", message: error instanceof AdminApiError ? error.message : "Couldn't load products." });
       });
     return () => controller.abort();
-  }, [tab, q, page, reloads]);
+  }, [tab, q, lowOnly, page, reloads]);
 
   const data = load.status === "ready" ? load.data : null;
-  const stale = load.status === "ready" && load.key !== `${tab}|${q}|${page}|${reloads}`;
+  const stale = load.status === "ready" && load.key !== `${tab}|${q}|${lowOnly}|${page}|${reloads}`;
   const counts = data?.counts;
   const tabs = [
     { id: "ALL" as const, label: "All", count: counts?.ALL },
@@ -124,8 +126,8 @@ export function ProductsView() {
       />
       <Tabs value={tab} onChange={(id) => go({ tab: id })} tabs={tabs} />
       <Card bodyClassName="p-0">
-        <div className="border-b border-border p-4">
-          <label className="relative block max-w-sm">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+          <label className="relative block w-full max-w-sm">
             <span className="sr-only">Search products</span>
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -136,7 +138,27 @@ export function ProductsView() {
               className="h-10 w-full rounded-xs border border-border-strong pr-3 pl-10 text-sm focus:border-accent focus:outline-none"
             />
           </label>
+          <button
+            type="button"
+            aria-pressed={lowOnly}
+            onClick={() => go({ low: !lowOnly })}
+            className={cn(
+              "inline-flex h-10 items-center gap-2 rounded-xs border px-3.5 text-sm font-semibold transition-colors",
+              lowOnly ? "border-foreground bg-foreground text-background" : "border-border-strong hover:border-foreground",
+            )}
+          >
+            <AlertTriangle className={cn("size-4", !lowOnly && "text-sale")} />
+            Running low
+            {data && (
+              <span className={cn("tabular rounded-full px-1.5 text-2xs", lowOnly ? "bg-background/20" : "bg-surface text-muted-foreground")}>{data.runningLow}</span>
+            )}
+          </button>
         </div>
+        {lowOnly && (
+          <p className="border-b border-border bg-surface/50 px-4 py-2.5 text-xs text-muted-foreground">
+            Your products with a size or colour sold out or at {LOW_STOCK_AT} or fewer, so you know what to buy in. Demo products aren&apos;t included: their stock is only for show.
+          </p>
+        )}
 
         {load.status === "error" ? (
           <div className="grid place-items-center gap-3 px-6 py-14 text-center">
@@ -162,8 +184,24 @@ export function ProductsView() {
           </ul>
         ) : data.products.length === 0 ? (
           <EmptyState
-            title={q ? "No products match your search" : tab === "ALL" ? "No products yet" : `No ${productStatusLabel(tab).toLowerCase()} products`}
-            description={q ? "Try part of the product name or its SKU." : tab === "ALL" ? "Use “Add product” to add your first one." : undefined}
+            title={
+              q
+                ? "No products match your search"
+                : lowOnly
+                  ? "Nothing is running low"
+                  : tab === "ALL"
+                    ? "No products yet"
+                    : `No ${productStatusLabel(tab).toLowerCase()} products`
+            }
+            description={
+              q
+                ? "Try part of the product name or its SKU."
+                : lowOnly
+                  ? `None of these products have a size or colour sold out or at ${LOW_STOCK_AT} or fewer.`
+                  : tab === "ALL"
+                    ? "Use “Add product” to add your first one."
+                    : undefined
+            }
           />
         ) : (
           <div aria-busy={stale} className={cn("transition-opacity", stale && "opacity-60")}>

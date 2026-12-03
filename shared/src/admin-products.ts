@@ -113,6 +113,11 @@ export type UpdateStockInput = z.input<typeof updateStockSchema>;
 export const listProductsQuerySchema = z.object({
   status: z.enum(PRODUCT_AVAILABILITIES).optional(),
   q: z.string().trim().max(60).optional(),
+  /**
+   * "low": only the store's own products with a size or colour sold out or at LOW_STOCK_AT or
+   * fewer. Demo products are left out: their stock is staged, not real.
+   */
+  stock: z.enum(["low"]).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;
@@ -142,8 +147,10 @@ export type AdminProductList = {
   page: number;
   pageSize: number;
   total: number;
-  /** Products per status (and ALL) for the tabs: respects the search, ignores the status filter. */
+  /** Products per status (and ALL) for the tabs: respects the search and stock filter, ignores the status filter. */
   counts: Record<ProductAvailability | "ALL", number>;
+  /** Products running low (as `stock: "low"`) within the current status and search, for the filter button. */
+  runningLow: number;
 };
 
 /** Full product for the edit form. */

@@ -55,25 +55,36 @@ function toAdminProduct(record: ProductRecord): AdminProduct {
   return { ...toProductSummary(record), seo, updatedAt: toAdminSummary(record).updatedAt };
 }
 
+/**
+ * The store's own products with a size or colour sold out or at LOW_STOCK_AT or fewer.
+ * Demo products are left out: their stock is staged ("only 2 left" on edge sizes), not real.
+ * Used by the product list's "Running low" filter and the dashboard, so both always agree.
+ */
+export const RUNNING_LOW = { source: { $ne: "DEMO" as const }, variants: { $elemMatch: { stock: { $lte: LOW_STOCK_AT } } } };
+
 /** Admin list: every product (drafts and archived too), newest first, with counts per status for the tabs. */
 export async function listProducts(query: z.output<typeof listProductsQuerySchema>): Promise<AdminProductList> {
   const search = searchFilter(query.q);
-  const filter = { ...search, ...(query.status ? { availability: query.status } : {}) };
-  const [records, total, grouped] = await Promise.all([
+  const status = query.status ? { availability: query.status } : {};
+  // The tab counts respect the search and the stock filter; the "Running low" count respects the search and the tab.
+  const base = { ...search, ...(query.stock === "low" ? RUNNING_LOW : {}) };
+  const filter = { ...base, ...status };
+  const [records, total, grouped, runningLow] = await Promise.all([
     Product.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .skip((query.page - 1) * ADMIN_PRODUCTS_PAGE_SIZE)
       .limit(ADMIN_PRODUCTS_PAGE_SIZE)
       .lean<ProductRecord[]>(),
     Product.countDocuments(filter),
-    Product.aggregate<{ _id: ProductAvailability; n: number }>([{ $match: search }, { $group: { _id: "$availability", n: { $sum: 1 } } }]),
+    Product.aggregate<{ _id: ProductAvailability; n: number }>([{ $match: base }, { $group: { _id: "$availability", n: { $sum: 1 } } }]),
+    Product.countDocuments({ ...search, ...status, ...RUNNING_LOW }),
   ]);
   const counts = Object.fromEntries([...PRODUCT_AVAILABILITIES.map((s) => [s, 0]), ["ALL", 0]]) as AdminProductList["counts"];
   for (const { _id, n } of grouped) {
     counts[_id] = n;
     counts.ALL += n;
   }
-  return { products: records.map(toAdminSummary), page: query.page, pageSize: ADMIN_PRODUCTS_PAGE_SIZE, total, counts };
+  return { products: records.map(toAdminSummary), page: query.page, pageSize: ADMIN_PRODUCTS_PAGE_SIZE, total, counts, runningLow };
 }
 
 async function findRecord(id: string): Promise<ProductRecord> {

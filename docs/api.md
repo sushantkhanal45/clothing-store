@@ -72,13 +72,28 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 - **History:** every change is recorded with the time, the admin's name and the optional note.
 - **Main button:** `nextOrderStatus(status)` gives the usual next step, for the admin screen's main button.
 
+## Admin customers
+
+Signed-in admins only.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/customers?q=&sort=&page=` | Everyone who has ordered, 20 per page. `sort` is `recent` (latest order first, the default), `spent` or `orders`. `q` matches any name they ordered under, or phone digits. Returns `{ customers, page, pageSize, total, summary }`. |
+
+How customers are worked out (`server/src/modules/customers/admin-customer.service.ts`):
+- **One per phone number:** checkout has no accounts, so the phone number is the customer.
+- **Name and district:** from their latest order, so a new spelling or a move shows up.
+- **Orders and spent:** cancelled orders are left out; `cancelled` counts them. Someone whose only order was cancelled is still listed.
+- **Summary:** all customers and how many ordered more than once, ignoring the search.
+- **Cost:** it reads every order on each request, which is fine for one shop's orders.
+
 ## Admin products
 
 Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/products?status=&q=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. Returns `{ products, page, pageSize, total, counts }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs. |
+| GET | `/admin/products?status=&q=&stock=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. `stock=low` keeps only the store's own products with a size or colour sold out or at 2 or fewer (demo products are left out: their stock is staged); the dashboard's restock list uses the same rule. Returns `{ products, page, pageSize, total, counts, runningLow }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs; `runningLow` is how many products `stock=low` would show. |
 | POST | `/admin/products` | Add a product (body below). `201` with `{ product }`. |
 | GET | `/admin/products/:id` | One product for the edit form. `404` if not found. |
 | PUT | `/admin/products/:id` | Save the edit form (same body). |
@@ -203,5 +218,6 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - two shoppers buying the last item at the same moment;
 - admin orders;
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
+- admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
 - admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
 - admin products (adding, editing without losing units sold meanwhile, quick stock changes).

@@ -6,6 +6,7 @@ export function listProducts(query: ListProductsQuery, signal?: AbortSignal): Pr
   const params = new URLSearchParams();
   if (query.status) params.set("status", query.status);
   if (query.q) params.set("q", query.q);
+  if (query.stock) params.set("stock", query.stock);
   if (query.page && Number(query.page) > 1) params.set("page", String(query.page));
   return adminRequest<AdminProductList>(`/products${params.size ? `?${params}` : ""}`, { signal });
 }

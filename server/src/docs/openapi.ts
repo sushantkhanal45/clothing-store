@@ -10,6 +10,7 @@
  */
 import {
   createOrderSchema,
+  CUSTOMER_SORTS,
   DASHBOARD_RANGES,
   IDEMPOTENCY_HEADER,
   ORDER_STATUSES,
@@ -71,6 +72,7 @@ export function buildOpenApiDocument() {
       { name: "Admin auth", description: "Admin sign-in, sign-out and current admin." },
       { name: "Admin dashboard", description: "Sales for the last 7 or 30 days, orders waiting and products running low (signed-in admins only)." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
+      { name: "Admin customers", description: "Everyone who has ordered, one per phone number, worked out from the orders (signed-in admins only)." },
       { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
       { name: "Admin settings", description: "Store details, social links and switches such as hiding the demo products (signed-in admins only)." },
     ],
@@ -294,15 +296,44 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/customers": {
+        get: {
+          tags: ["Admin customers"],
+          summary: "List customers",
+          description:
+            "Checkout has no accounts, so a customer is everyone who ordered with the same phone number. Name and district are from their latest order. " +
+            "`orders` and `spent` leave out cancelled orders (`cancelled` counts those). 20 per page. `summary` covers all customers, ignoring `q`.",
+          security: [{ adminSession: [] }],
+          parameters: [
+            { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Any name they ordered under, or phone digits (3 or more).", example: "sita" },
+            { name: "sort", in: "query", required: false, schema: { type: "string", enum: [...CUSTOMER_SORTS], default: "recent" }, description: "Latest order, most spent or most orders first." },
+            { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
+          ],
+          responses: {
+            "200": { description: "One page of customers.", content: json(ref("AdminCustomerList")) },
+            "400": errorResponse("Unknown sort or bad page."),
+            "401": errorResponse("Not signed in.", { code: "UNAUTHORIZED", message: "Please log in to continue" }),
+          },
+        },
+      },
       "/admin/products": {
         get: {
           tags: ["Admin products"],
           summary: "List products",
-          description: "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` but ignores `status`.",
+          description:
+            "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` and `stock` but ignores `status`. " +
+            "`runningLow` is how many products the Running low filter would show for the current `status` and `q`.",
           security: [{ adminSession: [] }],
           parameters: [
             { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
             { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU.", example: "linen" },
+            {
+              name: "stock",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["low"] },
+              description: "`low`: only the store's own products with a size or colour sold out or at 2 or fewer. Demo products are left out (their stock is staged).",
+            },
             { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
           ],
           responses: {
@@ -594,6 +625,37 @@ export function buildOpenApiDocument() {
             pageSize: { type: "integer" },
             total: { type: "integer" },
             counts: { type: "object", additionalProperties: { type: "integer" }, example: { ALL: 31, ACTIVE: 28, COMING_SOON: 1, OUT_OF_STOCK: 0, DRAFT: 2, ARCHIVED: 0 } },
+            runningLow: { type: "integer", description: "Products the Running low filter would show for the current status and search." },
+          },
+        },
+        AdminCustomerList: {
+          type: "object",
+          properties: {
+            customers: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  phone: { type: "string", example: "9841234567" },
+                  name: { type: "string", description: "From their latest order." },
+                  district: { type: "string", description: "From their latest order." },
+                  orders: { type: "integer", description: "Orders that weren't cancelled." },
+                  cancelled: { type: "integer" },
+                  spent: { type: "integer", description: "Totals of the orders that weren't cancelled, delivery included." },
+                  firstOrderAt: { type: "string", format: "date-time" },
+                  lastOrderAt: { type: "string", format: "date-time" },
+                  lastOrderNumber: { type: "string", example: "CS-261203-0002" },
+                },
+              },
+            },
+            page: { type: "integer" },
+            pageSize: { type: "integer", example: 20 },
+            total: { type: "integer", description: "Customers matching the search." },
+            summary: {
+              type: "object",
+              description: "All customers, ignoring the search.",
+              properties: { customers: { type: "integer" }, returning: { type: "integer", description: "Customers with 2 or more orders." } },
+            },
           },
         },
         AdminProduct: {

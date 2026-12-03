@@ -246,7 +246,7 @@ function NeedsAttention({ data, className }: { data: AdminDashboard; className?:
               ))}
             </ul>
             {more > 0 && (
-              <Link href={ADMIN_ROUTES.products} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-4">
+              <Link href={`${ADMIN_ROUTES.products}?status=ACTIVE&stock=low`} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-4">
                 {more} more {more === 1 ? "product needs" : "products need"} stock <ChevronRight className="size-3.5" />
               </Link>
             )}
