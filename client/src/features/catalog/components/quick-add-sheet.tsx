@@ -46,7 +46,7 @@ export function QuickAddSheet({ product }: QuickAddSheetProps) {
           setOpen(true);
         }}
         aria-label={`Add ${product.name} to cart`}
-        className="absolute right-2 bottom-2 z-20 grid size-9 place-items-center rounded-full bg-background/95 text-foreground shadow-sm ring-1 ring-black/5 backdrop-blur-sm active:scale-95 [@media(hover:hover)]:lg:hidden"
+        className="glass absolute right-2 bottom-2 z-20 grid size-9 place-items-center rounded-full text-foreground active:scale-95 [@media(hover:hover)]:lg:hidden"
       >
         <ShoppingBag className="size-4" strokeWidth={1.9} />
       </button>

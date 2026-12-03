@@ -11,6 +11,7 @@
 - [2026-11-30](progress-log/2026-11-30.md): Project setup, design foundation, homepage, search island, shop, full storefront UI, products and orders API
 - [2026-12-01](progress-log/2026-12-01.md): Clearer behaviour when the database is unreachable (API retries, storefront error page), light search, offers carousel, admin build fix
 - [2026-12-02](progress-log/2026-12-02.md): Admin sign-in connected and admin pages protected, Swagger API docs, admin orders, demo products switch, products and stock admin, store details and social links; homepage hero carousel, deals filter, GSAP and smooth scrolling, desktop search panel
+- [2026-12-03](progress-log/2026-12-03.md): Admin dashboard with real numbers: sales for 7 or 30 days in Nepal time, orders to handle, products running low, best sellers, recent orders
 
 ## Writing a new entry
 

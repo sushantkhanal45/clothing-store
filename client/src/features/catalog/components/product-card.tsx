@@ -43,8 +43,24 @@ export function ProductCard({
   const badges = badgesFor(product);
 
   return (
-    <article className={cn("group relative flex flex-col", className)}>
-      <div className="relative aspect-[3/4] overflow-hidden bg-surface">
+    <article
+      className={cn(
+        "group glass-card flex flex-col p-1.5 transition-[translate] duration-300 ease-out sm:p-2 [@media(hover:hover)]:hover:-translate-y-1",
+        className,
+      )}
+    >
+      {/* The glass's colour: the photo, heavily blurred, seen through the frosted card.
+          It thins out behind the text so names and sale prices keep their contrast. */}
+      {primary && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] opacity-30 [mask-image:linear-gradient(to_bottom,#000_45%,rgb(0_0_0/0.45))]"
+        >
+          <ProductMedia image={{ ...primary, alt: "" }} sizes="64px" className="scale-125 blur-2xl" />
+        </div>
+      )}
+
+      <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-surface">
         {primary && (
           <ProductMedia
             image={primary}
@@ -62,7 +78,7 @@ export function ProductCard({
         )}
 
         {!orderable && product.availability === "OUT_OF_STOCK" && (
-          <div className="absolute inset-x-0 bottom-0 bg-background/85 py-2 text-center text-2xs font-bold tracking-[0.12em] text-muted-foreground uppercase backdrop-blur-sm">
+          <div className="glass absolute inset-x-0 bottom-0 py-2 text-center text-2xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
             Out of stock
           </div>
         )}
@@ -86,10 +102,10 @@ export function ProductCard({
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-1.5 pt-3">
+      <div className="flex flex-1 flex-col gap-1.5 px-1 pt-3 pb-1.5">
         <ColourSwatches colours={product.colours} />
         <h3 className="line-clamp-2 text-[0.8125rem] leading-snug font-medium text-foreground sm:text-sm">
-          <Link href={href} className="after:absolute after:inset-0 after:z-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring">
+          <Link href={href} className="after:absolute after:inset-0 after:z-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring">
             {product.name}
           </Link>
         </h3>
@@ -101,11 +117,13 @@ export function ProductCard({
 
 export function ProductCardSkeleton() {
   return (
-    <div className="flex flex-col" aria-hidden="true">
-      <div className="aspect-[3/4] animate-pulse bg-surface" />
-      <div className="mt-3 h-3 w-16 animate-pulse bg-surface" />
-      <div className="mt-2 h-3.5 w-3/4 animate-pulse bg-surface" />
-      <div className="mt-2 h-3.5 w-1/3 animate-pulse bg-surface" />
+    <div className="glass-card flex flex-col p-1.5 sm:p-2" aria-hidden="true">
+      <div className="aspect-[3/4] animate-pulse rounded-xl bg-surface" />
+      <div className="px-1 pt-3 pb-1.5">
+        <div className="h-3 w-16 animate-pulse rounded-full bg-surface" />
+        <div className="mt-2 h-3.5 w-3/4 animate-pulse rounded-full bg-surface" />
+        <div className="mt-2 h-3.5 w-1/3 animate-pulse rounded-full bg-surface" />
+      </div>
     </div>
   );
 }

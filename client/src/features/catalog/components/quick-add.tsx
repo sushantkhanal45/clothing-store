@@ -11,7 +11,7 @@ export function QuickAdd({ product }: { product: QuickAddProduct }) {
   return (
     <div
       className={cn(
-        "absolute inset-x-2 bottom-2 z-20 hidden translate-y-2 bg-background/95 p-2.5 opacity-0 shadow-[0_1px_0_var(--border)] backdrop-blur-sm transition duration-200",
+        "glass absolute inset-x-2 bottom-2 z-20 hidden translate-y-2 rounded-lg p-2.5 opacity-0 transition duration-200",
         "[@media(hover:hover)]:lg:block group-hover:translate-y-0 group-hover:opacity-100 focus-within:translate-y-0 focus-within:opacity-100",
       )}
     >

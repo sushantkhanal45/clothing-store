@@ -107,6 +107,8 @@
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
+  /* Product cards are the one rounded, glassy surface (see glass-card below). */
+  --radius-card: 1.125rem;
 }
 
 @theme {
@@ -219,6 +221,67 @@
 
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---- Glass ----
+   Frosted glass, kept mostly opaque so cards read cleanly on a white page.
+   The card's colour comes from what sits under it (ProductCard puts a blurred copy
+   of the product photo there); the rim, sheen and shadow make it read as glass. */
+@utility glass-card {
+  position: relative;
+  isolation: isolate; /* keeps the -z layers (tint, rim, sheen) inside the card */
+  border-radius: var(--radius-card);
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.97), rgb(248 246 243 / 0.94));
+  box-shadow:
+    0 1px 2px rgb(25 25 25 / 0.05),
+    0 14px 34px -16px rgb(25 25 25 / 0.24);
+
+  /* Rim: bright where the light hits (top-left and bottom-right), faint on the shaded edges. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      150deg,
+      rgb(255 255 255 / 1),
+      rgb(255 255 255 / 0.35) 30%,
+      rgb(25 25 25 / 0.08) 60%,
+      rgb(255 255 255 / 0.85)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  /* Sheen across the upper glass and a soft inner glow along the edges. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(170deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 40%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.95),
+      inset 0 0 16px rgb(255 255 255 / 0.6);
+    pointer-events: none;
+  }
+}
+
+/* Small glass controls over photos (wishlist heart, quick-add bag, hover panel).
+   Here the blur does real work: the photo shows through, softened. */
+@utility glass {
+  background: rgb(255 255 255 / 0.68);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 0 0 1px rgb(255 255 255 / 0.4),
+    0 6px 16px -6px rgb(25 25 25 / 0.25);
 }
 
 /* ---- Smooth scrolling (Lenis; see components/motion/smooth-scroll.tsx) ---- */

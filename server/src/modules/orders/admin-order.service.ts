@@ -7,6 +7,7 @@ import {
   updateOrderStatusSchema,
   type AdminOrder,
   type AdminOrderList,
+  type AdminOrderSummary,
   type OrderStatus,
 } from "@clothing-store/shared";
 import mongoose from "mongoose";
@@ -33,6 +34,21 @@ function searchFilter(q: string | undefined): Record<string, unknown> {
   };
 }
 
+/** One row of the order list (also the dashboard's recent orders). */
+export function toOrderSummary(record: OrderRecord): AdminOrderSummary {
+  return {
+    orderNumber: record.orderNumber,
+    status: record.status,
+    placedAt: record.createdAt.toISOString(),
+    customerName: record.customer!.fullName,
+    phone: record.customer!.phone,
+    district: record.customer!.district,
+    itemCount: record.items.reduce((sum, item) => sum + item.quantity, 0),
+    total: record.total,
+    paymentMethod: record.paymentMethod,
+  };
+}
+
 /** Newest first, 20 per page, with counts per status for the tabs. */
 export async function listOrders(query: z.output<typeof listOrdersQuerySchema>): Promise<AdminOrderList> {
   const search = searchFilter(query.q);
@@ -55,17 +71,7 @@ export async function listOrders(query: z.output<typeof listOrdersQuerySchema>):
   }
 
   return {
-    orders: records.map((record) => ({
-      orderNumber: record.orderNumber,
-      status: record.status,
-      placedAt: record.createdAt.toISOString(),
-      customerName: record.customer!.fullName,
-      phone: record.customer!.phone,
-      district: record.customer!.district,
-      itemCount: record.items.reduce((sum, item) => sum + item.quantity, 0),
-      total: record.total,
-      paymentMethod: record.paymentMethod,
-    })),
+    orders: records.map(toOrderSummary),
     page: query.page,
     pageSize: ADMIN_ORDERS_PAGE_SIZE,
     total,

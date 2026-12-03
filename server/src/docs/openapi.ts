@@ -10,6 +10,7 @@
  */
 import {
   createOrderSchema,
+  DASHBOARD_RANGES,
   IDEMPOTENCY_HEADER,
   ORDER_STATUSES,
   PRODUCT_AVAILABILITIES,
@@ -33,6 +34,9 @@ const errorResponse = (description: string, example?: { code: string; message: s
   description,
   content: json(ref("Error"), example ? { error: example } : undefined),
 });
+
+/** Sales, orders, average order and new customers for one period (dashboard). */
+const TOTALS = { type: "object", properties: { sales: { type: "integer" }, orders: { type: "integer" }, averageOrder: { type: "integer" }, newCustomers: { type: "integer" } } };
 
 const orderNumberParameter = {
   name: "orderNumber",
@@ -65,6 +69,7 @@ export function buildOpenApiDocument() {
       { name: "Store", description: "The store's name, contact details and social links, as saved in the admin." },
       { name: "Orders", description: "Guest checkout." },
       { name: "Admin auth", description: "Admin sign-in, sign-out and current admin." },
+      { name: "Admin dashboard", description: "Sales for the last 7 or 30 days, orders waiting and products running low (signed-in admins only)." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
       { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
       { name: "Admin settings", description: "Store details, social links and switches such as hiding the demo products (signed-in admins only)." },
@@ -214,6 +219,25 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/dashboard": {
+        get: {
+          tags: ["Admin dashboard"],
+          summary: "Dashboard numbers",
+          description:
+            "Sales per day for the last 7 or 30 days in Nepal time (today so far included), compared with the same stretch just before, up to the same time of day. " +
+            "Sales are order totals including delivery; cancelled orders are left out. A new customer is a phone number whose first order falls in the period. " +
+            "Also: orders still to handle, the store's own products with a size or colour sold out or low (demo products left out), best sellers and the newest orders.",
+          security: [{ adminSession: [] }],
+          parameters: [
+            { name: "range", in: "query", required: false, schema: { type: "string", enum: [...DASHBOARD_RANGES], default: "7d" }, description: "How many days to look back over." },
+          ],
+          responses: {
+            "200": { description: "The dashboard.", content: json(ref("AdminDashboard")) },
+            "400": errorResponse("Unknown range."),
+            "401": errorResponse("Not signed in.", { code: "UNAUTHORIZED", message: "Please log in to continue" }),
+          },
+        },
+      },
       "/admin/orders": {
         get: {
           tags: ["Admin orders"],
@@ -484,6 +508,49 @@ export function buildOpenApiDocument() {
             quantity: { type: "integer" },
             unitPrice: { type: "number", description: "The price charged (the server's price)." },
             image: ref("ProductImage"),
+          },
+        },
+        AdminDashboard: {
+          type: "object",
+          properties: {
+            range: { type: "string", enum: [...DASHBOARD_RANGES] },
+            today: { type: "string", format: "date", description: "Today's date in Nepal (the last of `days`)." },
+            days: {
+              type: "array",
+              description: "Every day in the range, oldest first, including days without orders.",
+              items: { type: "object", properties: { date: { type: "string", format: "date" }, sales: { type: "integer" }, orders: { type: "integer" } } },
+            },
+            totals: TOTALS,
+            previous: { ...TOTALS, description: "The same stretch just before, up to the same time of day." },
+            waiting: { type: "object", description: "Orders still to handle, whenever placed.", properties: { PENDING: { type: "integer" }, CONFIRMED: { type: "integer" }, SHIPPED: { type: "integer" } } },
+            restock: { type: "array", description: "Up to 5 products, sold-out sizes first.", items: ref("AdminProductSummary") },
+            restockTotal: { type: "integer", description: "Products needing stock in all." },
+            topProducts: {
+              type: "array",
+              description: "Up to 5 best sellers in the range, by units.",
+              items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, image: ref("ProductImage"), unitsSold: { type: "integer" }, sales: { type: "integer" } } },
+            },
+            recentOrders: { type: "array", description: "The 5 newest orders, any status.", items: ref("AdminOrderSummary") },
+          },
+          example: {
+            range: "7d",
+            today: "2026-12-03",
+            days: [
+              { date: "2026-11-27", sales: 2100, orders: 1 },
+              { date: "2026-11-28", sales: 0, orders: 0 },
+              { date: "2026-11-29", sales: 5350, orders: 2 },
+              { date: "2026-11-30", sales: 1600, orders: 1 },
+              { date: "2026-12-01", sales: 0, orders: 0 },
+              { date: "2026-12-02", sales: 3200, orders: 2 },
+              { date: "2026-12-03", sales: 1100, orders: 1 },
+            ],
+            totals: { sales: 13350, orders: 7, averageOrder: 1907, newCustomers: 5 },
+            previous: { sales: 9800, orders: 5, averageOrder: 1960, newCustomers: 4 },
+            waiting: { PENDING: 2, CONFIRMED: 1, SHIPPED: 3 },
+            restock: [],
+            restockTotal: 0,
+            topProducts: [{ id: "6650f1c2a1b2c3d4e5f60718", name: "Linen Shirt", unitsSold: 4, sales: 6000 }],
+            recentOrders: [],
           },
         },
         AdminOrderSummary: {

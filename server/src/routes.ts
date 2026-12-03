@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { requireDatabase } from "./core/middleware/require-database.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { adminDashboardRouter } from "./modules/dashboard/admin-dashboard.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { adminOrderRouter } from "./modules/orders/admin-order.routes.js";
 import { orderRouter } from "./modules/orders/order.routes.js";
@@ -26,6 +27,9 @@ apiV1Router.use("/orders", requireDatabase, orderRouter);
 
 // Admin authentication requires an available database.
 apiV1Router.use("/admin/auth", requireDatabase, authRouter);
+
+// The admin home page: sales, orders to handle and stock to top up (signed-in admins only).
+apiV1Router.use("/admin/dashboard", requireDatabase, adminDashboardRouter);
 
 // Admin order management (signed-in admins only).
 apiV1Router.use("/admin/orders", requireDatabase, adminOrderRouter);

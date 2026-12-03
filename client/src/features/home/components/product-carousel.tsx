@@ -45,7 +45,9 @@ export function ProductCarousel({ label, children }: { label: string; children: 
         ref={scroller}
         data-reveal="stagger"
         onScroll={update}
-        className="scroll-row -mx-4 scroll-px-4 gap-3 px-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-5 lg:px-0"
+        // The vertical (and desktop side) padding leaves room for the cards' glass shadow and hover lift,
+        // which the scroller would otherwise clip; the matching negative margins keep the layout unchanged.
+        className="scroll-row -mx-4 -mt-2 -mb-8 scroll-px-4 gap-3 px-4 pt-2 pb-8 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-5 lg:scroll-px-5 lg:gap-5 lg:px-5"
       >
         {Children.map(children, (child) => (
           <li className="w-[46%] shrink-0 sm:w-[31%] lg:w-[calc((100%-3*1.25rem)/4)]">{child}</li>
