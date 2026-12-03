@@ -36,6 +36,12 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 
 The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
 
+**Signing in** (`POST /admin/auth/login`, body `{ email, password }`):
+- Sets the `store_admin_token` cookie: HttpOnly, SameSite=Strict, path `/api/v1`.
+- The sign-in and the cookie both last `JWT_EXPIRES_IN` from `server/.env` (`1d` by default; `30m`, `12h` and so on also work). The value is checked when the server starts.
+- 10 wrong passwords per 15 minutes from one IP, then `429 TOO_MANY_REQUESTS` until the 15 minutes are up. Successful sign-ins don't count, so an admin signing in on several devices is never locked out.
+- `POST /admin/auth/logout` clears the cookie; `GET /admin/auth/me` returns the signed-in admin.
+
 ## Admin dashboard
 
 Signed-in admins only, like every admin endpoint.
@@ -175,7 +181,7 @@ In the admin, delivery and payment are **Settings › Delivery & payment**. Unti
 **Changing the password** (`POST /admin/auth/password`, body `{ currentPassword, newPassword }`, rules in `changePasswordSchema` in `shared/src/admin-settings.ts`):
 - The new password must be 12 to 128 characters and differ from the current one. A wrong current password is a `400` naming `currentPassword` (not a `401`, so the admin stays signed in).
 - **Other devices are signed out at once.** Each admin has a session version, carried in the sign-in cookie; changing the password raises it, so older sign-ins get `401 "Your password was changed. Please sign in again."` The device that changed it gets a renewed cookie and stays signed in.
-- Limited to 10 attempts per 15 minutes per IP, like signing in.
+- Limited to 10 attempts per 15 minutes per IP (here successful changes count too).
 - In the admin it's **Settings › Account**.
 
 ## Placing an order

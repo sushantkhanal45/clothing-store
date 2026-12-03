@@ -258,7 +258,7 @@ export function buildOpenApiDocument() {
         post: {
           tags: ["Admin auth"],
           summary: "Sign in",
-          description: "On success, sets the `store_admin_token` cookie (HttpOnly, SameSite=Strict, path /api/v1). Limited to 10 attempts per 15 minutes per IP.",
+          description: "On success, sets the `store_admin_token` cookie (HttpOnly, SameSite=Strict, path /api/v1). The sign-in and the cookie last `JWT_EXPIRES_IN` (1 day by default). Limited to 10 wrong passwords per 15 minutes per IP; successful sign-ins don't count.",
           requestBody: { required: true, content: json(fromZod(loginSchema), { email: "admin@example.com", password: "your-password" }) },
           responses: {
             "200": {
