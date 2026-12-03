@@ -5,13 +5,14 @@
 | [Progress log](progress-log/) | What was built each day, decisions made, and what's next. One file per day, named `YYYY-MM-DD.md`. |
 | [Image credits](image-credits.md) | Source and licence of every demo photo in `client/public/images/`. |
 | [API](api.md) | The Express API's public endpoints (products, orders), how an order is created, and error codes. |
+| [Status report, 3 December 2026](status-report-2026-12-03.docx) | Word file: how complete the frontend and backend are, what's left in priority order, open decisions and risks. |
 
 ## Progress log entries
 
 - [2026-11-30](progress-log/2026-11-30.md): Project setup, design foundation, homepage, search island, shop, full storefront UI, products and orders API
 - [2026-12-01](progress-log/2026-12-01.md): Clearer behaviour when the database is unreachable (API retries, storefront error page), light search, offers carousel, admin build fix
 - [2026-12-02](progress-log/2026-12-02.md): Admin sign-in connected and admin pages protected, Swagger API docs, admin orders, demo products switch, products and stock admin, store details and social links; homepage hero carousel, deals filter, GSAP and smooth scrolling, desktop search panel
-- [2026-12-03](progress-log/2026-12-03.md): Admin dashboard with real numbers: sales for 7 or 30 days in Nepal time, orders to handle, products running low, best sellers, recent orders
+- [2026-12-03](progress-log/2026-12-03.md): Admin dashboard with real numbers: sales for 7 or 30 days in Nepal time, orders to handle, products running low, best sellers, recent orders; customers from orders, Running low filter, glass product cards, status report
 
 ## Writing a new entry
 
