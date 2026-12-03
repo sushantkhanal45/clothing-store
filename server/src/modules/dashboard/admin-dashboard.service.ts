@@ -8,7 +8,7 @@ import {
   type DashboardTotals,
 } from "@clothing-store/shared";
 import type { Types } from "mongoose";
-import { toAdminSummary } from "../products/admin-product.service.js";
+import { RUNNING_LOW, toAdminSummary } from "../products/admin-product.service.js";
 import { toProductSummary } from "../products/product.mapper.js";
 import { Product, type ProductRecord } from "../products/product.model.js";
 import { toOrderSummary } from "../orders/admin-order.service.js";
@@ -105,20 +105,18 @@ async function topProducts({ from, to }: Period): Promise<AdminDashboard["topPro
 
 /**
  * The store's own products that customers can order now, with a size or colour sold out or
- * nearly gone: sold out first. Demo products are left out: their stock is staged (edge sizes
- * show "only 2 left" on purpose), not stock anyone needs to buy in.
+ * nearly gone (RUNNING_LOW, the same as the product list's filter): sold out first.
  */
 async function restock(): Promise<Pick<AdminDashboard, "restock" | "restockTotal">> {
   const stockOf = (cond: Record<string, unknown>) => ({ $size: { $filter: { input: "$variants", cond } } });
   const [result] = await Product.aggregate<{ items: ProductRecord[]; total: { n: number }[] }>([
-    { $match: { availability: "ACTIVE", source: { $ne: "DEMO" } } },
+    { $match: { availability: "ACTIVE", ...RUNNING_LOW } },
     {
       $addFields: {
         soldOutCount: stockOf({ $eq: ["$$this.stock", 0] }),
         lowStockCount: stockOf({ $and: [{ $gt: ["$$this.stock", 0] }, { $lte: ["$$this.stock", LOW_STOCK_AT] }] }),
       },
     },
-    { $match: { $or: [{ soldOutCount: { $gt: 0 } }, { lowStockCount: { $gt: 0 } }] } },
     { $sort: { soldOutCount: -1, lowStockCount: -1, name: 1, _id: 1 } },
     { $facet: { items: [{ $limit: LIST_SIZE }], total: [{ $count: "n" }] } },
   ]);

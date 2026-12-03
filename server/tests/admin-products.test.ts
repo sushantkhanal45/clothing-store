@@ -114,6 +114,33 @@ describe("admin products API", () => {
     expect((await agent.get("/api/v1/admin/products?status=DRAFT")).body.products[0].name).toBe("Wool Coat");
   });
 
+  it("filters to the store's own products running low, with a count for the button", async () => {
+    const agent = await signedIn();
+    const low = (stocks: [number, number]) => [
+      { size: "M", colour: "Navy", stock: stocks[0] },
+      { size: "L", colour: "Navy", stock: stocks[1] },
+    ];
+    await agent.post("/api/v1/admin/products").send(form({ name: "Plenty Shirt", variants: low([5, 3]) }));
+    await agent.post("/api/v1/admin/products").send(form({ name: "Sold Out Shirt", variants: low([0, 4]) }));
+    await agent.post("/api/v1/admin/products").send(form({ name: "Last Two Coat", availability: "DRAFT", variants: low([2, 9]) }));
+    const demo = await agent.post("/api/v1/admin/products").send(form({ name: "Demo Tee", variants: low([1, 1]) }));
+    // Demo stock is staged, not real: never counted as running low.
+    await Product.updateOne({ _id: demo.body.product.id }, { $set: { source: "DEMO" } });
+
+    const all = (await agent.get("/api/v1/admin/products")).body;
+    expect(all.total).toBe(4);
+    expect(all.runningLow).toBe(2);
+
+    const lowList = (await agent.get("/api/v1/admin/products?stock=low")).body;
+    expect(lowList.products.map((p: { name: string }) => p.name).sort()).toEqual(["Last Two Coat", "Sold Out Shirt"]);
+    expect(lowList.counts).toMatchObject({ ALL: 2, ACTIVE: 1, DRAFT: 1 });
+
+    const activeLow = (await agent.get("/api/v1/admin/products?stock=low&status=ACTIVE")).body;
+    expect(activeLow.products.map((p: { name: string }) => p.name)).toEqual(["Sold Out Shirt"]);
+    expect((await agent.get("/api/v1/admin/products?status=ACTIVE")).body.runningLow).toBe(1);
+    expect((await agent.get("/api/v1/admin/products?stock=high")).status).toBe(400);
+  });
+
   it("edits a product without losing units sold meanwhile, and keeps variant ids and the address", async () => {
     const agent = await signedIn();
     const created = (await agent.post("/api/v1/admin/products").send(form())).body.product;

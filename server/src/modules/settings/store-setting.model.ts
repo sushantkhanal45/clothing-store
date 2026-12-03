@@ -1,3 +1,4 @@
+import { PAYMENT_METHOD_VALUES } from "@clothing-store/shared";
 import { model, Schema, type InferSchemaType } from "mongoose";
 
 /** The one settings document for this store (one API serves one store). */
@@ -26,9 +27,23 @@ const storeProfileSchema = new Schema(
   { _id: false },
 );
 
+/** Delivery fees and times (see deliverySettingsSchema in @clothing-store/shared). */
+const deliverySchema = new Schema(
+  {
+    insideValleyFee: { type: Number, required: true },
+    outsideValleyFee: { type: Number, required: true },
+    /** null: no free delivery. */
+    freeInsideValleyOver: { type: Number, default: null },
+    insideValleyTime: { type: String, required: true },
+    outsideValleyTime: { type: String, required: true },
+  },
+  { _id: false },
+);
+
 /**
- * Switches the store owner changes from the admin panel. Values not saved yet use the
- * schema defaults, so a fresh database behaves like before the setting existed.
+ * Settings the store owner changes from the admin panel. Values not saved yet use the
+ * defaults (here, or storeSettings in @clothing-store/shared), so a fresh database behaves
+ * like before the setting existed.
  */
 const storeSettingSchema = new Schema(
   {
@@ -37,6 +52,10 @@ const storeSettingSchema = new Schema(
     showDemoProducts: { type: Boolean, default: true },
     /** Saved store details. Missing until first saved: the shop then uses its config files. */
     profile: { type: storeProfileSchema, default: undefined },
+    /** Saved delivery settings. Missing until first saved: storeSettings.delivery is used. */
+    delivery: { type: deliverySchema, default: undefined },
+    /** Ways customers may pay. Missing until first saved: all of them. */
+    paymentMethods: { type: [String], enum: PAYMENT_METHOD_VALUES, default: undefined },
     updatedBy: {
       id: { type: Schema.Types.ObjectId, ref: "Admin" },
       name: { type: String },

@@ -1,9 +1,22 @@
 import "server-only";
-import { storeSettings } from "@clothing-store/shared";
+import { storeSettings, type DeliverySettings, type PaymentMethod } from "@clothing-store/shared";
 import { ROUTES } from "@/constants/routes";
-import type { Store } from "@/features/store/models/store.model";
+import type { Announcement, Store } from "@/features/store/models/store.model";
 import { formatNPR } from "@/lib/money";
 import { socialLinks } from "./social.config";
+
+/**
+ * Announcement bar: rotates every few seconds. Add `href` to make a message a link.
+ * The free delivery and cash on delivery messages follow the admin's Settings › Delivery & payment,
+ * and are left out while the store doesn't offer them.
+ */
+export function storeAnnouncements(delivery: DeliverySettings, paymentMethods: PaymentMethod[]): Announcement[] {
+  return [
+    ...(delivery.freeInsideValleyOver === null ? [] : [{ text: `Free delivery in Kathmandu Valley over ${formatNPR(delivery.freeInsideValleyOver)}` }]),
+    ...(paymentMethods.includes("cod") ? [{ text: "Cash on delivery available across Nepal" }] : []),
+    { text: "Order on WhatsApp: we reply within minutes" },
+  ];
+}
 
 /**
  * CLIENT SETTINGS: edit this file when setting up a new client.
@@ -15,12 +28,7 @@ import { socialLinks } from "./social.config";
 export const storeConfig: Store = {
   name: "Clothing Store",
   tagline: "Everyday fashion, made for Kathmandu.",
-  // Announcement bar: rotates every few seconds. Add `href` to make a message a link.
-  announcements: [
-    { text: `Free delivery in Kathmandu Valley over ${formatNPR(storeSettings.delivery.freeInsideValleyOver)}` },
-    { text: "Cash on delivery available across Nepal" },
-    { text: "Order on WhatsApp: we reply within minutes" },
-  ],
+  announcements: storeAnnouncements(storeSettings.delivery, storeSettings.paymentMethods),
   popularSearches: ["Kurta set", "Jeans", "Hoodie", "Linen shirt", "Sneakers", "Festive"],
   social: socialLinks, // edit in ./social.config.ts
   contact: {
@@ -30,7 +38,9 @@ export const storeConfig: Store = {
     hours: "Sunday to Friday, 10 am to 7 pm",
     mapUrl: "https://www.google.com/maps/search/?api=1&query=Kathmandu%2C+Nepal",
   },
-  delivery: storeSettings.delivery, // fees and order prefix: shared/src/store-settings.ts
+  // Starting delivery fees and ways to pay (shared/src/store-settings.ts), until the owner saves their own in Settings.
+  delivery: storeSettings.delivery,
+  paymentMethods: storeSettings.paymentMethods,
   navigation: [
     { label: "New Arrivals", href: ROUTES.collection("new-arrivals") },
     {

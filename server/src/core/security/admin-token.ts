@@ -10,6 +10,8 @@ const TOKEN_AUDIENCE = "clothing-store-admin";
 interface AdminTokenPayload {
   sub: string;
   email: string;
+  /** The admin's session version when signing in. Changing the password raises it, ending older sign-ins. Missing in tokens from before it existed: 0. */
+  ver?: number;
   iss: string;
   aud: string;
   iat: number;
@@ -77,6 +79,7 @@ function sign(value: string): string {
 export function createAdminToken(admin: {
   id: string;
   email: string;
+  sessionVersion: number;
 }): string {
   const now = Math.floor(Date.now() / 1000);
 
@@ -88,6 +91,7 @@ export function createAdminToken(admin: {
   const payload: AdminTokenPayload = {
     sub: admin.id,
     email: admin.email,
+    ver: admin.sessionVersion,
     iss: TOKEN_ISSUER,
     aud: TOKEN_AUDIENCE,
     iat: now,
@@ -142,6 +146,7 @@ export function verifyAdminToken(token: string): AdminTokenPayload | null {
       typeof decodedPayload.sub !== "string" ||
       !decodedPayload.sub ||
       typeof decodedPayload.email !== "string" ||
+      (decodedPayload.ver !== undefined && !Number.isSafeInteger(decodedPayload.ver)) ||
       decodedPayload.iss !== TOKEN_ISSUER ||
       decodedPayload.aud !== TOKEN_AUDIENCE ||
       typeof decodedPayload.exp !== "number" ||

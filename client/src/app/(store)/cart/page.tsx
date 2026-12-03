@@ -9,7 +9,7 @@ export default async function CartPage() {
   return (
     <div className="container-page pt-6 pb-16 lg:pt-10 lg:pb-24">
       <h1 className="heading-display mb-6 text-display-md lg:mb-8">Your cart</h1>
-      <CartView delivery={store.delivery} />
+      <CartView delivery={store.delivery} paymentMethods={store.paymentMethods} />
     </div>
   );
 }

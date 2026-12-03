@@ -9,11 +9,17 @@
  *   4. Open http://localhost:4000/api/docs and try it.
  */
 import {
+  changePasswordSchema,
   createOrderSchema,
+  CUSTOMER_SORTS,
   DASHBOARD_RANGES,
   IDEMPOTENCY_HEADER,
+  importProductsSchema,
+  MAX_IMPORT_PRODUCTS,
   ORDER_STATUSES,
+  PAYMENT_METHOD_VALUES,
   PRODUCT_AVAILABILITIES,
+  storeSettings,
   productInputSchema,
   updateAdminSettingsSchema,
   updateOrderStatusSchema,
@@ -34,6 +40,10 @@ const errorResponse = (description: string, example?: { code: string; message: s
   description,
   content: json(ref("Error"), example ? { error: example } : undefined),
 });
+
+const STORE_EXAMPLE = {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}};
+const DELIVERY_EXAMPLE = { insideValleyFee: 150, outsideValleyFee: 250, freeInsideValleyOver: 5000, insideValleyTime: "1 to 2 working days", outsideValleyTime: "3 to 5 working days" };
+const PAYMENT_METHODS_SCHEMA = { type: "array", items: { type: "string", enum: [...PAYMENT_METHOD_VALUES] }, description: "Ways customers may pay, in display order." };
 
 /** Sales, orders, average order and new customers for one period (dashboard). */
 const TOTALS = { type: "object", properties: { sales: { type: "integer" }, orders: { type: "integer" }, averageOrder: { type: "integer" }, newCustomers: { type: "integer" } } };
@@ -66,13 +76,14 @@ export function buildOpenApiDocument() {
     tags: [
       { name: "Health", description: "Is the API up, and is the database connected?" },
       { name: "Products", description: "Public catalogue (published products only)." },
-      { name: "Store", description: "The store's name, contact details and social links, as saved in the admin." },
+      { name: "Store", description: "The store's name, contact details, social links, delivery charges and ways to pay, as saved in the admin." },
       { name: "Orders", description: "Guest checkout." },
-      { name: "Admin auth", description: "Admin sign-in, sign-out and current admin." },
+      { name: "Admin auth", description: "Admin sign-in, sign-out, current admin and changing the password." },
       { name: "Admin dashboard", description: "Sales for the last 7 or 30 days, orders waiting and products running low (signed-in admins only)." },
       { name: "Admin orders", description: "View orders and move them through New, Confirmed, Shipped and Delivered (signed-in admins only)." },
+      { name: "Admin customers", description: "Everyone who has ordered, one per phone number, worked out from the orders (signed-in admins only)." },
       { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
-      { name: "Admin settings", description: "Store details, social links and switches such as hiding the demo products (signed-in admins only)." },
+      { name: "Admin settings", description: "Store details, social links, delivery charges, ways to pay and switches such as hiding the demo products (signed-in admins only)." },
     ],
     paths: {
       "/health": {
@@ -114,10 +125,23 @@ export function buildOpenApiDocument() {
       "/store": {
         get: {
           tags: ["Store"],
-          summary: "Store details for the shop",
-          description: "Name, tagline, contact details and social links saved in the admin (Settings). `store` is `null` until they're first saved; the shop then uses the defaults in its config files. Empty strings mean \"don't show\". The WhatsApp number is 10 digits; the shop links to https://wa.me/977<number>.",
+          summary: "Store details, delivery charges and ways to pay",
+          description: [
+            "What the shop shows and charges, as saved in the admin (Settings).",
+            "",
+            "- `store`: name, tagline, contact details and social links. `null` until they're first saved; the shop then uses the defaults in its config files. Empty strings mean \"don't show\". The WhatsApp number is 10 digits; the shop links to https://wa.me/977<number>.",
+            "- `delivery`: fees and times for Kathmandu Valley and the rest of Nepal. Valley orders at or above `freeInsideValleyOver` ship free; `null` means no free delivery. The starting values are used until the owner saves their own.",
+            "- `paymentMethods`: the ways customers may pay, in display order. All of them until the owner chooses.",
+          ].join("\n"),
           responses: {
-            "200": { description: "The saved details, or null.", content: json({ type: "object", properties: { store: { ...ref("StoreProfile"), nullable: true } } }, { store: {"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}} }) },
+            "200": {
+              description: "The store's public settings.",
+              content: json(ref("PublicStore"), {
+                store: STORE_EXAMPLE,
+                delivery: DELIVERY_EXAMPLE,
+                paymentMethods: ["cod", "esewa"],
+              }),
+            },
             "503": errorResponse("The database isn't connected."),
           },
         },
@@ -131,6 +155,8 @@ export function buildOpenApiDocument() {
             "The server re-checks the customer details, availability, stock and prices, then reserves stock and saves the order in one transaction.",
             "",
             "- `unitPrice` is the price the shopper saw. If it no longer matches, the order is refused with `409 CART_CHANGED`.",
+            "- `deliveryFee` (optional) is the delivery charge the shopper saw. If the store has changed its charges since, the order is refused with `409 DELIVERY_CHANGED` and `details.deliveryFee` gives the current one. Without it, the current charge is used.",
+            "- `paymentMethod` must be one the store currently offers (**GET /store**), or the order is refused with `409 PAYMENT_UNAVAILABLE`.",
             "- Send a new UUID in the `Idempotency-Key` header for each checkout. Repeating the same key returns the first order (`200`) instead of creating another.",
             "- Get real `productId` and `variantId` values from **GET /products**.",
             "- Limited to 20 orders per 10 minutes per IP.",
@@ -160,6 +186,7 @@ export function buildOpenApiDocument() {
                 paymentMethod: "cod",
               },
               items: [{ productId: "PASTE_PRODUCT_ID", variantId: "PASTE_VARIANT_ID", quantity: 1, unitPrice: 2450 }],
+              deliveryFee: 100,
             }),
           },
           responses: {
@@ -167,14 +194,38 @@ export function buildOpenApiDocument() {
             "200": { description: "Same Idempotency-Key as an earlier request: the first order is returned.", content: json({ type: "object", properties: { order: ref("PlacedOrder") } }) },
             "400": errorResponse("Invalid body, or a missing or invalid Idempotency-Key."),
             "409": {
-              description: "Some lines can't be ordered as sent. `details.problems` lists each one.",
-              content: json(ref("Error"), {
-                error: {
-                  code: "CART_CHANGED",
-                  message: "Some items in your cart have changed",
-                  details: { problems: [{ variantId: "…", name: "Relaxed Linen Shirt", reason: "PRICE_CHANGED", unitPrice: 2450 }] },
+              description: [
+                "Something changed since the checkout loaded. Nothing is saved and no stock is taken.",
+                "",
+                "- `CART_CHANGED`: some lines can't be ordered as sent; `details.problems` lists each one.",
+                "- `DELIVERY_CHANGED`: the delivery charge is now `details.deliveryFee`.",
+                "- `PAYMENT_UNAVAILABLE`: that way to pay is off; `details.paymentMethods` lists the ones on.",
+              ].join("\n"),
+              content: {
+                "application/json": {
+                  schema: ref("Error"),
+                  examples: {
+                    cartChanged: {
+                      summary: "A price changed",
+                      value: {
+                        error: {
+                          code: "CART_CHANGED",
+                          message: "Some items in your cart have changed",
+                          details: { problems: [{ variantId: "…", name: "Relaxed Linen Shirt", reason: "PRICE_CHANGED", unitPrice: 2450 }] },
+                        },
+                      },
+                    },
+                    deliveryChanged: {
+                      summary: "The delivery charge changed",
+                      value: { error: { code: "DELIVERY_CHANGED", message: "The delivery charge has changed", details: { deliveryFee: 150 } } },
+                    },
+                    paymentUnavailable: {
+                      summary: "That way to pay was turned off",
+                      value: { error: { code: "PAYMENT_UNAVAILABLE", message: "That way to pay isn't available any more", details: { paymentMethods: ["cod"] } } },
+                    },
+                  },
                 },
-              }),
+              },
             },
             "429": errorResponse("Too many orders from this IP.", { code: "TOO_MANY_REQUESTS", message: "Too many orders from this connection. Please wait a few minutes." }),
           },
@@ -214,7 +265,33 @@ export function buildOpenApiDocument() {
           security: [{ adminSession: [] }],
           responses: {
             "200": { description: "Signed in.", content: json({ type: "object", properties: { admin: ref("Admin") } }) },
-            "401": errorResponse("Not signed in, the session expired, or the account was disabled.", { code: "UNAUTHORIZED", message: "Please log in to continue" }),
+            "401": errorResponse("Not signed in, the session expired, the account was disabled, or the password was changed since signing in.", { code: "UNAUTHORIZED", message: "Please log in to continue" }),
+          },
+        },
+      },
+      "/admin/auth/password": {
+        post: {
+          tags: ["Admin auth"],
+          summary: "Change your password",
+          description: [
+            "Needs the current password. The new one must be 12 to 128 characters and differ from the current one.",
+            "",
+            "Every other sign-in of this admin (other browsers, phones) ends straight away; this one carries on with a renewed `store_admin_token` cookie. Limited to 10 attempts per 15 minutes per IP.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(changePasswordSchema), { currentPassword: "your-current-password", newPassword: "a long new passphrase" }) },
+          responses: {
+            "200": {
+              description: "Changed. The renewed session cookie is set.",
+              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/api/v1; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
+              content: json(
+                { type: "object", properties: { message: { type: "string" }, passwordChangedAt: { type: "string", format: "date-time" } } },
+                { message: "Password changed", passwordChangedAt: "2026-12-03T08:15:00.000Z" },
+              ),
+            },
+            "400": errorResponse("Wrong current password, or the new one is too short, too long or the same. `details` names the field, e.g. `path: [\"currentPassword\"]`."),
+            "401": errorResponse("Not signed in."),
+            "429": errorResponse("Too many attempts.", { code: "TOO_MANY_REQUESTS", message: "Too many password attempts. Please try again later." }),
           },
         },
       },
@@ -294,15 +371,44 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/customers": {
+        get: {
+          tags: ["Admin customers"],
+          summary: "List customers",
+          description:
+            "Checkout has no accounts, so a customer is everyone who ordered with the same phone number. Name and district are from their latest order. " +
+            "`orders` and `spent` leave out cancelled orders (`cancelled` counts those). 20 per page. `summary` covers all customers, ignoring `q`.",
+          security: [{ adminSession: [] }],
+          parameters: [
+            { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Any name they ordered under, or phone digits (3 or more).", example: "sita" },
+            { name: "sort", in: "query", required: false, schema: { type: "string", enum: [...CUSTOMER_SORTS], default: "recent" }, description: "Latest order, most spent or most orders first." },
+            { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
+          ],
+          responses: {
+            "200": { description: "One page of customers.", content: json(ref("AdminCustomerList")) },
+            "400": errorResponse("Unknown sort or bad page."),
+            "401": errorResponse("Not signed in.", { code: "UNAUTHORIZED", message: "Please log in to continue" }),
+          },
+        },
+      },
       "/admin/products": {
         get: {
           tags: ["Admin products"],
           summary: "List products",
-          description: "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` but ignores `status`.",
+          description:
+            "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` and `stock` but ignores `status`. " +
+            "`runningLow` is how many products the Running low filter would show for the current `status` and `q`.",
           security: [{ adminSession: [] }],
           parameters: [
             { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
             { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU.", example: "linen" },
+            {
+              name: "stock",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["low"] },
+              description: "`low`: only the store's own products with a size or colour sold out or at 2 or fewer. Demo products are left out (their stock is staged).",
+            },
             { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
           ],
           responses: {
@@ -325,6 +431,48 @@ export function buildOpenApiDocument() {
             "400": errorResponse("Something in the form is missing or invalid. `details` lists each problem with its field (`path`)."),
             "401": errorResponse("Not signed in."),
             "409": errorResponse("The SKU is already used.", { code: "CONFLICT", message: "That SKU is already used by another product. Use a different one." }),
+          },
+        },
+      },
+      "/admin/products/export": {
+        get: {
+          tags: ["Admin products"],
+          summary: "Export products (CSV)",
+          description:
+            "Every product the list would show for the same `status`, `q` and `stock` (all pages, newest first, up to 5,000), as a CSV file in the bulk import's columns (docs/product-import-template.xlsx). " +
+            "One row per size/colour; product details on each product's first row; a colour's swatch and photos on its first row. UTF-8 with a byte-order mark, so Excel reads it correctly.",
+          security: [{ adminSession: [] }],
+          parameters: [
+            { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
+            { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU." },
+            { name: "stock", in: "query", required: false, schema: { type: "string", enum: ["low"] }, description: "`low`: only products running low." },
+          ],
+          responses: {
+            "200": { description: "The CSV file (`Content-Disposition: attachment; filename=products-YYYY-MM-DD.csv`).", content: { "text/csv": { schema: { type: "string" } } } },
+            "401": errorResponse("Not signed in."),
+          },
+        },
+      },
+      "/admin/products/import": {
+        post: {
+          tags: ["Admin products"],
+          summary: "Import products in bulk",
+          description: [
+            `Adds up to ${MAX_IMPORT_PRODUCTS} new products. The admin reads the CSV in the browser (one row per size/colour, grouped by Product code) and sends each product in the product form's shape, with \`sku\` set to its Product code.`,
+            "",
+            "- Each product is checked on its own with the product form's rules; one with problems doesn't stop the others.",
+            "- A Product code the shop already uses is refused: an import never changes existing products. So is a variant `sku` that's already used.",
+            "- `dryRun: true` checks everything and saves nothing (`status: ready` means it would be imported).",
+            "- `results` are in the order sent; `issues[].path` is the form field, as in a 400 response.",
+            "- The body may be up to 10 MB (other endpoints: 1 MB).",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(fromZod(importProductsSchema), { dryRun: true, products: [{ name: "Linen Shirt", sku: "CS-MSH-001", category: { slug: "men-shirts", name: "Shirts" }, sellingPrice: 2450, images: [{ url: "https://example.com/navy.jpg", alt: "Linen Shirt, Navy", colour: "Navy" }], colours: [{ name: "Navy", hex: "#1f2a44" }], sizes: ["M"], variants: [{ size: "M", colour: "Navy", stock: 8 }], availability: "ACTIVE", flags: { newArrival: true, bestSeller: false, trending: false, featured: false, onSale: false }, tags: [], description: "", specs: [{ label: "Material", value: "100% linen" }], details: [] }] }) },
+          responses: {
+            "200": { description: "What happened to each product.", content: json(ref("ImportProductsResult")) },
+            "400": errorResponse("No products, or more than the limit."),
+            "401": errorResponse("Not signed in."),
+            "413": errorResponse("The body is over 10 MB: import in smaller files.", { code: "PAYLOAD_TOO_LARGE", message: "That's too much data to send at once." }),
           },
         },
       },
@@ -398,6 +546,10 @@ export function buildOpenApiDocument() {
             "",
             "- **showDemoProducts: false** hides the demo catalogue (products with source DEMO) from every public product endpoint, and orders for them are refused as `UNAVAILABLE`. Nothing is deleted: set it back to `true` to show them again.",
             "- **store** saves the store's name, contact details and social links together (send every field; an empty string means \"don't show\"). Links may be sent without https://, and each social link must be on its own site (an Instagram link for `instagram`, and so on). The WhatsApp number must be a Nepali mobile number and is saved as 10 digits. The shop reads them from **GET /store**.",
+            "- **delivery** saves the delivery fees and times together, in whole rupees (fees up to Rs. 5,000). `freeInsideValleyOver: null` stops free delivery. New orders are charged the new fees straight away.",
+            "- **paymentMethods** saves the ways customers may pay (at least one). Orders paid any other way are refused.",
+            "",
+            "The admin's Settings screen saves each part a moment after it's edited, so there's no Save button.",
           ].join("\n"),
           security: [{ adminSession: [] }],
           requestBody: {
@@ -407,6 +559,8 @@ export function buildOpenApiDocument() {
                 schema: fromZod(updateAdminSettingsSchema),
                 examples: {
                   hideDemos: { summary: "Hide the demo products", value: { showDemoProducts: false } },
+                  delivery: { summary: "Change the delivery charges", value: { delivery: DELIVERY_EXAMPLE } },
+                  payment: { summary: "Only cash on delivery and eSewa", value: { paymentMethods: ["cod", "esewa"] } },
                   storeDetails: { summary: "Save the store details and social links", value: { store: { ...{"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}}, social: { ...{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}, whatsapp: "+977 981-2345678", instagram: "instagram.com/himalthreads" } } } },
                 },
               },
@@ -456,7 +610,11 @@ export function buildOpenApiDocument() {
         },
         ProductImage: {
           type: "object",
-          properties: { url: { type: "string", example: "/images/products/relaxed-linen-shirt.jpg" }, alt: { type: "string" } },
+          properties: {
+            url: { type: "string", example: "/images/products/relaxed-linen-shirt.jpg" },
+            alt: { type: "string" },
+            colour: { type: "string", description: "The colour this photo shows (a `colours[].name`). Without one, the photo is for every colour.", example: "Navy" },
+          },
         },
         ProductVariant: {
           type: "object",
@@ -492,6 +650,11 @@ export function buildOpenApiDocument() {
             },
             tags: { type: "array", items: { type: "string" } },
             description: { type: "string" },
+            specs: {
+              type: "array",
+              description: "Specifications table: material, fit, care…",
+              items: { type: "object", properties: { label: { type: "string", example: "Material" }, value: { type: "string", example: "100% linen" } } },
+            },
             details: { type: "array", items: { type: "string" } },
             createdAt: { type: "string", format: "date-time" },
           },
@@ -564,7 +727,7 @@ export function buildOpenApiDocument() {
             district: { type: "string" },
             itemCount: { type: "integer" },
             total: { type: "number" },
-            paymentMethod: { type: "string", enum: ["cod", "esewa", "khalti"] },
+            paymentMethod: { type: "string", enum: [...PAYMENT_METHOD_VALUES] },
           },
         },
         AdminProductSummary: {
@@ -594,6 +757,59 @@ export function buildOpenApiDocument() {
             pageSize: { type: "integer" },
             total: { type: "integer" },
             counts: { type: "object", additionalProperties: { type: "integer" }, example: { ALL: 31, ACTIVE: 28, COMING_SOON: 1, OUT_OF_STOCK: 0, DRAFT: 2, ARCHIVED: 0 } },
+            runningLow: { type: "integer", description: "Products the Running low filter would show for the current status and search." },
+          },
+        },
+        AdminCustomerList: {
+          type: "object",
+          properties: {
+            customers: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  phone: { type: "string", example: "9841234567" },
+                  name: { type: "string", description: "From their latest order." },
+                  district: { type: "string", description: "From their latest order." },
+                  orders: { type: "integer", description: "Orders that weren't cancelled." },
+                  cancelled: { type: "integer" },
+                  spent: { type: "integer", description: "Totals of the orders that weren't cancelled, delivery included." },
+                  firstOrderAt: { type: "string", format: "date-time" },
+                  lastOrderAt: { type: "string", format: "date-time" },
+                  lastOrderNumber: { type: "string", example: "CS-261203-0002" },
+                },
+              },
+            },
+            page: { type: "integer" },
+            pageSize: { type: "integer", example: 20 },
+            total: { type: "integer", description: "Customers matching the search." },
+            summary: {
+              type: "object",
+              description: "All customers, ignoring the search.",
+              properties: { customers: { type: "integer" }, returning: { type: "integer", description: "Customers with 2 or more orders." } },
+            },
+          },
+        },
+        ImportProductsResult: {
+          type: "object",
+          properties: {
+            dryRun: { type: "boolean" },
+            created: { type: "integer" },
+            results: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  status: { type: "string", enum: ["ready", "created", "failed"] },
+                  id: { type: "string", description: "The new product's id (when created)." },
+                  issues: {
+                    type: "array",
+                    items: { type: "object", properties: { path: { type: "array", items: { type: ["string", "integer"] } }, message: { type: "string" } } },
+                  },
+                },
+              },
+              example: [{ status: "created", id: "6b0fc3ff93bfa9f46e2c7843", issues: [] }, { status: "failed", issues: [{ path: ["sku"], message: "A product with this code is already in your shop." }] }],
+            },
           },
         },
         AdminProduct: {
@@ -617,9 +833,32 @@ export function buildOpenApiDocument() {
             ownProductCount: { type: "integer", description: "Published products that aren't demo." },
             updatedAt: { type: "string", format: "date-time" },
             store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
+            delivery: ref("DeliverySettings"),
+            paymentMethods: PAYMENT_METHODS_SCHEMA,
             updatedBy: { type: "string", description: "Admin who last changed a setting." },
           },
-          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0, store: null },
+          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0, store: null, delivery: storeSettings.delivery, paymentMethods: [...PAYMENT_METHOD_VALUES] },
+        },
+        PublicStore: {
+          type: "object",
+          required: ["store", "delivery", "paymentMethods"],
+          properties: {
+            store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
+            delivery: ref("DeliverySettings"),
+            paymentMethods: PAYMENT_METHODS_SCHEMA,
+          },
+        },
+        DeliverySettings: {
+          type: "object",
+          required: ["insideValleyFee", "outsideValleyFee", "freeInsideValleyOver", "insideValleyTime", "outsideValleyTime"],
+          properties: {
+            insideValleyFee: { type: "integer", description: "Rupees, Kathmandu Valley (Kathmandu, Lalitpur, Bhaktapur)." },
+            outsideValleyFee: { type: "integer", description: "Rupees, the rest of Nepal." },
+            freeInsideValleyOver: { type: "integer", nullable: true, description: "Valley orders at or above this subtotal ship free; null means no free delivery." },
+            insideValleyTime: { type: "string" },
+            outsideValleyTime: { type: "string" },
+          },
+          example: DELIVERY_EXAMPLE,
         },
         StoreProfile: {
           type: "object",

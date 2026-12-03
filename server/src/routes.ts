@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { requireDatabase } from "./core/middleware/require-database.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { adminCustomerRouter } from "./modules/customers/admin-customer.routes.js";
 import { adminDashboardRouter } from "./modules/dashboard/admin-dashboard.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { adminOrderRouter } from "./modules/orders/admin-order.routes.js";
@@ -33,6 +34,9 @@ apiV1Router.use("/admin/dashboard", requireDatabase, adminDashboardRouter);
 
 // Admin order management (signed-in admins only).
 apiV1Router.use("/admin/orders", requireDatabase, adminOrderRouter);
+
+// Customers, worked out from the orders (signed-in admins only).
+apiV1Router.use("/admin/customers", requireDatabase, adminCustomerRouter);
 
 // Product and stock management (signed-in admins only).
 apiV1Router.use("/admin/products", requireDatabase, adminProductRouter);

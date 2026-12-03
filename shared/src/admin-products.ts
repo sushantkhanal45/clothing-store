@@ -29,6 +29,8 @@ const imageSchema = z
     alt: text(200),
     // Demo products have drawn placeholders instead of photos; kept as they are.
     art: z.object({ kind: z.string(), colour: z.string(), backdrop: z.string().optional(), view: z.enum(["front", "back"]).optional() }).optional(),
+    /** The colour this photo shows (one of the product's colour names); without one it's for every colour. */
+    colour: optionalText(40),
   })
   .refine((image) => image.url || image.art, "A photo needs a link");
 
@@ -39,6 +41,8 @@ const imageSchema = z
  */
 const variantInputSchema = z.object({
   id: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  /** Stock code for a new size/colour (bulk import); made from the product's SKU when left out. Existing ones keep theirs. */
+  sku: optionalText(40),
   size: text(20).min(1),
   colour: text(40).min(1),
   stock: z.number({ error: "Enter a number" }).int("Whole numbers only").min(0, "Can't be negative").max(100_000),
@@ -72,6 +76,10 @@ export const productInputSchema = z
       .optional()
       .transform((value) => value || undefined),
     description: text(5000),
+    specs: z
+      .array(z.object({ label: text(40).min(1, "Name each specification"), value: text(200).min(1, "Give each specification a value") }))
+      .max(30, "Up to 30 specifications")
+      .default([]),
     details: z.array(text(200)).max(20),
     seo: z.object({ title: optionalText(70), description: optionalText(170) }).optional(),
   })
@@ -91,6 +99,15 @@ export const productInputSchema = z
       }
       seen.add(key);
     }
+    const variantSkus = product.variants.flatMap((v) => (v.sku ? [v.sku.toUpperCase()] : []));
+    if (new Set(variantSkus).size !== variantSkus.length) ctx.addIssue({ code: "custom", path: ["variants"], message: "Each size/colour needs a different SKU" });
+    product.images.forEach((image, index) => {
+      if (image.colour && !colourNames.includes(image.colour.toLowerCase())) {
+        ctx.addIssue({ code: "custom", path: ["images", index, "colour"], message: `A photo is for “${image.colour}”, which isn't one of this product's colours` });
+      }
+    });
+    const specLabels = product.specs.map((s) => s.label.toLowerCase());
+    if (new Set(specLabels).size !== specLabels.length) ctx.addIssue({ code: "custom", path: ["specs"], message: "Each specification once only" });
   });
 export type ProductInput = z.input<typeof productInputSchema>;
 
@@ -113,6 +130,11 @@ export type UpdateStockInput = z.input<typeof updateStockSchema>;
 export const listProductsQuerySchema = z.object({
   status: z.enum(PRODUCT_AVAILABILITIES).optional(),
   q: z.string().trim().max(60).optional(),
+  /**
+   * "low": only the store's own products with a size or colour sold out or at LOW_STOCK_AT or
+   * fewer. Demo products are left out: their stock is staged, not real.
+   */
+  stock: z.enum(["low"]).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;
@@ -142,8 +164,10 @@ export type AdminProductList = {
   page: number;
   pageSize: number;
   total: number;
-  /** Products per status (and ALL) for the tabs: respects the search, ignores the status filter. */
+  /** Products per status (and ALL) for the tabs: respects the search and stock filter, ignores the status filter. */
   counts: Record<ProductAvailability | "ALL", number>;
+  /** Products running low (as `stock: "low"`) within the current status and search, for the filter button. */
+  runningLow: number;
 };
 
 /** Full product for the edit form. */

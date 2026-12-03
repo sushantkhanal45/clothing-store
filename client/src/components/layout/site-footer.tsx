@@ -2,18 +2,27 @@ import { MessageCircle, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
 import { WhatsAppIcon } from "@/components/icons/brand-icons";
 import { Reveal } from "@/components/motion/scroll-reveal";
+import { freeDeliveryText, offeredPaymentMethods, offersCashOnDelivery } from "@/features/store/lib/delivery-text";
 import { socialProfiles } from "@/features/store/lib/social-profiles";
 import type { Store } from "@/features/store/models/store.model";
 import { ROUTES } from "@/constants/routes";
 
-const PROMISES = [
-  { icon: Truck, title: "Valley delivery", body: "Free inside Kathmandu Valley over Rs. 3,000" },
-  { icon: ShieldCheck, title: "Cash on delivery", body: "Pay at your door, anywhere in Nepal" },
-  { icon: RotateCcw, title: "Easy exchange", body: "Size swaps within 7 days of delivery" },
-  { icon: MessageCircle, title: "Order on WhatsApp", body: "Real people, quick replies" },
-];
-
-const PAYMENT_METHODS = ["Cash on delivery", "eSewa", "Khalti", "Fonepay"];
+/** The strip above the footer. Delivery and payment follow the admin's Settings › Delivery & payment. */
+function promises({ delivery, paymentMethods }: Store) {
+  const wallets = offeredPaymentMethods(paymentMethods).filter((method) => method.value !== "cod");
+  return [
+    {
+      icon: Truck,
+      title: "Valley delivery",
+      body: freeDeliveryText(delivery) ?? `${delivery.insideValleyTime} inside Kathmandu Valley`,
+    },
+    offersCashOnDelivery(paymentMethods)
+      ? { icon: ShieldCheck, title: "Cash on delivery", body: "Pay at your door, anywhere in Nepal" }
+      : { icon: ShieldCheck, title: "Easy payment", body: `Pay with ${wallets.map((method) => method.label).join(" or ")}` },
+    { icon: RotateCcw, title: "Easy exchange", body: "Size swaps within 7 days of delivery" },
+    { icon: MessageCircle, title: "Order on WhatsApp", body: "Real people, quick replies" },
+  ];
+}
 
 export function SiteFooter({ store }: { store: Store }) {
   const columns = [
@@ -41,7 +50,7 @@ export function SiteFooter({ store }: { store: Store }) {
     <footer className="mt-auto border-t border-border">
       <div className="bg-surface">
         <Reveal as="ul" variant="stagger" className="container-page grid grid-cols-2 gap-x-4 gap-y-6 py-8 lg:grid-cols-4 lg:py-10">
-          {PROMISES.map(({ icon: Icon, title, body }) => (
+          {promises(store).map(({ icon: Icon, title, body }) => (
             <li key={title} className="flex flex-col gap-2 sm:flex-row sm:gap-3">
               <Icon aria-hidden="true" className="size-5 shrink-0 text-editorial" strokeWidth={1.6} />
               <div>
@@ -106,9 +115,9 @@ export function SiteFooter({ store }: { store: Store }) {
         <div className="container-page flex flex-col gap-3 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 {store.name}. Prices in NPR, inclusive of VAT.</p>
           <ul className="flex flex-wrap gap-1.5" aria-label="Payment methods">
-            {PAYMENT_METHODS.map((method) => (
-              <li key={method} className="rounded-xs border border-border px-2 py-1 text-2xs font-semibold text-foreground">
-                {method}
+            {offeredPaymentMethods(store.paymentMethods).map((method) => (
+              <li key={method.value} className="rounded-xs border border-border px-2 py-1 text-2xs font-semibold text-foreground">
+                {method.label}
               </li>
             ))}
           </ul>

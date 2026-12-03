@@ -7,13 +7,14 @@ import { buttonClasses } from "@/components/ui/button";
 import { CART_MAX_QUANTITY } from "@/constants/app";
 import { ROUTES } from "@/constants/routes";
 import { ProductMedia } from "@/features/catalog/components/product-media";
-import type { DeliverySettings } from "@clothing-store/shared";
+import type { DeliverySettings, PaymentMethod } from "@clothing-store/shared";
 import { useHydrated } from "@/lib/use-hydrated";
 import { formatNPR } from "@/lib/money";
 import { amountToFreeDelivery } from "@clothing-store/shared";
+import { paymentShortText } from "@/features/store/lib/delivery-text";
 import { useCart } from "../view-models/use-cart";
 
-export function CartView({ delivery }: { delivery: DeliverySettings }) {
+export function CartView({ delivery, paymentMethods }: { delivery: DeliverySettings; paymentMethods: PaymentMethod[] }) {
   const cart = useCart();
   const hydrated = useHydrated();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -143,21 +144,24 @@ export function CartView({ delivery }: { delivery: DeliverySettings }) {
         <div className="bg-surface p-5 lg:sticky lg:top-[calc(var(--header-offset)+1.5rem)] lg:p-6">
           <h2 className="text-base font-bold">Order summary</h2>
 
-          <div className="mt-4">
-            {toFree > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Add <span className="font-bold text-foreground tabular">{formatNPR(toFree)}</span> more for free delivery inside Kathmandu Valley.
-              </p>
-            ) : (
-              <p className="text-xs font-semibold text-success">You get free delivery inside Kathmandu Valley.</p>
-            )}
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
-              <div
-                className="h-full rounded-full bg-accent transition-[width] duration-500"
-                style={{ width: `${Math.min(100, (cart.subtotal / delivery.freeInsideValleyOver) * 100)}%` }}
-              />
+          {/* Only while the store offers free valley delivery (Settings › Delivery & payment). */}
+          {toFree !== null && delivery.freeInsideValleyOver !== null && (
+            <div className="mt-4">
+              {toFree > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Add <span className="font-bold text-foreground tabular">{formatNPR(toFree)}</span> more for free delivery inside Kathmandu Valley.
+                </p>
+              ) : (
+                <p className="text-xs font-semibold text-success">You get free delivery inside Kathmandu Valley.</p>
+              )}
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-500"
+                  style={{ width: `${Math.min(100, (cart.subtotal / delivery.freeInsideValleyOver) * 100)}%` }}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <dl className="mt-5 grid gap-2 text-sm tabular">
             <div className="flex justify-between">
@@ -180,7 +184,7 @@ export function CartView({ delivery }: { delivery: DeliverySettings }) {
 
           <ul className="mt-5 grid gap-2 text-xs text-muted-foreground">
             <li className="flex items-center gap-2">
-              <ShieldCheck aria-hidden="true" className="size-4 text-editorial" /> Cash on delivery across Nepal
+              <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-editorial" /> {paymentShortText(paymentMethods)}
             </li>
             <li className="flex items-center gap-2">
               <Truck aria-hidden="true" className="size-4 text-editorial" /> Valley {delivery.insideValleyTime}, rest of Nepal {delivery.outsideValleyTime}

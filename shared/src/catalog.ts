@@ -35,14 +35,20 @@ export type GarmentKind =
   | "shawl";
 
 /**
- * A product image. `url` points at Cloudinary for real catalogues.
+ * A product image. `url` points at Cloudinary for real catalogues (or, until photo upload is
+ * switched on, at the link given in a bulk import).
  * Demo products have no photography, so `art` describes a generated placeholder instead.
  */
 export type ProductImage = {
   url?: string;
   alt: string;
   art?: { kind: GarmentKind; colour: string; backdrop?: string; view?: "front" | "back" };
+  /** The colour (a `ProductColour` name) this photo shows. Without one, the photo is for every colour. */
+  colour?: string;
 };
+
+/** One line of a product's specifications, e.g. { label: "Material", value: "100% cotton" }. */
+export type ProductSpec = { label: string; value: string };
 
 export type ProductVariant = {
   id: string;
@@ -76,7 +82,9 @@ export type ProductSummary = {
   colourVideoUrl?: string;
   /** Product page copy. */
   description: string;
-  /** Short bullet points: fabric, fit, care. */
+  /** Specifications shown as a table on the product page: material, fit, care… */
+  specs?: ProductSpec[];
+  /** Extra bullet points that aren't specifications. */
   details: string[];
   /** ISO date the product was published; drives "Newest" sorting. */
   createdAt: string;

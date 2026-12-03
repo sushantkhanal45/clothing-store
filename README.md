@@ -49,5 +49,5 @@ Everything client-specific is marked **CLIENT SETTINGS** in the code:
 2. **Homepage**: `client/src/config/homepage.config.ts` (turn sections on/off, reorder, edit copy and product limits)
 3. **Brand colours**: the palette at the top of `client/src/app/globals.css`
 4. **Photos**: put files in `client/public/images/` and register their paths in `client/src/constants/images.ts` (use a new file name when replacing a photo; see the note in that file). Sources of demo photos: [docs/image-credits.md](docs/image-credits.md)
-5. **Order rules**: `shared/src/store-settings.ts` (order number prefix, delivery fees and free-delivery threshold; used by both apps)
+5. **Order rules**: `shared/src/store-settings.ts` (order number prefix, plus the starting delivery fees, free-delivery amount and ways to pay; used by both apps). The owner changes delivery and payment later in the admin, under **Settings › Delivery & payment**.
 6. **Products**: in MongoDB. Demo products come from `server/src/seed/demo-products.ts` (`npm run seed`); the admin dashboard and bulk import will replace this

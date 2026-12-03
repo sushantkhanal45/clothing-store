@@ -36,6 +36,7 @@ export function toProductSummary(record: ProductRecord): ProductSummary {
     tags: [...record.tags],
     colourVideoUrl: record.colourVideoUrl ?? undefined,
     description: record.description,
+    specs: (record.specs ?? []).map(({ label, value }) => ({ label, value })),
     details: [...record.details],
     createdAt: (record.publishedAt ?? record.createdAt).toISOString(),
   };

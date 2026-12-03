@@ -39,6 +39,7 @@ export const policySections: PolicySection[] = [
     title: "Delivery",
     paragraphs: [
       "We deliver to all 77 districts of Nepal. Delivery charges and estimated times are shown at checkout before you place your order.",
+      // Left out while the store doesn't offer free delivery (see policies/page.tsx).
       "Inside Kathmandu Valley (Kathmandu, Lalitpur, Bhaktapur), delivery is free on orders over the amount shown at checkout.",
       "Our team confirms every order by phone or WhatsApp before it is dispatched.",
     ],
@@ -55,9 +56,8 @@ export const policySections: PolicySection[] = [
   {
     id: "payment",
     title: "Payment",
-    paragraphs: [
-      "Pay cash on delivery anywhere in Nepal. You can also pay with eSewa, Khalti or Fonepay; our team will share payment details when confirming your order.",
-    ],
+    // Written from the ways to pay set in the admin (Settings › Delivery & payment); see policies/page.tsx.
+    paragraphs: [],
   },
   {
     id: "sizing",

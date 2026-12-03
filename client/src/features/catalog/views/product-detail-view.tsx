@@ -1,15 +1,16 @@
 import { ChevronDown, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/constants/routes";
 import { ProductCarousel } from "@/features/home/components/product-carousel";
+import { chargeText, paymentShortText, valleyChargeText } from "@/features/store/lib/delivery-text";
 import type { Store } from "@/features/store/models/store.model";
-import { formatNPR } from "@/lib/money";
 import { ProductCard } from "../components/product-card";
-import { ProductMedia } from "../components/product-media";
 import { Price } from "../components/price";
+import { ProductGallery } from "../components/product/product-gallery";
 import { PurchasePanel } from "../components/product/purchase-panel";
+import { SelectedColourProvider } from "../components/product/selected-colour";
 import type { ProductSummary } from "../models/product.model";
 
 type ProductDetailViewProps = {
@@ -22,6 +23,7 @@ type ProductDetailViewProps = {
 export function ProductDetailView({ product, related, store }: ProductDetailViewProps) {
   const department = store.navigation.find((item) => item.href === ROUTES.category(product.categorySlug.split("-")[0]!));
   const { delivery } = store;
+  const firstColour = product.colours[0]?.name ?? "";
 
   return (
     <div className="pb-24 lg:pb-0">
@@ -48,18 +50,12 @@ export function ProductDetailView({ product, related, store }: ProductDetailView
           </ol>
         </nav>
 
+        {/* The colour picked in the purchase panel picks the gallery's photos. */}
+        <SelectedColourProvider initial={firstColour}>
         <div className="mt-4 grid gap-8 lg:mt-6 lg:grid-cols-12 lg:gap-12">
           {/* Gallery */}
           <div className="lg:col-span-7">
-            <ul className="scroll-row -mx-4 gap-2 sm:-mx-6 lg:mx-0 lg:grid lg:grid-cols-1 lg:gap-3 lg:overflow-visible">
-              {product.images.map((image, index) => (
-                <li key={index} className="w-full shrink-0 lg:w-auto">
-                  <div className="relative mx-auto aspect-[3/4] w-full overflow-hidden bg-surface lg:max-w-[42rem]">
-                    <ProductMedia image={image} sizes="(min-width: 1024px) 50vw, 100vw" priority={index === 0} />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <ProductGallery images={product.images} initialColour={firstColour} />
           </div>
 
           {/* Info */}
@@ -83,13 +79,13 @@ export function ProductDetailView({ product, related, store }: ProductDetailView
                 <li className="flex gap-3">
                   <Truck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-editorial" />
                   <span>
-                    Kathmandu Valley: {delivery.insideValleyTime}, {formatNPR(delivery.insideValleyFee)} (free over{" "}
-                    {formatNPR(delivery.freeInsideValleyOver)}). Rest of Nepal: {delivery.outsideValleyTime}, {formatNPR(delivery.outsideValleyFee)}.
+                    Kathmandu Valley: {delivery.insideValleyTime}, {valleyChargeText(delivery)}. Rest of Nepal: {delivery.outsideValleyTime},{" "}
+                    {chargeText(delivery.outsideValleyFee)}.
                   </span>
                 </li>
                 <li className="flex gap-3">
                   <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-editorial" />
-                  <span>Cash on delivery available across Nepal.</span>
+                  <span>{paymentShortText(store.paymentMethods)}.</span>
                 </li>
                 <li className="flex gap-3">
                   <RotateCcw aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-editorial" />
@@ -106,6 +102,18 @@ export function ProductDetailView({ product, related, store }: ProductDetailView
                 <Disclosure title="Description" defaultOpen>
                   <p>{product.description}</p>
                 </Disclosure>
+                {product.specs && product.specs.length > 0 && (
+                  <Disclosure title="Specifications">
+                    <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-2">
+                      {product.specs.map((spec) => (
+                        <Fragment key={spec.label}>
+                          <dt className="font-semibold text-foreground">{spec.label}</dt>
+                          <dd>{spec.value}</dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                  </Disclosure>
+                )}
                 <Disclosure title="Details and care">
                   <ul className="list-disc space-y-1 pl-5">
                     {product.details.map((detail) => (
@@ -131,6 +139,7 @@ export function ProductDetailView({ product, related, store }: ProductDetailView
             </div>
           </div>
         </div>
+        </SelectedColourProvider>
       </div>
 
       {related.length > 0 && (

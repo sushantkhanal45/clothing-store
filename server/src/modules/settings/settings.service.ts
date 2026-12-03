@@ -1,4 +1,13 @@
-import type { AdminSettings, StoreProfile, updateAdminSettingsSchema } from "@clothing-store/shared";
+import {
+  PAYMENT_METHOD_VALUES,
+  storeSettings,
+  type AdminSettings,
+  type DeliverySettings,
+  type PaymentMethod,
+  type PublicStore,
+  type StoreProfile,
+  type updateAdminSettingsSchema,
+} from "@clothing-store/shared";
 import type { z } from "zod";
 import type { AuthenticatedAdmin } from "../../core/middleware/authenticate-admin.js";
 import { Product, PUBLIC_AVAILABILITY } from "../products/product.model.js";
@@ -7,6 +16,8 @@ import { STORE_SETTINGS_ID, StoreSetting, type StoreSettingRecord } from "./stor
 type SavedSettings = {
   showDemoProducts: boolean;
   profile: StoreProfile | null;
+  delivery: DeliverySettings;
+  paymentMethods: PaymentMethod[];
   updatedAt?: Date;
   updatedBy?: { name?: string | null } | null;
 };
@@ -33,20 +44,42 @@ function toProfile(saved: SavedProfile | null | undefined): StoreProfile | null 
   };
 }
 
+/** Saved delivery settings, or the defaults from storeSettings until the owner saves their own. */
+function toDelivery(saved: Loose<DeliverySettings> | null | undefined): DeliverySettings {
+  const defaults = storeSettings.delivery;
+  if (!saved) return { ...defaults };
+  return {
+    insideValleyFee: saved.insideValleyFee ?? defaults.insideValleyFee,
+    outsideValleyFee: saved.outsideValleyFee ?? defaults.outsideValleyFee,
+    freeInsideValleyOver: saved.freeInsideValleyOver ?? null,
+    insideValleyTime: saved.insideValleyTime ?? defaults.insideValleyTime,
+    outsideValleyTime: saved.outsideValleyTime ?? defaults.outsideValleyTime,
+  };
+}
+
+/** Saved ways to pay, in display order; all of them until the owner chooses. */
+function toPaymentMethods(saved: readonly string[] | null | undefined): PaymentMethod[] {
+  const methods = PAYMENT_METHOD_VALUES.filter((method) => saved?.includes(method));
+  return methods.length > 0 ? methods : [...storeSettings.paymentMethods];
+}
+
 /** The saved settings, or the defaults when nothing has been saved yet. */
 export async function getStoreSettings(): Promise<SavedSettings> {
   const record = await StoreSetting.findById(STORE_SETTINGS_ID).lean<StoreSettingRecord>();
   return {
     showDemoProducts: record?.showDemoProducts ?? true,
     profile: toProfile(record?.profile as SavedProfile | undefined),
+    delivery: toDelivery(record?.delivery as Loose<DeliverySettings> | undefined),
+    paymentMethods: toPaymentMethods(record?.paymentMethods),
     updatedAt: record?.updatedAt,
     updatedBy: record?.updatedBy,
   };
 }
 
-/** GET /api/v1/store: the store's public details, or null while the shop uses its config files. */
-export async function getPublicStoreProfile(): Promise<StoreProfile | null> {
-  return (await getStoreSettings()).profile;
+/** GET /api/v1/store: the store's public details, delivery charges and ways to pay. */
+export async function getPublicStore(): Promise<PublicStore> {
+  const { profile, delivery, paymentMethods } = await getStoreSettings();
+  return { store: profile, delivery, paymentMethods };
 }
 
 /**
@@ -69,6 +102,8 @@ export async function getAdminSettings(): Promise<AdminSettings> {
     demoProductCount,
     ownProductCount,
     store: settings.profile,
+    delivery: settings.delivery,
+    paymentMethods: settings.paymentMethods,
     updatedAt: settings.updatedAt?.toISOString(),
     updatedBy: settings.updatedBy?.name ?? undefined,
   };
@@ -85,6 +120,8 @@ export async function updateAdminSettings(
       $set: {
         ...(changes.showDemoProducts === undefined ? {} : { showDemoProducts: changes.showDemoProducts }),
         ...(changes.store === undefined ? {} : { profile: changes.store }),
+        ...(changes.delivery === undefined ? {} : { delivery: changes.delivery }),
+        ...(changes.paymentMethods === undefined ? {} : { paymentMethods: changes.paymentMethods }),
         updatedBy: { id: admin.id, name: admin.name },
       },
     },

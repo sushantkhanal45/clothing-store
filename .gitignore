@@ -6,3 +6,5 @@ dist/
 coverage/
 .DS_Store
 *.log
+# Lock files Word and Excel leave beside an open document
+~$*

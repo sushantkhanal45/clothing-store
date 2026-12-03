@@ -42,6 +42,11 @@ export const authenticateAdmin: RequestHandler = async (
       throw AppError.unauthorized("Admin account is unavailable");
     }
 
+    // Signed in before the password last changed (on this device or another).
+    if ((payload.ver ?? 0) !== (admin.sessionVersion ?? 0)) {
+      throw AppError.unauthorized("Your password was changed. Please sign in again.");
+    }
+
     res.locals.admin = {
       id: admin.id,
       name: admin.name,

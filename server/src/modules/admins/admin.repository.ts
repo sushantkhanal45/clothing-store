@@ -28,6 +28,22 @@ export class AdminRepository {
     });
   }
 
+  async findActiveByIdWithPassword(adminId: string) {
+    return Admin.findOne({
+      _id: adminId,
+      status: "ACTIVE",
+    }).select("+passwordHash");
+  }
+
+  /** Saves the new password and raises the session version, which signs out every other device. */
+  async updatePassword(adminId: string, passwordHash: string) {
+    return Admin.findByIdAndUpdate(
+      adminId,
+      { $set: { passwordHash, passwordChangedAt: new Date() }, $inc: { sessionVersion: 1 } },
+      { returnDocument: "after" },
+    );
+  }
+
   async updateLastLogin(adminId: string) {
     return Admin.findByIdAndUpdate(
       adminId,

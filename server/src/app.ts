@@ -6,6 +6,7 @@ import helmet from "helmet";
 import type { Env } from "./config/env.js";
 import { errorHandler, notFoundHandler } from "./core/middleware/error-handler.js";
 import { createDocsRouter } from "./docs/docs.routes.js";
+import { PRODUCT_IMPORT_PATH } from "./modules/products/admin-product.routes.js";
 import { apiV1Router } from "./routes.js";
 
 type AppConfig = Pick<Env, "CORS_ORIGINS" | "NODE_ENV"> & Partial<Pick<Env, "API_DOCS">>;
@@ -30,7 +31,9 @@ export function createApp(config: AppConfig): Express {
       credentials: true, // admin auth uses HttpOnly cookies
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
+  // Bodies up to 1 MB. Bulk product import reads its own, larger body after checking sign-in (admin-product.routes.ts).
+  const json = express.json({ limit: "1mb" });
+  app.use((req, res, next) => (req.method === "POST" && req.path === PRODUCT_IMPORT_PATH ? next() : json(req, res, next)));
   app.use(cookieParser());
 
   app.use(

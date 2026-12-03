@@ -13,6 +13,8 @@ import { useCart, useWishlist } from "@/features/cart/view-models/use-cart";
 import { whatsappLink } from "@/lib/social";
 import { cn } from "@/lib/cn";
 import { ColourVideoNote } from "../colour-video-note";
+import { photosFor } from "../../lib/colour-photos";
+import { useSelectedColour } from "./selected-colour";
 import { formatNPR } from "@/lib/money";
 import type { ProductSummary } from "../../models/product.model";
 import { Price } from "../price";
@@ -35,7 +37,8 @@ export function PurchasePanel({ product, whatsapp }: PurchasePanelProps) {
   const router = useRouter();
   const sizeSectionRef = useRef<HTMLFieldSetElement>(null);
 
-  const [colour, setColour] = useState(product.colours[0]?.name ?? "");
+  // Shared with the gallery, which shows the picked colour's photos.
+  const [colour, setColour] = useSelectedColour(product.colours[0]?.name ?? "");
   const singleSize = product.sizes.length === 1;
   const [size, setSize] = useState<string | null>(singleSize ? product.sizes[0]! : null);
   const [quantity, setQuantity] = useState(1);
@@ -67,7 +70,7 @@ export function PurchasePanel({ product, whatsapp }: PurchasePanelProps) {
       colour: variant.colour,
       quantity,
       unitPrice: variant.price ?? product.sellingPrice,
-      image: product.images[0],
+      image: photosFor(product.images, variant.colour)[0],
     });
     setAdded(true);
     window.setTimeout(() => setAdded(false), 2500);
@@ -122,7 +125,7 @@ export function PurchasePanel({ product, whatsapp }: PurchasePanelProps) {
               />
             ))}
           </div>
-          <ColourVideoNote colours={product.colours} videoUrl={product.colourVideoUrl} className="mt-3" />
+          <ColourVideoNote colours={product.colours} images={product.images} videoUrl={product.colourVideoUrl} className="mt-3" />
         </fieldset>
       )}
 
