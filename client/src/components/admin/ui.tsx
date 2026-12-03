@@ -10,6 +10,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,24 @@ export function StatusPill({ tone = "grey", children }: { tone?: PillTone; child
       <span className="size-1.5 rounded-full bg-current" />
       {children}
     </span>
+  );
+}
+
+/** A small square button with only an icon; `label` is read out and shown on hover. */
+export function IconButton({ label, children, className, ...props }: { label: string } & ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
   );
 }
 

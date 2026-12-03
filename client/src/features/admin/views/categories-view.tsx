@@ -2,8 +2,8 @@
 
 import { newCategorySlug, type AdminCategoryItem, type AdminDepartment } from "@clothing-store/shared";
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Pencil, Plus } from "lucide-react";
-import { useEffect, useState, type ComponentProps, type FormEvent } from "react";
-import { Card, Drawer, PageHeader, StatusPill, Toggle, useToast } from "@/components/admin/ui";
+import { useEffect, useState, type FormEvent } from "react";
+import { Card, Drawer, IconButton, PageHeader, StatusPill, Toggle, useToast } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -260,23 +260,6 @@ export function CategoriesView() {
         )}
       </Drawer>
     </>
-  );
-}
-
-function IconButton({ label, children, className, ...props }: { label: string } & ComponentProps<"button">) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </button>
   );
 }
 

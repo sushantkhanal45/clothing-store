@@ -31,6 +31,7 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts` (see [Admin settings](#admin-settings)). |
+| GET | `/collections` | The collections the shop shows (New Arrivals, Sale…): the visible ones in order, or the starting list (see [Admin collections](#admin-collections)). Response: `{ collections: Collection[] }`. Each has a `source` saying which products are in it; the shop works that out from `/products`. |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 | POST | `/orders/lookup` | A shopper checks an order with its number and mobile number ([below](#looking-up-an-order)). |
 
@@ -167,6 +168,37 @@ Every change answers with the whole list, like `GET`.
 
 **Admin screen:** **Categories**: open a department to see its categories, with how many products are in each. Move up and down, hide or show with the eye, and edit or delete in a side panel. The product form lists hidden categories too, marked "(hidden in the shop)".
 
+## Admin collections
+
+Signed-in admins only. A collection is a group of products for a campaign or season, with its own page in the shop at `/collections/<slug>`.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/admin/collections` | Every collection in order, hidden ones included, each with `products` (how many the shop shows in it now). Hand-picked ones also have `picked`: their products as product-list rows, in order, any status. Returns `{ collections }`. |
+| POST | `/admin/collections` | Add one: `{ title, description?, visible?, source }`. It goes at the end. `201`. |
+| PUT | `/admin/collections/:slug` | Change the title, description, visibility or source. Same body as adding. |
+| DELETE | `/admin/collections/:slug` | Delete it. Its products stay. |
+| PUT | `/admin/collections/order` | `{ order }`: every collection's slug, once each, in the new order. |
+
+Every change answers with the whole list, as GET does.
+
+**Which products are in it** (`source`):
+- `{ kind: "flag", flag }`: every product with that flag set in its form (Labels & placement): `newArrival`, `bestSeller`, `trending`, `onSale` or `featured`.
+- `{ kind: "tag", tag }`: every product with that tag. The product form offers these tags under "Also show in".
+- `{ kind: "manual", productSlugs }`: products picked one by one, shown in that order. Up to 200. Slugs that aren't a product are dropped when saving. Drafts can be picked; they show once published.
+
+**Rules** (`server/src/modules/collections/`, shapes and checks in `shared/src/collections.ts`):
+- **Starting list:** until the owner first changes something, nothing is saved and `DEFAULT_COLLECTIONS` is used: New Arrivals, Best Sellers, Trending Now, Sale, The Festive Edit and Winter Layers, the slugs the shop's menu and home page link to. The first change saves that list, then applies itself.
+- **Slugs** are made from the title when added and never change, so links keep working after a rename ("Owner's Picks" → `owners-picks`, then `owners-picks-2` if taken).
+- **Titles** must differ, ignoring case. Otherwise `400` on `title`.
+- **Hidden:** the page is gone (404) and it's left out of `GET /collections`. Its products still show everywhere else.
+- **Deleting:** always allowed, but links to the collection elsewhere in the shop stop working. The admin warns about that and suggests hiding instead.
+- **Order:** a list that doesn't match (one added or deleted meanwhile) gets `409`.
+
+**The shop:** collection pages, the sitemap and the product form's "Also show in" tags follow `GET /collections`. After each change the admin refreshes the shop's cache, so pages change straight away. The home page rows still pick products by flag in `client/src/config/homepage.config.ts`. They'll follow collections once the home page has its own admin screen.
+
+**Admin screen:** **Collections** lists each collection with how many products it has in the shop. Hide or show one with the eye, move it up or down, and edit or delete it in a side panel. A hand-picked collection has a product search for adding products, and its picks can be reordered or removed.
+
 ## Admin settings
 
 Signed-in admins only.
@@ -293,6 +325,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
   - Each line is saved as a copy of what was bought at the price charged, so later product edits don't change past orders.
   - Each order also stores its customer details, payment method, totals, status (starting at `PENDING`) and status history.
 - **Counter:** the daily sequence used for order numbers.
+- **Collection** (`server/src/modules/collections/collection.model.ts`): slug (unique), title, description, visible, `source` (`kind` plus `flag`, `tag` or `productSlugs`), position.
 - **Category** (`server/src/modules/categories/category.model.ts`): slug (unique), name, `parent` (the department's slug, or null for a department), description, visible, position among its siblings. Products store `{ slug, name }` of their category.
 
 ## Demo data

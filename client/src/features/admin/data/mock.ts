@@ -1,15 +1,6 @@
-/** Sample data for the admin screens not connected to the API yet: collections and the media library. */
+/** Sample data for the admin screens not connected to the API yet: the media library. */
 
 const p = (file: string) => `/images/products/${file}.jpg`;
-
-/* ---------- Collections ---------- */
-
-export const collections = [
-  { id: "c1", name: "New Arrivals", slug: "new-arrivals", products: 24, visible: true, image: "/images/campaigns/hero-desktop.jpg", description: "The latest pieces, updated weekly." },
-  { id: "c2", name: "Festive Edit", slug: "festive", products: 18, visible: true, image: "/images/campaigns/festive-edit.jpg", description: "Kurta sets for Dashain & Tihar." },
-  { id: "c3", name: "Winter Layers", slug: "winter", products: 31, visible: true, image: "/images/campaigns/winter-sale.jpg", description: "Jackets, hoodies and knits." },
-  { id: "c4", name: "Sale", slug: "sale", products: 46, visible: true, image: "/images/campaigns/shop-the-look.jpg", description: "Reduced prices on selected styles." },
-];
 
 /* ---------- Media library ---------- */
 
