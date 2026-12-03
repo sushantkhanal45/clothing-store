@@ -28,6 +28,8 @@ type CampaignVisualProps = {
 export function CampaignVisual({ media, sizes, priority, artScale, artClassName, desktopFrom = "(min-width: 1024px)", children, className }: CampaignVisualProps) {
   const desktop = media.desktopUrl;
   const mobile = media.mobileUrl;
+  // Which part of the photo survives the crop (centre by default).
+  const focus = media.focus ? { objectPosition: media.focus } : undefined;
 
   if (!desktop && !mobile) {
     return (
@@ -41,9 +43,9 @@ export function CampaignVisual({ media, sizes, priority, artScale, artClassName,
 
   const photo =
     desktop && mobile ? (
-      <ArtDirectedPhoto desktop={desktop} mobile={mobile} desktopFrom={desktopFrom} alt={media.alt} sizes={sizes} priority={priority} />
+      <ArtDirectedPhoto desktop={desktop} mobile={mobile} desktopFrom={desktopFrom} alt={media.alt} sizes={sizes} priority={priority} focus={media.focus} />
     ) : (
-      <Image src={(desktop ?? mobile)!} alt={media.alt} fill sizes={sizes} priority={priority} className="object-cover" />
+      <Image src={(desktop ?? mobile)!} alt={media.alt} fill sizes={sizes} priority={priority} className="object-cover" style={focus} />
     );
 
   return (
@@ -54,7 +56,7 @@ export function CampaignVisual({ media, sizes, priority, artScale, artClassName,
   );
 }
 
-function ArtDirectedPhoto({ desktop, mobile, desktopFrom, alt, sizes, priority }: { desktop: string; mobile: string; desktopFrom: string; alt: string; sizes: string; priority?: boolean }) {
+function ArtDirectedPhoto({ desktop, mobile, desktopFrom, alt, sizes, priority, focus }: { desktop: string; mobile: string; desktopFrom: string; alt: string; sizes: string; priority?: boolean; focus?: string }) {
   const common = { alt, sizes, fill: true, priority };
   const { props: { srcSet: desktopSrcSet } } = getImageProps({ ...common, src: desktop });
   const { props: mobileProps } = getImageProps({ ...common, src: mobile });
@@ -66,7 +68,7 @@ function ArtDirectedPhoto({ desktop, mobile, desktopFrom, alt, sizes, priority }
       <source srcSet={mobileSrcSet} />
       {/* Art direction needs a plain <img> inside <picture> (Next.js docs: getImageProps). alt is in the spread props. */}
       {/* eslint-disable-next-line jsx-a11y/alt-text */}
-      <img {...rest} style={style} className="object-cover" />
+      <img {...rest} style={focus ? { ...style, objectPosition: focus } : style} className="object-cover" />
     </picture>
   );
 }

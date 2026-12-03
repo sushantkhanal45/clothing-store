@@ -2,6 +2,7 @@
 
 import { Check, Heart, Minus, Plus, Share2, ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { smoothScrollTo } from "@/components/motion/smooth-scroll";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { WhatsAppIcon } from "@/components/icons/brand-icons";
@@ -51,7 +52,7 @@ export function PurchasePanel({ product, whatsapp }: PurchasePanelProps) {
   function requireSize(): boolean {
     if (variant) return true;
     setSizeError(true);
-    sizeSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (sizeSectionRef.current) smoothScrollTo(sizeSectionRef.current, { center: true });
     return false;
   }
 

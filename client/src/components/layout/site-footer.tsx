@@ -1,6 +1,7 @@
 import { MessageCircle, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
 import { WhatsAppIcon } from "@/components/icons/brand-icons";
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { socialProfiles } from "@/features/store/lib/social-profiles";
 import type { Store } from "@/features/store/models/store.model";
 import { ROUTES } from "@/constants/routes";
@@ -39,7 +40,7 @@ export function SiteFooter({ store }: { store: Store }) {
   return (
     <footer className="mt-auto border-t border-border">
       <div className="bg-surface">
-        <ul className="container-page grid grid-cols-2 gap-x-4 gap-y-6 py-8 lg:grid-cols-4 lg:py-10">
+        <Reveal as="ul" variant="stagger" className="container-page grid grid-cols-2 gap-x-4 gap-y-6 py-8 lg:grid-cols-4 lg:py-10">
           {PROMISES.map(({ icon: Icon, title, body }) => (
             <li key={title} className="flex flex-col gap-2 sm:flex-row sm:gap-3">
               <Icon aria-hidden="true" className="size-5 shrink-0 text-editorial" strokeWidth={1.6} />
@@ -49,7 +50,7 @@ export function SiteFooter({ store }: { store: Store }) {
               </div>
             </li>
           ))}
-        </ul>
+        </Reveal>
       </div>
 
       <div className="container-page grid gap-10 py-10 lg:grid-cols-12 lg:py-14">

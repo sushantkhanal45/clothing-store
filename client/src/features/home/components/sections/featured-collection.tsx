@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { buttonClasses } from "@/components/ui/button";
 import { ProductCard } from "@/features/catalog/components/product-card";
 import type { ProductSummary } from "@/features/catalog/models/product.model";
@@ -10,7 +11,7 @@ export function FeaturedCollection({ section, products }: { section: FeaturedCol
   return (
     <section aria-labelledby={`${section.id}-title`} className="container-page section-y">
       <div className="grid gap-x-5 gap-y-8 lg:grid-cols-12">
-        <div className="relative flex min-h-[26rem] flex-col justify-end overflow-hidden bg-editorial text-editorial-foreground sm:min-h-[30rem] lg:col-span-6 lg:min-h-0">
+        <Reveal variant="unveil" className="relative flex min-h-[26rem] flex-col justify-end overflow-hidden bg-editorial text-editorial-foreground sm:min-h-[30rem] lg:col-span-6 lg:min-h-0">
           <CampaignVisual
             media={section.media}
             sizes="(min-width: 1024px) 45vw, 100vw"
@@ -27,9 +28,9 @@ export function FeaturedCollection({ section, products }: { section: FeaturedCol
               {section.cta.label}
             </Link>
           </div>
-        </div>
+        </Reveal>
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-8 lg:col-span-6 lg:gap-x-5">
+        <Reveal variant="stagger" className="grid grid-cols-2 gap-x-3 gap-y-8 lg:col-span-6 lg:gap-x-5">
           {products.map((product) => (
             <ProductCard
               key={product.id}
@@ -37,7 +38,7 @@ export function FeaturedCollection({ section, products }: { section: FeaturedCol
               imageSizes="(min-width: 1024px) 24vw, 48vw"
             />
           ))}
-        </div>
+        </Reveal>
       </div>
     </section>
   );

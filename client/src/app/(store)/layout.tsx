@@ -6,6 +6,7 @@ import { BottomNav, BottomNavFallback } from "@/components/layout/bottom-nav";
 import { ScrollToTop } from "@/components/layout/scroll-to-top";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { SITE_URL } from "@/constants/app";
 import { ShopSync } from "@/features/store/components/shop-sync";
 import { StoreSocialProvider } from "@/features/store/components/store-social-provider";
@@ -67,6 +68,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <BottomNav />
         </Suspense>
         <ScrollToTop />
+        {/* Smooth wheel scrolling with a mouse or trackpad. Sections reveal themselves as you scroll (motion/scroll-reveal). */}
+        <SmoothScroll />
         {/* Reloads this tab's data when the admin (same browser) changes something customers see. */}
         <ShopSync />
       </body>

@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useReveal } from "@/components/motion/scroll-reveal";
 import { cn } from "@/lib/cn";
 
 /**
@@ -11,6 +12,7 @@ import { cn } from "@/lib/cn";
 export function ProductCarousel({ label, children }: { label: string; children: ReactNode }) {
   const scroller = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
+  useReveal(scroller, "stagger");
 
   const update = useCallback(() => {
     const el = scroller.current;
@@ -41,6 +43,7 @@ export function ProductCarousel({ label, children }: { label: string; children: 
     <div className="group/rail relative" role="region" aria-roledescription="carousel" aria-label={label}>
       <ul
         ref={scroller}
+        data-reveal="stagger"
         onScroll={update}
         className="scroll-row -mx-4 scroll-px-4 gap-3 px-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:gap-5 lg:px-0"
       >

@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 
@@ -14,7 +15,7 @@ type SectionHeaderProps = {
 
 export function SectionHeader({ id, heading, eyebrow, badge, viewAll, className }: SectionHeaderProps) {
   return (
-    <div className={cn("mb-5 flex items-end justify-between gap-4 lg:mb-7", className)}>
+    <Reveal className={cn("mb-5 flex items-end justify-between gap-4 lg:mb-7", className)}>
       <div>
         {eyebrow && <p className="eyebrow mb-2 text-muted-foreground">{eyebrow}</p>}
         <div className="flex items-center gap-3">
@@ -34,6 +35,6 @@ export function SectionHeader({ id, heading, eyebrow, badge, viewAll, className 
           <ArrowRight aria-hidden="true" className="size-3.5 transition-transform group-hover:translate-x-0.5" />
         </Link>
       )}
-    </div>
+    </Reveal>
   );
 }
