@@ -45,18 +45,15 @@ export function ProductCard({
   return (
     <article
       className={cn(
-        "group glass-card flex flex-col p-1.5 transition-[translate] duration-300 ease-out sm:p-2 [@media(hover:hover)]:hover:-translate-y-1",
+        "group glass-card flex flex-col p-2 transition-[translate] duration-300 ease-out sm:p-2.5 [@media(hover:hover)]:hover:-translate-y-1",
         className,
       )}
     >
-      {/* The glass's colour: the photo, heavily blurred, seen through the frosted card.
-          It thins out behind the text so names and sale prices keep their contrast. */}
+      {/* What the glass shows: the photo, heavily blurred, under the card's frost (glass-card::after),
+          which gets whiter towards the bottom so the name and price stay readable. */}
       {primary && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] opacity-30 [mask-image:linear-gradient(to_bottom,#000_45%,rgb(0_0_0/0.45))]"
-        >
-          <ProductMedia image={{ ...primary, alt: "" }} sizes="64px" className="scale-125 blur-2xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
+          <ProductMedia image={{ ...primary, alt: "" }} sizes="64px" className="scale-150 blur-2xl saturate-150" />
         </div>
       )}
 
@@ -117,7 +114,7 @@ export function ProductCard({
 
 export function ProductCardSkeleton() {
   return (
-    <div className="glass-card flex flex-col p-1.5 sm:p-2" aria-hidden="true">
+    <div className="glass-card flex flex-col p-2 sm:p-2.5" aria-hidden="true">
       <div className="aspect-[3/4] animate-pulse rounded-xl bg-surface" />
       <div className="px-1 pt-3 pb-1.5">
         <div className="h-3 w-16 animate-pulse rounded-full bg-surface" />
