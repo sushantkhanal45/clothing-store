@@ -15,6 +15,7 @@ import {
   Settings,
   Shirt,
   ShoppingBag,
+  Store,
   Users,
   X,
 } from "lucide-react";
@@ -302,13 +303,18 @@ export function AdminShell({ children, storeName }: { children: ReactNode; store
           </div>
 
           <div className="ml-auto flex items-center gap-1">
-            <Link
+            {/* The shop is a separate app layout, so a plain link (not next/link). Icon only on phones. */}
+            <a
               href="/"
               target="_blank"
-              className="hidden h-10 items-center gap-2 rounded-sm px-3 text-sm font-semibold text-muted-foreground hover:bg-surface hover:text-foreground sm:flex"
+              rel="noopener"
+              title="Open the shop in a new tab"
+              className="flex h-10 items-center gap-2 rounded-sm px-2.5 text-sm font-semibold text-muted-foreground hover:bg-surface hover:text-foreground sm:px-3"
             >
-              View store <ExternalLink className="size-3.5" />
-            </Link>
+              <Store aria-hidden="true" className="size-[1.125rem] sm:hidden" />
+              <span className="max-sm:sr-only">View store</span>
+              <ExternalLink aria-hidden="true" className="size-3.5 max-sm:hidden" />
+            </a>
 
             <Button
               variant="ghost"
