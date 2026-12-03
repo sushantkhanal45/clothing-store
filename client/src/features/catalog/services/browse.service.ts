@@ -1,10 +1,10 @@
 import "server-only";
-import { collectionsConfig } from "@/config/collections.config";
 import { ROUTES } from "@/constants/routes";
 import { getStore } from "@/features/store/services/store.service";
 import { applyScope } from "../lib/listing";
 import type { ListingScope, MultiFacetKey } from "../models/listing.model";
 import { getCatalog } from "./catalog.service";
+import { getCollections } from "./collections.service";
 
 /** Everything a category or collection page needs to render its listing. */
 export type BrowsePage = {
@@ -62,9 +62,10 @@ export async function listCategorySlugs(): Promise<string[]> {
     .flatMap((department) => [department.slug, ...department.children.filter((child) => child.visible).map((child) => child.slug)]);
 }
 
+/** Collection pages follow the admin's Collections: hidden ones have no page. */
 export async function getCollectionPage(slug: string): Promise<BrowsePage | null> {
   "use cache";
-  const collection = collectionsConfig.find((c) => c.slug === slug);
+  const collection = (await getCollections()).find((c) => c.slug === slug);
   if (!collection) return null;
   return {
     slug,
@@ -85,5 +86,6 @@ export async function hasProducts(page: BrowsePage): Promise<boolean> {
 }
 
 export async function listCollectionSlugs(): Promise<string[]> {
-  return collectionsConfig.map((collection) => collection.slug);
+  "use cache";
+  return (await getCollections()).map((collection) => collection.slug);
 }
