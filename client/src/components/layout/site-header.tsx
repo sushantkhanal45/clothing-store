@@ -10,7 +10,7 @@ import { ROUTES } from "@/constants/routes";
 /**
  * Storefront header. Each control lives in exactly one place per breakpoint:
  * - Mobile (<1024px): logo · search island · menu. Cart and wishlist live in the bottom tab bar.
- * - Desktop: logo · search island · wishlist · cart, then the category bar with mega menus.
+ * - Desktop: logo on the left; search, wishlist and cart together on the right; then the category bar with mega menus.
  */
 export async function SiteHeader({ store }: { store: Store }) {
   // If the API is down, the header still renders (without instant results) and the
@@ -30,17 +30,15 @@ export async function SiteHeader({ store }: { store: Store }) {
         </div>
       </div>
 
-      {/* Desktop */}
+      {/* Desktop. The search panel opens from the pill over the right of the page, lined up with this group. */}
       <div className="container-page hidden h-[var(--header-height)] items-center gap-8 lg:flex">
-        <div className="w-56 shrink-0">
-          <StoreLogo name={store.name} href={ROUTES.home} />
-        </div>
-        <div className="flex flex-1 justify-center">
+        <StoreLogo name={store.name} href={ROUTES.home} />
+        <div data-search-anchor className="ml-auto flex items-center gap-3">
           <SearchIsland variant="desktop" {...search} />
-        </div>
-        <div className="flex w-56 shrink-0 items-center justify-end gap-1">
-          <WishlistLink />
-          <CartLink />
+          <div className="flex items-center gap-1">
+            <WishlistLink />
+            <CartLink />
+          </div>
         </div>
       </div>
       <CategoryNav items={store.navigation} />

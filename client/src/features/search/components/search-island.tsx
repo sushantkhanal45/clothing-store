@@ -1,12 +1,13 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, Search, TrendingUp, X } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion, type Transition } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion, type Transition, type Variants } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useHydrated } from "@/lib/use-hydrated";
+import { usePrefersReducedMotion } from "@/lib/use-reduced-motion";
 import { ProductMedia } from "@/features/catalog/components/product-media";
 import type { NavLink } from "@/features/store/models/store.model";
 import { cn } from "@/lib/cn";
@@ -19,11 +20,28 @@ type SearchIslandProps = {
   items: SearchItem[];
   popularSearches: string[];
   categories: NavLink[];
-  /** "desktop" shows a wide pill and owns the "/" and Ctrl/⌘K shortcuts. */
+  /**
+   * "desktop": a pill at the right of the header (before wishlist and cart) that opens into a
+   * panel over the right of the page, and owns the "/" and Ctrl/⌘K shortcuts.
+   * "mobile": a small pill that opens a panel across the top of the screen.
+   */
   variant: "desktop" | "mobile";
 };
 
 const ISLAND_SPRING: Transition = { type: "spring", stiffness: 420, damping: 36, mass: 0.9 };
+
+/** Where the desktop panel sits: its top lines up with the pill, its right edge with the header's icons. */
+type PanelAnchor = { top: number; right: number };
+
+/** Once the pill has opened, the panel's sections fade up one after another. */
+const SECTIONS: Variants = { hidden: {}, shown: { transition: { delayChildren: 0.12, staggerChildren: 0.06 } } };
+const SECTION: Variants = {
+  hidden: { opacity: 0, y: 10 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
+};
+
+/** How long each popular search shows in the desktop pill. */
+const HINT_SECONDS = 2.6;
 
 /**
  * Search as a "dynamic island": a light, frosted-glass pill that morphs into a floating
@@ -31,10 +49,13 @@ const ISLAND_SPRING: Transition = { type: "spring", stiffness: 420, damping: 36,
  * Enter goes to the full search page.
  */
 export function SearchIsland({ items, popularSearches, categories, variant }: SearchIslandProps) {
+  const desktop = variant === "desktop";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [anchor, setAnchor] = useState<PanelAnchor | null>(null);
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
+  const slotRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -46,6 +67,20 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
   const trending = useMemo(() => items.filter((item) => item.trending).slice(0, 4), [items]);
   const transition = reduceMotion ? { duration: 0 } : ISLAND_SPRING;
 
+  /** Lines the desktop panel up with the pill (the header may sit below the announcement bar or at the very top). */
+  const measure = useCallback(() => {
+    const slot = slotRef.current;
+    if (!slot) return;
+    const pill = slot.getBoundingClientRect();
+    const group = slot.closest("[data-search-anchor]")?.getBoundingClientRect() ?? pill;
+    setAnchor({ top: Math.round(pill.top), right: Math.max(8, Math.round(document.documentElement.clientWidth - group.right)) });
+  }, []);
+
+  const openSearch = useCallback(() => {
+    if (desktop) measure();
+    setOpen(true);
+  }, [desktop, measure]);
+
   const close = useCallback(() => {
     setOpen(false);
     setQuery("");
@@ -54,19 +89,19 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
 
   // Keyboard shortcuts (desktop only): "/" or Ctrl/⌘+K.
   useEffect(() => {
-    if (variant !== "desktop") return;
+    if (!desktop) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       const target = event.target as HTMLElement;
       const typing = target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
       if ((event.key === "/" && !typing) || (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey))) {
         if (!window.matchMedia("(min-width: 64rem)").matches) return;
         event.preventDefault();
-        setOpen(true);
+        openSearch();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [variant]);
+  }, [desktop, openSearch]);
 
   // While open: lock page scroll and focus the input.
   useEffect(() => {
@@ -80,6 +115,14 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
       window.clearTimeout(focusTimer);
     };
   }, [open]);
+
+  // Desktop: keep the panel lined up on resize; close it if the window narrows to the mobile layout.
+  useEffect(() => {
+    if (!open || !desktop) return;
+    const onResize = () => (window.matchMedia("(min-width: 64rem)").matches ? measure() : close());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [open, desktop, measure, close]);
 
   const submit = (value: string) => {
     const q = value.trim();
@@ -122,36 +165,45 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
   };
 
   const hasQuery = query.trim().length > 0;
+  // Desktop: the panel opens from the pill, over the right of the page. Mobile: across the top.
+  const panelStyle: CSSProperties =
+    desktop && anchor
+      ? {
+          borderRadius: 26,
+          top: anchor.top,
+          right: anchor.right,
+          width: `min(44rem, calc(100vw - ${anchor.right}px - 2rem))`,
+          maxHeight: `calc(100dvh - ${anchor.top}px - 1rem)`,
+        }
+      : { borderRadius: 28 };
 
   return (
     <LayoutGroup id={layoutId}>
       {/* Placeholder keeps the header from shifting while the pill is "lifted" into the panel. */}
-      <div className={cn("relative", variant === "desktop" ? "h-11 w-full max-w-[26rem]" : "h-9 w-[6.5rem] max-[359px]:w-9")}>
+      <div ref={slotRef} className={cn("relative", desktop ? "h-11 w-[15.5rem] xl:w-[18.5rem]" : "h-9 w-[6.5rem] max-[359px]:w-9")}>
         {!open && (
           <motion.button
             ref={triggerRef}
             type="button"
             layoutId={layoutId}
             transition={transition}
-            onClick={() => setOpen(true)}
+            onClick={openSearch}
             aria-haspopup="dialog"
             aria-label="Search products"
             style={{ borderRadius: 999 }}
             className={cn(
               "absolute inset-0 flex items-center gap-2.5 bg-white/70 text-foreground ring-1 ring-black/25 backdrop-blur-xl backdrop-saturate-150 shadow-[0_6px_22px_-10px_rgba(25,25,25,0.28)] transition-[box-shadow,background-color] hover:bg-white/90 hover:ring-black/40 hover:shadow-[0_8px_26px_-10px_rgba(25,25,25,0.34)]",
-              variant === "desktop" ? "px-4" : "px-3.5 max-[359px]:px-0 max-[359px]:justify-center",
+              desktop ? "pr-2 pl-4" : "px-3.5 max-[359px]:px-0 max-[359px]:justify-center",
             )}
           >
-            <motion.span layout="position" className={cn("flex min-w-0 flex-1 items-center", variant === "desktop" ? "gap-2.5" : "gap-2 max-[359px]:flex-none")}>
-              <Search aria-hidden="true" className={cn("shrink-0", variant === "desktop" ? "size-4" : "size-[1.05rem]")} strokeWidth={2} />
-              <span className={cn("truncate text-left", variant === "desktop" ? "text-sm text-muted-foreground" : "text-[0.8125rem] font-semibold max-[359px]:hidden")}>
-                {variant === "desktop" ? "Search kurta, jeans, sneakers…" : "Search"}
-              </span>
-              {variant === "desktop" && (
-                <kbd aria-hidden="true" className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-black/[0.06] px-2 font-sans text-[0.6875rem] font-semibold text-muted-foreground">
-                  /
-                </kbd>
+            <motion.span layout="position" className={cn("flex min-w-0 flex-1 items-center", desktop ? "gap-2.5" : "gap-2 max-[359px]:flex-none")}>
+              <Search aria-hidden="true" className={cn("shrink-0", desktop ? "size-4" : "size-[1.05rem]")} strokeWidth={2} />
+              {desktop ? (
+                <SearchHint terms={popularSearches} still={reduceMotion} />
+              ) : (
+                <span className="truncate text-left text-[0.8125rem] font-semibold max-[359px]:hidden">Search</span>
               )}
+              {desktop && <Kbd className="ml-auto">/</Kbd>}
             </motion.span>
           </motion.button>
         )}
@@ -171,7 +223,11 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
               exit={{ opacity: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.2 }}
               onClick={close}
-              className="fixed inset-0 z-50 bg-[rgb(25_25_25/0.16)] backdrop-blur-[6px]"
+              className={cn(
+                "fixed inset-0 z-50 backdrop-blur-[6px]",
+                // Desktop: darker toward the panel on the right.
+                desktop ? "bg-[linear-gradient(to_left,rgb(25_25_25/0.3),rgb(25_25_25/0.1))]" : "bg-[rgb(25_25_25/0.16)]",
+              )}
             />
             <motion.div
               key="panel"
@@ -182,11 +238,10 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
               aria-modal="true"
               aria-label="Search products"
               onKeyDown={onPanelKeyDown}
-              style={{ borderRadius: 28 }}
+              style={panelStyle}
               className={cn(
                 "fixed z-50 flex flex-col overflow-hidden bg-white/[0.86] text-foreground ring-1 ring-black/[0.06] backdrop-blur-2xl backdrop-saturate-150 shadow-[0_30px_80px_-24px_rgba(25,25,25,0.35)]",
-                "inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] max-h-[calc(100dvh-1rem)]",
-                "lg:inset-x-0 lg:top-3 lg:mx-auto lg:w-[min(44rem,calc(100vw-2rem))] lg:max-h-[min(40rem,calc(100dvh-1.5rem))]",
+                !desktop && "inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] max-h-[calc(100dvh-1rem)]",
               )}
             >
               <motion.div
@@ -203,7 +258,7 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                     event.preventDefault();
                     submit(query);
                   }}
-                  className="flex items-center gap-3 border-b border-black/[0.07] py-2 pr-2 pl-5"
+                  className={cn("flex items-center gap-3 border-b border-black/[0.07] py-2 pr-2", desktop ? "pl-4" : "pl-5")}
                 >
                   <Search aria-hidden="true" className="size-5 shrink-0 text-accent" strokeWidth={2} />
                   <label htmlFor={`${resultsId}-input`} className="sr-only">
@@ -243,7 +298,8 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                   </button>
                 </form>
 
-                <div id={resultsId} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 sm:px-4">
+                {/* data-lenis-prevent: this list scrolls by itself, not the page behind it. */}
+                <div id={resultsId} data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 sm:px-4">
                   <p className="sr-only" role="status" aria-live="polite">
                     {hasQuery ? `${results.length} suggestions` : ""}
                   </p>
@@ -280,51 +336,58 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                       </div>
                     )
                   ) : (
-                    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-2">
-                      <section>
-                        <h2 className="eyebrow mb-2.5 text-muted-foreground">Popular searches</h2>
-                        <div className="flex flex-wrap gap-2">
-                          {popularSearches.map((term) => (
-                            <Chip key={term} label={term} icon onClick={() => setQuery(term)} />
-                          ))}
-                        </div>
-                      </section>
+                    <motion.div
+                      variants={SECTIONS}
+                      initial={reduceMotion ? false : "hidden"}
+                      animate="shown"
+                      className={cn("grid gap-6 px-2", desktop ? "grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-x-8" : "grid-cols-[minmax(0,1fr)]")}
+                    >
+                      <div className="grid content-start gap-6">
+                        <motion.section variants={SECTION}>
+                          <h2 className="eyebrow mb-2.5 text-muted-foreground">Popular searches</h2>
+                          <div className="flex flex-wrap gap-2">
+                            {popularSearches.map((term) => (
+                              <Chip key={term} label={term} icon onClick={() => setQuery(term)} />
+                            ))}
+                          </div>
+                        </motion.section>
 
-                      <section>
-                        <h2 className="eyebrow mb-1.5 text-muted-foreground">Shop by category</h2>
-                        <ul className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
-                          {categories.map((category) => (
-                            <li key={category.href}>
-                              <Link
-                                href={category.href}
-                                data-island-option
-                                onClick={() => setOpen(false)}
-                                className="group flex h-10 items-center justify-between rounded-lg px-2 -mx-2 text-sm transition-colors hover:bg-black/[0.04] focus-visible:bg-black/[0.06]"
-                              >
-                                {category.label}
-                                <ArrowUpRight aria-hidden="true" className="size-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
+                        <motion.section variants={SECTION}>
+                          <h2 className="eyebrow mb-1.5 text-muted-foreground">Shop by category</h2>
+                          <ul className={cn("grid grid-cols-2 gap-x-4", !desktop && "sm:grid-cols-3")}>
+                            {categories.map((category) => (
+                              <li key={category.href}>
+                                <Link
+                                  href={category.href}
+                                  data-island-option
+                                  onClick={() => setOpen(false)}
+                                  className="group -mx-2 flex h-10 items-center justify-between rounded-lg px-2 text-sm transition-colors hover:bg-black/[0.04] focus-visible:bg-black/[0.06]"
+                                >
+                                  {category.label}
+                                  <ArrowUpRight aria-hidden="true" className="size-3.5 opacity-0 transition-opacity group-hover:opacity-60" />
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </motion.section>
+                      </div>
 
                       {trending.length > 0 && (
-                        <section>
+                        <motion.section variants={SECTION}>
                           <h2 className="eyebrow mb-2.5 flex items-center gap-1.5 text-muted-foreground">
                             <TrendingUp aria-hidden="true" className="size-3.5" /> Trending now
                           </h2>
-                          <ul className="scroll-row -mx-2 gap-2.5 px-2 sm:grid sm:grid-cols-4 sm:overflow-visible">
+                          <ul className={desktop ? "grid grid-cols-2 gap-3" : "scroll-row -mx-2 gap-2.5 px-2 sm:grid sm:grid-cols-4 sm:overflow-visible"}>
                             {trending.map((item) => (
-                              <li key={item.id} className="w-[38%] shrink-0 sm:w-auto">
+                              <li key={item.id} className={desktop ? undefined : "w-[38%] shrink-0 sm:w-auto"}>
                                 <Link
                                   href={ROUTES.product(item.slug)}
                                   data-island-option
                                   onClick={() => setOpen(false)}
                                   className="group block rounded-2xl focus-visible:outline-offset-4"
                                 >
-                                  <span className="relative block aspect-[3/4] overflow-hidden rounded-2xl">
-                                    {item.image && <ProductMedia image={item.image} sizes="160px" className="transition-transform duration-500 group-hover:scale-105" />}
+                                  <span className={cn("relative block overflow-hidden rounded-2xl", desktop ? "aspect-[4/5]" : "aspect-[3/4]")}>
+                                    {item.image && <ProductMedia image={item.image} sizes={desktop ? "220px" : "160px"} className="transition-transform duration-500 group-hover:scale-105" />}
                                   </span>
                                   <span className="mt-2 block truncate text-xs font-semibold">{item.name}</span>
                                   <span className="tabular block text-xs text-muted-foreground">{formatNPR(item.sellingPrice)}</span>
@@ -332,11 +395,26 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
                               </li>
                             ))}
                           </ul>
-                        </section>
+                        </motion.section>
                       )}
-                    </div>
+                    </motion.div>
                   )}
                 </div>
+
+                {desktop && (
+                  <p aria-hidden="true" className="flex items-center gap-4 border-t border-black/[0.06] px-5 py-2.5 text-[0.6875rem] text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <Kbd>↵</Kbd> search
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Kbd>↑</Kbd>
+                      <Kbd>↓</Kbd> move
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Kbd>esc</Kbd> close
+                    </span>
+                  </p>
+                )}
               </motion.div>
             </motion.div>
           </>
@@ -345,6 +423,48 @@ export function SearchIsland({ items, popularSearches, categories, variant }: Se
           document.body,
         )}
     </LayoutGroup>
+  );
+}
+
+/** "Search for …" with the store's popular searches taking turns (a fixed line when motion is reduced). */
+function SearchHint({ terms, still }: { terms: string[]; still: boolean }) {
+  const [index, setIndex] = useState(0);
+  const rotating = !still && terms.length > 1;
+
+  useEffect(() => {
+    if (!rotating) return;
+    const timer = window.setInterval(() => setIndex((current) => (current + 1) % terms.length), HINT_SECONDS * 1000);
+    return () => window.clearInterval(timer);
+  }, [rotating, terms.length]);
+
+  if (!rotating) return <span className="truncate text-left text-sm text-muted-foreground">Search products…</span>;
+
+  return (
+    <span aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-1 text-left text-sm text-muted-foreground">
+      <span className="shrink-0">Search for</span>
+      <span className="relative h-5 min-w-0 flex-1 overflow-hidden">
+        <AnimatePresence initial={false}>
+          <motion.span
+            key={terms[index]}
+            initial={{ y: "110%", opacity: 0 }}
+            animate={{ y: "0%", opacity: 1 }}
+            exit={{ y: "-110%", opacity: 0 }}
+            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0 truncate leading-5 font-medium text-foreground/80"
+          >
+            {terms[index]}
+          </motion.span>
+        </AnimatePresence>
+      </span>
+    </span>
+  );
+}
+
+function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <kbd aria-hidden="true" className={cn("grid h-6 min-w-6 place-items-center rounded-full bg-black/[0.06] px-2 font-sans text-[0.6875rem] font-semibold text-muted-foreground", className)}>
+      {children}
+    </kbd>
   );
 }
 
