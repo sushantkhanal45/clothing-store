@@ -6,7 +6,6 @@ import {
   ExternalLink,
   FolderTree,
   ImageIcon,
-  Images,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -49,7 +48,6 @@ const NAV = [
     group: "Storefront",
     items: [
       { label: "Homepage", href: "/admin/homepage", icon: ImageIcon },
-      { label: "Media library", href: "/admin/media", icon: Images },
     ],
   },
   { group: "Store", items: [{ label: "Settings", href: "/admin/settings", icon: Settings }] },
