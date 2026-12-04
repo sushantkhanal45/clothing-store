@@ -17,12 +17,21 @@ function isPubliclyVisible(product: ProductSummary) {
  * Cached and refreshed about once a minute; stock shown can be up to a minute old,
  * which is fine because the API re-checks stock when the order is placed.
  * Admin edits can refresh it immediately with revalidateTag("products").
+ *
+ * A deploy builds the shop before its own API is running, so during `next build` an API that
+ * can't answer means "no products yet" instead of a failed build: product pages then render on
+ * their first visit and the cached lists refresh from the live API within a minute. Outside the
+ * build, API errors still surface as before. (NEXT_PHASE is read at runtime, not inlined.)
  */
 export async function getCatalog(): Promise<ProductSummary[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CACHE_TAGS.products);
-  const { products } = await apiGet<{ products: ProductSummary[] }>("/api/v1/products");
+  const { products } = await apiGet<{ products: ProductSummary[] }>("/api/v1/products").catch((error: unknown) => {
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
+    console.warn(`[build] Couldn't load products from the API, so the shop is built without them: ${error instanceof Error ? error.message : String(error)}`);
+    return { products: [] as ProductSummary[] };
+  });
   return products.filter(isPubliclyVisible);
 }
 
