@@ -1,23 +1,49 @@
 "use client";
 
-import { ORDER_STATUSES, type AdminOrderList, type OrderStatus } from "@clothing-store/shared";
-import { ChevronLeft, ChevronRight, RotateCw, Search } from "lucide-react";
+import {
+  ORDER_STATUSES,
+  type AdminOrderList,
+  type OrderStatus,
+} from "@clothing-store/shared";
+import {
+  ChevronLeft,
+  ChevronRight,
+  RotateCw,
+  Search,
+  Plus,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ADMIN_ROUTES } from "@/constants/routes";
 import { cn } from "@/lib/cn";
-import { Card, EmptyState, PageHeader, StatusPill, Tabs, rs } from "@/components/admin/ui";
-import { formatOrderDate, orderStatusLabel, orderStatusTone, paymentLabel } from "../lib/order-display";
+import {
+  Card,
+  EmptyState,
+  PageHeader,
+  StatusPill,
+  Tabs,
+  rs,
+} from "@/components/admin/ui";
+import {
+  formatOrderDate,
+  orderStatusLabel,
+  orderStatusTone,
+  paymentLabel,
+} from "../lib/order-display";
 import { AdminApiError } from "../services/admin-api";
 import { listOrders } from "../services/admin-orders";
 
 type Tab = "ALL" | OrderStatus;
 /** `key` says which tab, search and page the result is for, so older results can be dimmed while the next load. */
-type Load = { status: "loading" } | { status: "ready"; key: string; data: AdminOrderList } | { status: "error"; message: string };
+type Load =
+  | { status: "loading" }
+  | { status: "ready"; key: string; data: AdminOrderList }
+  | { status: "error"; message: string };
 
-const isStatus = (value: string | null): value is OrderStatus => ORDER_STATUSES.includes(value as OrderStatus);
+const isStatus = (value: string | null): value is OrderStatus =>
+  ORDER_STATUSES.includes(value as OrderStatus);
 
 /**
  * Orders list (GET /admin/orders). The tab, search and page live in the URL, so the
@@ -43,7 +69,10 @@ export function OrdersView() {
     if (nextTab !== "ALL") url.set("status", nextTab);
     if (nextQ) url.set("q", nextQ);
     if (nextPage > 1) url.set("page", String(nextPage));
-    router.replace(url.size ? `${ADMIN_ROUTES.orders}?${url}` : ADMIN_ROUTES.orders, { scroll: false });
+    router.replace(
+      url.size ? `${ADMIN_ROUTES.orders}?${url}` : ADMIN_ROUTES.orders,
+      { scroll: false },
+    );
   }
 
   // Search as the admin types, once they pause.
@@ -58,23 +87,39 @@ export function OrdersView() {
   useEffect(() => {
     const controller = new AbortController();
     const key = `${tab}|${q}|${page}|${reloads}`;
-    listOrders({ status: tab === "ALL" ? undefined : tab, q: q || undefined, page }, controller.signal)
+    listOrders(
+      { status: tab === "ALL" ? undefined : tab, q: q || undefined, page },
+      controller.signal,
+    )
       .then((data) => setLoad({ status: "ready", key, data }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoad({ status: "error", message: error instanceof AdminApiError ? error.message : "Couldn't load orders." });
+        setLoad({
+          status: "error",
+          message:
+            error instanceof AdminApiError
+              ? error.message
+              : "Couldn't load orders.",
+        });
       });
     return () => controller.abort();
   }, [tab, q, page, reloads]);
 
   const data = load.status === "ready" ? load.data : null;
-  const stale = load.status === "ready" && load.key !== `${tab}|${q}|${page}|${reloads}`;
+  const stale =
+    load.status === "ready" && load.key !== `${tab}|${q}|${page}|${reloads}`;
   const counts = data?.counts;
   const tabs = [
     { id: "ALL" as const, label: "All", count: counts?.ALL },
-    ...ORDER_STATUSES.map((s) => ({ id: s, label: orderStatusLabel(s), count: counts?.[s] })),
+    ...ORDER_STATUSES.map((s) => ({
+      id: s,
+      label: orderStatusLabel(s),
+      count: counts?.[s],
+    })),
   ];
-  const lastPage = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const lastPage = data
+    ? Math.max(1, Math.ceil(data.total / data.pageSize))
+    : 1;
 
   return (
     <>
@@ -82,9 +127,20 @@ export function OrdersView() {
         title="Orders"
         description="Open an order to confirm, ship or deliver it."
         actions={
-          <Button variant="secondary" onClick={() => setReloads((n) => n + 1)}>
-            <RotateCw /> Refresh
-          </Button>
+          <>
+            <Button onClick={() => router.push(`${ADMIN_ROUTES.orders}/new`)}>
+              <Plus />
+              Create order
+            </Button>
+
+            <Button
+              variant="secondary"
+              onClick={() => setReloads((n) => n + 1)}
+            >
+              <RotateCw />
+              Refresh
+            </Button>
+          </>
         }
       />
       <Tabs value={tab} onChange={(id) => go({ tab: id })} tabs={tabs} />
@@ -127,24 +183,49 @@ export function OrdersView() {
           </ul>
         ) : data.orders.length === 0 ? (
           <EmptyState
-            title={q ? "No orders match your search" : tab === "ALL" ? "No orders yet" : `No ${orderStatusLabel(tab).toLowerCase()} orders`}
-            description={q ? "Try the order number, the customer's name or their phone number." : "New orders from the shop will show up here."}
+            title={
+              q
+                ? "No orders match your search"
+                : tab === "ALL"
+                  ? "No orders yet"
+                  : `No ${orderStatusLabel(tab).toLowerCase()} orders`
+            }
+            description={
+              q
+                ? "Try the order number, the customer's name or their phone number."
+                : "New orders from the shop will show up here."
+            }
           />
         ) : (
-          <div aria-busy={stale} className={cn("transition-opacity", stale && "opacity-60")}>
+          <div
+            aria-busy={stale}
+            className={cn("transition-opacity", stale && "opacity-60")}
+          >
             {/* Phones: one card per order. */}
             <ul className="md:hidden">
               {data.orders.map((o) => (
-                <li key={o.orderNumber} className="border-b border-border last:border-0">
-                  <Link href={ADMIN_ROUTES.order(o.orderNumber)} className="flex items-center gap-3 p-4 active:bg-surface">
+                <li
+                  key={o.orderNumber}
+                  className="border-b border-border last:border-0"
+                >
+                  <Link
+                    href={ADMIN_ROUTES.order(o.orderNumber)}
+                    className="flex items-center gap-3 p-4 active:bg-surface"
+                  >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold">{o.orderNumber}</span>
-                        <StatusPill tone={orderStatusTone(o.status)}>{orderStatusLabel(o.status)}</StatusPill>
+                        <StatusPill tone={orderStatusTone(o.status)}>
+                          {orderStatusLabel(o.status)}
+                        </StatusPill>
                       </div>
-                      <p className="mt-1 truncate text-sm">{o.customerName} · {o.district}</p>
+                      <p className="mt-1 truncate text-sm">
+                        {o.customerName} · {o.district}
+                      </p>
                       <p className="tabular mt-0.5 text-xs text-muted-foreground">
-                        {rs(o.total)} · {o.itemCount} {o.itemCount === 1 ? "item" : "items"} · {formatOrderDate(o.placedAt)}
+                        {rs(o.total)} · {o.itemCount}{" "}
+                        {o.itemCount === 1 ? "item" : "items"} ·{" "}
+                        {formatOrderDate(o.placedAt)}
                       </p>
                     </div>
                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -169,25 +250,45 @@ export function OrdersView() {
                 </thead>
                 <tbody>
                   {data.orders.map((o) => (
-                    <tr key={o.orderNumber} className="relative border-b border-border last:border-0 hover:bg-surface/50">
+                    <tr
+                      key={o.orderNumber}
+                      className="relative border-b border-border last:border-0 hover:bg-surface/50"
+                    >
                       <td className="px-5 py-3.5">
                         {/* The link covers the whole row. */}
-                        <Link href={ADMIN_ROUTES.order(o.orderNumber)} className="font-bold after:absolute after:inset-0 hover:underline">
+                        <Link
+                          href={ADMIN_ROUTES.order(o.orderNumber)}
+                          className="font-bold after:absolute after:inset-0 hover:underline"
+                        >
                           {o.orderNumber}
                         </Link>
-                        <p className="text-xs text-muted-foreground">{formatOrderDate(o.placedAt)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatOrderDate(o.placedAt)}
+                        </p>
                       </td>
                       <td className="py-3.5">
                         <p className="font-semibold">{o.customerName}</p>
-                        <p className="text-xs text-muted-foreground">{o.phone} · {o.district}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {o.phone} · {o.district}
+                        </p>
                       </td>
-                      <td className="py-3.5 text-muted-foreground">{o.itemCount}</td>
-                      <td className="tabular py-3.5 font-semibold">{rs(o.total)}</td>
-                      <td className="py-3.5 text-muted-foreground">{paymentLabel(o.paymentMethod)}</td>
+                      <td className="py-3.5 text-muted-foreground">
+                        {o.itemCount}
+                      </td>
+                      <td className="tabular py-3.5 font-semibold">
+                        {rs(o.total)}
+                      </td>
+                      <td className="py-3.5 text-muted-foreground">
+                        {paymentLabel(o.paymentMethod)}
+                      </td>
                       <td className="py-3.5">
-                        <StatusPill tone={orderStatusTone(o.status)}>{orderStatusLabel(o.status)}</StatusPill>
+                        <StatusPill tone={orderStatusTone(o.status)}>
+                          {orderStatusLabel(o.status)}
+                        </StatusPill>
                       </td>
-                      <td className="pr-4"><ChevronRight className="size-4 text-muted-foreground" /></td>
+                      <td className="pr-4">
+                        <ChevronRight className="size-4 text-muted-foreground" />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -195,15 +296,32 @@ export function OrdersView() {
             </div>
 
             {lastPage > 1 && (
-              <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
+              <nav
+                aria-label="Pages"
+                className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm"
+              >
                 <span className="tabular text-muted-foreground">
-                  {(data.page - 1) * data.pageSize + 1}–{Math.min(data.page * data.pageSize, data.total)} of {data.total}
+                  {(data.page - 1) * data.pageSize + 1}–
+                  {Math.min(data.page * data.pageSize, data.total)} of{" "}
+                  {data.total}
                 </span>
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="sm" disabled={data.page <= 1} onClick={() => go({ page: data.page - 1 })} aria-label="Previous page">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={data.page <= 1}
+                    onClick={() => go({ page: data.page - 1 })}
+                    aria-label="Previous page"
+                  >
                     <ChevronLeft />
                   </Button>
-                  <Button variant="secondary" size="sm" disabled={data.page >= lastPage} onClick={() => go({ page: data.page + 1 })} aria-label="Next page">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={data.page >= lastPage}
+                    onClick={() => go({ page: data.page + 1 })}
+                    aria-label="Next page"
+                  >
                     <ChevronRight />
                   </Button>
                 </div>
