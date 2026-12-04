@@ -9,6 +9,10 @@ export class AdminApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly details: FieldIssue[] = [],
+    /** The API's error code, e.g. "CART_CHANGED". */
+    public readonly code?: string,
+    /** What a 409 sent along, e.g. the order lines that changed. */
+    public readonly conflict?: unknown,
   ) {
     super(message);
     this.name = "AdminApiError";
@@ -18,8 +22,9 @@ export class AdminApiError extends Error {
 /** Browsers call the API through the storefront (/api/v1 is forwarded by next.config.ts), so the session cookie goes along. */
 const ADMIN_API = "/api/v1/admin";
 
-type RequestOptions = Omit<RequestInit, "body"> & {
+type RequestOptions = Omit<RequestInit, "body" | "headers"> & {
   body?: unknown;
+  headers?: Record<string, string>;
   /**
    * By default a 401 (session expired or signed out elsewhere) sends the admin to sign-in and back here afterwards.
    * Sign-in itself and the session check handle 401 themselves.
@@ -27,14 +32,14 @@ type RequestOptions = Omit<RequestInit, "body"> & {
   allowUnauthorized?: boolean;
 };
 
-export async function adminRequest<T>(path: string, { body, allowUnauthorized, ...init }: RequestOptions = {}): Promise<T> {
+export async function adminRequest<T>(path: string, { body, allowUnauthorized, headers, ...init }: RequestOptions = {}): Promise<T> {
   const response = await send(path, {
     ...init,
     credentials: "same-origin",
-    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = (await response.json().catch(() => null)) as ({ error?: { message?: string; details?: unknown } } & T) | null;
+  const data = (await response.json().catch(() => null)) as ({ error?: { code?: string; message?: string; details?: unknown } } & T) | null;
   if (response.ok) return data as T;
   throw failure(response, data, allowUnauthorized);
 }
@@ -66,7 +71,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 }
 
 /** The error for a failed response; a 401 also sends the admin to sign-in. */
-function failure(response: Response, data: { error?: { message?: string; details?: unknown } } | null, allowUnauthorized?: boolean): AdminApiError {
+function failure(response: Response, data: { error?: { code?: string; message?: string; details?: unknown } } | null, allowUnauthorized?: boolean): AdminApiError {
   if (response.status === 401 && !allowUnauthorized) {
     window.location.assign(loginUrlFor(window.location.pathname + window.location.search));
     return new AdminApiError(401, "Your session has ended. Please sign in again.");
@@ -76,5 +81,5 @@ function failure(response: Response, data: { error?: { message?: string; details
       ? "The server can't reach the database right now. Please try again shortly."
       : (data?.error?.message ?? (response.status === 429 ? "Too many requests. Please wait a moment and try again." : "Something went wrong. Please try again."));
   const details = response.status === 400 && Array.isArray(data?.error?.details) ? (data.error.details as FieldIssue[]) : [];
-  return new AdminApiError(response.status, message, details);
+  return new AdminApiError(response.status, message, details, data?.error?.code, response.status === 409 ? data?.error?.details : undefined);
 }

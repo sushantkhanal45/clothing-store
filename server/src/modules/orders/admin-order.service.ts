@@ -2,6 +2,7 @@
 import {
   ADMIN_ORDERS_PAGE_SIZE,
   canChangeStatus,
+  createAdminOrderSchema,
   listOrdersQuerySchema,
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
@@ -9,6 +10,7 @@ import {
   type AdminOrder,
   type AdminOrderList,
   type AdminOrderSummary,
+  type OrderConflictDetails,
   type OrderStatus,
 } from "@clothing-store/shared";
 import mongoose from "mongoose";
@@ -16,8 +18,19 @@ import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import type { AuthenticatedAdmin } from "../../core/middleware/authenticate-admin.js";
 import { Product } from "../products/product.model.js";
+import { getStoreSettings } from "../settings/settings.service.js";
 import { Order, type OrderRecord } from "./order.model.js";
-import { toPlacedOrder } from "./order.service.js";
+import {
+  findOrderWithKey,
+  findProducts,
+  mergeLines,
+  orderFingerprint,
+  priceLines,
+  saveOrder,
+  toPlacedOrder,
+} from "./order.service.js";
+
+export type CreateAdminOrderData = z.output<typeof createAdminOrderSchema>;
 
 const escapeRegex = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -113,6 +126,7 @@ function toAdminOrder(
 ): AdminOrder {
   return {
     ...toPlacedOrder(record),
+    source: record.source ?? "WEBSITE",
     updatedAt: (record.updatedAt ?? record.createdAt).toISOString(),
     statusHistory: record.statusHistory.map((change) => ({
       status: change.status,
@@ -120,6 +134,95 @@ function toAdminOrder(
       note: change.note ?? undefined,
       by: change.by?.name ?? undefined,
     })),
+  };
+}
+
+const PRODUCTS_CHANGED = "Some products have changed since you added them";
+
+/**
+ * Saves an order the admin took on WhatsApp, by phone, on social media or in
+ * the shop, with the same checks as the checkout: each line must be on sale,
+ * in stock and at the price the form showed, and the stock is reserved in the
+ * same transaction that numbers and saves the order. The admin sets the
+ * delivery charge and any discount, and is recorded as who placed it.
+ * Repeating the request with the same idempotency key returns the same order.
+ */
+export async function createAdminOrder(
+  idempotencyKey: string,
+  data: CreateAdminOrderData,
+  admin: AuthenticatedAdmin,
+): Promise<{ order: AdminOrder; created: boolean }> {
+  const fingerprint = orderFingerprint({
+    ...data,
+    note: data.note ?? null,
+  });
+
+  const existing = await findOrderWithKey(idempotencyKey, fingerprint);
+
+  if (existing) {
+    return {
+      order: toAdminOrder(existing),
+      created: false,
+    };
+  }
+
+  const lines = mergeLines(data.items);
+
+  const [products, { showDemoProducts }] = await Promise.all([
+    findProducts(lines),
+    getStoreSettings(),
+  ]);
+
+  const { items, problems } = priceLines(lines, products, showDemoProducts);
+
+  if (problems.length > 0) {
+    throw new AppError(
+      409,
+      PRODUCTS_CHANGED,
+      "CART_CHANGED",
+      { problems } satisfies OrderConflictDetails["CART_CHANGED"],
+    );
+  }
+
+  const subtotal = items.reduce(
+    (sum, item) => sum + item.lineTotal,
+    0,
+  );
+
+  // Same shape as a validation error, so the form shows it at the discount.
+  if (data.discount > subtotal + data.deliveryFee) {
+    throw new AppError(400, "Invalid request", "VALIDATION_ERROR", [
+      {
+        path: ["discount"],
+        message: `The discount can't be more than the order's total, Rs. ${(subtotal + data.deliveryFee).toLocaleString("en-IN")}`,
+      },
+    ]);
+  }
+
+  const { record, created } = await saveOrder(
+    {
+      idempotencyKey,
+      fingerprint,
+      source: data.source,
+      customer: data.customer,
+      items,
+      subtotal,
+      deliveryFee: data.deliveryFee,
+      discount: data.discount,
+      placed: {
+        note: data.note,
+        by: {
+          id: admin.id,
+          name: admin.name,
+        },
+      },
+    },
+    PRODUCTS_CHANGED,
+  );
+
+  return {
+    order: toAdminOrder(record),
+    created,
   };
 }
 

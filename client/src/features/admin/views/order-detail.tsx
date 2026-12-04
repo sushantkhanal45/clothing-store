@@ -17,6 +17,7 @@ import {
   ORDER_STEPS,
   customerWhatsApp,
   formatOrderDate,
+  orderSourceLabel,
   orderStatusLabel,
   orderStatusTone,
   paymentLabel,
@@ -76,7 +77,9 @@ function OrderPage({ order, onChange, onReload }: { order: AdminOrder; onChange:
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="heading-display text-display-sm">Order {order.orderNumber}</h1>
-          <p className="text-sm text-muted-foreground">Placed {formatOrderDate(order.placedAt)}</p>
+          <p className="text-sm text-muted-foreground">
+            Placed {formatOrderDate(order.placedAt)} · {orderSourceLabel(order.source)}
+          </p>
         </div>
         <StatusPill tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status)}</StatusPill>
       </div>
@@ -128,6 +131,7 @@ function OrderPage({ order, onChange, onReload }: { order: AdminOrder; onChange:
             <dl className="tabular grid gap-2 p-5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{rs(order.subtotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted-foreground">Delivery</dt><dd>{order.deliveryFee ? rs(order.deliveryFee) : "Free"}</dd></div>
+              {order.discount ? <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd>−{rs(order.discount)}</dd></div> : null}
               <div className="flex justify-between border-t border-border pt-3 text-base font-bold"><dt>Total</dt><dd>{rs(order.total)}</dd></div>
               <p className="text-xs text-muted-foreground">Payment: {paymentLabel(c.paymentMethod)}</p>
             </dl>

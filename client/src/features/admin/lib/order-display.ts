@@ -1,4 +1,4 @@
-import { ORDER_STATUS_LABELS, PAYMENT_METHODS, type OrderStatus } from "@clothing-store/shared";
+import { ORDER_SOURCE_LABELS, ORDER_STATUS_LABELS, PAYMENT_METHODS, type OrderSource, type OrderStatus } from "@clothing-store/shared";
 import type { PillTone } from "@/components/admin/ui";
 
 export const orderStatusLabel = (status: OrderStatus) => ORDER_STATUS_LABELS[status];
@@ -19,6 +19,9 @@ export const ORDER_ACTION_LABELS: Record<OrderStatus, string> = {
 export const ORDER_STEPS: OrderStatus[] = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED"];
 
 export const paymentLabel = (method: string) => PAYMENT_METHODS.find((m) => m.value === method)?.label ?? method;
+
+/** Where an order came from, e.g. "WhatsApp". */
+export const orderSourceLabel = (source: OrderSource) => ORDER_SOURCE_LABELS[source];
 
 // The store is in Nepal, so times are shown in Nepal time whatever the admin's computer says.
 const dateTime = new Intl.DateTimeFormat("en-GB", {

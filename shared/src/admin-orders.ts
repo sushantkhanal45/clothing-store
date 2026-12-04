@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { ORDER_STATUSES, type OrderStatus, type PlacedOrder } from "./orders.js";
+import { checkoutSchema } from "./checkout.js";
+import { MAX_DELIVERY_FEE } from "./delivery.js";
+import { ORDER_STATUSES, type OrderSource, type OrderStatus, type PlacedOrder } from "./orders.js";
 
 /** What the admin panel shows. A new order is stored as PENDING and shown as "New". */
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
@@ -56,6 +58,69 @@ export const updateOrderStatusSchema = z.object({
 });
 export type UpdateOrderStatusInput = z.input<typeof updateOrderStatusSchema>;
 
+/* ---------- Orders the admin enters (Orders › Create order) ---------- */
+
+export const ORDER_SOURCE_LABELS: Record<OrderSource, string> = {
+  WEBSITE: "Website",
+  WHATSAPP: "WhatsApp",
+  PHONE: "Phone call",
+  SOCIAL: "Social media",
+  WALK_IN: "Walk-in",
+};
+
+/** Where an order the admin enters can come from. Orders from the website place themselves. */
+export const ADMIN_ORDER_SOURCES = ["WHATSAPP", "PHONE", "SOCIAL", "WALK_IN"] as const satisfies readonly OrderSource[];
+export type AdminOrderSource = (typeof ADMIN_ORDER_SOURCES)[number];
+
+/** Most of one size/colour in an order the admin enters: a typo guard (stock is checked as well). */
+export const MAX_ADMIN_LINE_QUANTITY = 100;
+
+const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
+
+const wholeRupees = (required: string, max: number) =>
+  z
+    .number({ error: required })
+    .int("Use whole rupees, without paisa")
+    .min(0, "The amount can't be below 0")
+    .max(max, `Keep this at Rs. ${max.toLocaleString("en-IN")} or less`);
+
+/**
+ * POST /api/v1/admin/orders body: an order taken on WhatsApp, by phone, on social media or in
+ * the shop. The customer details follow the checkout's rules, with any of the shop's ways to pay
+ * (also one the checkout doesn't offer at the moment). `unitPrice` is the price the form showed,
+ * so a price changed meanwhile is caught. The admin sets the delivery charge (the form fills in
+ * the store's usual one) and may give a discount, up to the order's total.
+ */
+export const createAdminOrderSchema = z.object({
+  source: z.enum(ADMIN_ORDER_SOURCES, { error: "Choose where the order came from" }),
+  customer: checkoutSchema,
+  items: z
+    .array(
+      z.object({
+        productId: objectId,
+        variantId: objectId,
+        quantity: z
+          .number({ error: "Enter how many" })
+          .int("Whole numbers only")
+          .min(1, "At least 1")
+          .max(MAX_ADMIN_LINE_QUANTITY, `Up to ${MAX_ADMIN_LINE_QUANTITY} at a time`),
+        unitPrice: z.number().int().nonnegative(),
+      }),
+    )
+    .min(1, "Add at least one product")
+    .max(50, "Up to 50 products in one order"),
+  deliveryFee: wholeRupees("Enter the delivery charge, or 0", MAX_DELIVERY_FEE),
+  discount: wholeRupees("Enter the discount, or 0", 10_000_000).default(0),
+  /** Kept with the order, for the shop only (shown in its history). */
+  note: z
+    .string()
+    .trim()
+    .max(300, "Keep the note under 300 characters")
+    .optional()
+    .transform((value) => value || undefined),
+});
+export type CreateAdminOrderInput = z.input<typeof createAdminOrderSchema>;
+
 /** One row of the admin order list. */
 export type AdminOrderSummary = {
   orderNumber: string;
@@ -83,4 +148,4 @@ export type AdminOrderList = {
 export type OrderStatusChange = { status: OrderStatus; at: string; note?: string; by?: string };
 
 /** Full order for the admin detail page. */
-export type AdminOrder = PlacedOrder & { statusHistory: OrderStatusChange[]; updatedAt: string };
+export type AdminOrder = PlacedOrder & { source: OrderSource; statusHistory: OrderStatusChange[]; updatedAt: string };

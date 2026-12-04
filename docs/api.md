@@ -68,7 +68,8 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/admin/orders?status=&q=&page=` | Newest first, 20 per page. `q` matches the order number, customer name or phone digits. Returns `{ orders, page, pageSize, total, counts }`, where `counts` gives the number of orders per status (and ALL) for the tabs. |
-| GET | `/admin/orders/:orderNumber` | One order with its status history. `404` if not found. |
+| GET | `/admin/orders/:orderNumber` | One order with its status history and `source`. `404` if not found. |
+| POST | `/admin/orders` | Saves an order the shop took itself (WhatsApp, phone, social media, walk-in). See [Entering an order in the admin](#entering-an-order-in-the-admin). |
 | PATCH | `/admin/orders/:orderNumber/status` | Body `{ status, note? }`. Moves the order on. |
 
 **Order steps** (`ORDER_STATUS_FLOW` in `shared/src/admin-orders.ts`): **New → Confirmed → Shipped → Delivered**, or **Cancelled**.
@@ -79,6 +80,37 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 - **Two admins at once:** a change only applies if the order is still in the status the admin was looking at. The second one gets `409`, so stock is never returned twice.
 - **History:** every change is recorded with the time, the admin's name and the optional note.
 - **Main button:** `nextOrderStatus(status)` gives the usual next step, for the admin screen's main button.
+
+### Entering an order in the admin
+
+**Orders › Create order** saves an order the shop took on WhatsApp, by phone, on social media or in the shop. Like the checkout, it needs a UUID in the `Idempotency-Key` header.
+
+```http
+POST /api/v1/admin/orders
+Idempotency-Key: 3b2e…  (a UUID; reuse it when retrying the same order)
+Content-Type: application/json
+
+{
+  "source": "WHATSAPP",
+  "customer": { "fullName": "…", "phone": "98…", "province": "Lumbini", "district": "Dang",
+                "municipality": "…", "ward": 5, "tole": "…", "paymentMethod": "cod" },
+  "items": [{ "productId": "…", "variantId": "…", "quantity": 2, "unitPrice": 2499 }],
+  "deliveryFee": 150,
+  "discount": 200,
+  "note": "Paid Rs. 500 in advance by eSewa"
+}
+```
+
+It is checked and saved like a checkout order (`createAdminOrderSchema` in `shared/src/admin-orders.ts`):
+- **Customer:** the checkout's rules. Any of the shop's ways to pay is accepted, including one the checkout doesn't offer at the moment.
+- **Source:** `WHATSAPP`, `PHONE`, `SOCIAL` or `WALK_IN`. Orders from the website have `WEBSITE`, and so do orders saved before this field existed.
+- **Products:** each line must be Active, in stock and at the price the form showed (`409 CART_CHANGED` with the `problems`, as for the checkout). Up to 100 of one size/colour.
+- **Delivery charge:** set by the admin. The form fills in the store's usual charge for the district, but any amount from 0 to Rs. 5,000 is accepted.
+- **Discount:** optional, in whole rupees, up to the order's total (otherwise `400` with the problem at `discount`). The order's total is `subtotal + deliveryFee - discount`. Shoppers see the discount when they look the order up.
+- **Note:** optional, up to 300 characters. It is saved in the first history entry, with the admin's name as who placed the order. Shoppers don't see it.
+- **Saving:** in one transaction, as for the checkout: stock reserved, order numbered from the same daily counter, order saved.
+
+**Response:** `201 { order: AdminOrder }`, or `200` with the same order when the request is repeated with the same key. A key reused for a different order gets `409 IDEMPOTENCY_KEY_REUSED`.
 
 ## Admin customers
 
@@ -292,7 +324,7 @@ Content-Type: application/json
 
 - **Typing:** spaces and a leading `#` in the order number are ignored, and letters can be any case. The phone may have spaces, dashes or `+977`; the last 10 digits must match.
 - **Not found:** a wrong phone and an unknown order number get the same `404`, so the lookup doesn't reveal which order numbers exist.
-- **What it shows:** status, when each status was reached, the first name, the delivery area (municipality and district), the way to pay, the items and the totals. It leaves out the address, full name, phone and the notes the shop adds to status changes.
+- **What it shows:** status, when each status was reached, the first name, the delivery area (municipality and district), the way to pay, the items and the totals (with the discount, if the shop gave one). It leaves out the address, full name, phone and the notes the shop adds to status changes.
 - **Limit:** 10 failed lookups per 15 minutes per IP. Successful lookups don't count.
 - **POST, not GET:** so the phone number isn't kept in URLs or server logs.
 

@@ -29,6 +29,8 @@ export const ADMIN_ROUTES = {
   dashboard: "/admin",
   login: "/admin/login",
   orders: "/admin/orders",
+  /** Enter an order taken on WhatsApp, by phone, on social media or in the shop. */
+  newOrder: "/admin/orders/new",
   order: (orderNumber: string) => `/admin/orders/${orderNumber}`,
   products: "/admin/products",
   newProduct: "/admin/products/new",

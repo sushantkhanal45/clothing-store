@@ -5,9 +5,11 @@ import {
   orderLookupSchema,
   phoneDigits,
   storeSettings,
+  type CheckoutDetails,
   type OrderConflictDetails,
   type OrderLookup,
   type OrderProblem,
+  type OrderSource,
   type PlacedOrder,
 } from "@clothing-store/shared";
 import { createHash } from "node:crypto";
@@ -20,11 +22,17 @@ import { Counter, Order, type OrderRecord } from "./order.model.js";
 
 export type CreateOrderData = z.output<typeof createOrderSchema>;
 
-/** 409 listing the cart lines that can't be ordered as they are. */
-function cartChanged(problems: OrderProblem[]) {
+/** One order line as sent: which size/colour, how many, and the price the buyer was shown. */
+export type OrderLineInput = CreateOrderData["items"][number];
+
+/** 409 listing the lines that can't be ordered as they are. */
+function cartChanged(
+  problems: OrderProblem[],
+  message = "Some items in your cart have changed",
+) {
   return new AppError(
     409,
-    "Some items in your cart have changed",
+    message,
     "CART_CHANGED",
     { problems } satisfies OrderConflictDetails["CART_CHANGED"],
   );
@@ -51,10 +59,12 @@ function sortObjectKeys(value: unknown): unknown {
 }
 
 /**
- * Creates a SHA-256 fingerprint of the meaningful checkout data.
+ * Creates a SHA-256 fingerprint of the meaningful order data.
  * Duplicate variant lines are merged before hashing.
  */
-function createCheckoutFingerprint(data: CreateOrderData): string {
+export function orderFingerprint(
+  data: { items: OrderLineInput[] } & Record<string, unknown>,
+): string {
   const items = mergeLines(data.items)
     .map((item) => ({
       productId: item.productId,
@@ -64,13 +74,9 @@ function createCheckoutFingerprint(data: CreateOrderData): string {
     }))
     .sort((a, b) => a.variantId.localeCompare(b.variantId));
 
-  const payload = {
-    customer: data.customer,
-    deliveryFee: data.deliveryFee ?? null,
-    items,
-  };
-
-  const canonicalPayload = JSON.stringify(sortObjectKeys(payload));
+  const canonicalPayload = JSON.stringify(
+    sortObjectKeys({ ...data, items }),
+  );
 
   return createHash("sha256")
     .update(canonicalPayload)
@@ -99,6 +105,23 @@ function assertSameCheckout(
 }
 
 /**
+ * The order already saved with this idempotency key (a repeated request), or null.
+ * A key used for different order data is rejected.
+ */
+export async function findOrderWithKey(
+  idempotencyKey: string,
+  fingerprint: string,
+): Promise<OrderRecord | null> {
+  const existing = await Order.findOne({ idempotencyKey }).lean<OrderRecord>();
+
+  if (existing) {
+    assertSameCheckout(existing, fingerprint);
+  }
+
+  return existing;
+}
+
+/**
  * Creates an order:
  * 1. Repeated identical checkouts return the original order.
  * 2. Reusing a key with different checkout data is rejected.
@@ -111,14 +134,16 @@ export async function createOrder(
   idempotencyKey: string,
   data: CreateOrderData,
 ): Promise<{ order: PlacedOrder; created: boolean }> {
-  const fingerprint = createCheckoutFingerprint(data);
+  const fingerprint = orderFingerprint({
+    customer: data.customer,
+    deliveryFee: data.deliveryFee ?? null,
+    items: data.items,
+  });
 
   // Return the existing order only if the checkout payload matches.
-  const existing = await Order.findOne({ idempotencyKey }).lean<OrderRecord>();
+  const existing = await findOrderWithKey(idempotencyKey, fingerprint);
 
   if (existing) {
-    assertSameCheckout(existing, fingerprint);
-
     return {
       order: toPlacedOrder(existing),
       created: false,
@@ -128,12 +153,7 @@ export async function createOrder(
   const lines = mergeLines(data.items);
 
   const [products, { showDemoProducts, delivery, paymentMethods }] =
-    await Promise.all([
-      Product.find({
-        _id: { $in: lines.map((line) => line.productId) },
-      }).lean<ProductRecord[]>(),
-      getStoreSettings(),
-    ]);
+    await Promise.all([findProducts(lines), getStoreSettings()]);
 
   // The payment method may have been disabled since checkout loaded.
   if (!paymentMethods.includes(data.customer.paymentMethod)) {
@@ -145,6 +165,69 @@ export async function createOrder(
     );
   }
 
+  const { items, problems } = priceLines(lines, products, showDemoProducts);
+
+  if (problems.length > 0) {
+    throw cartChanged(problems);
+  }
+
+  const subtotal = items.reduce(
+    (sum, item) => sum + item.lineTotal,
+    0,
+  );
+
+  const fee =
+    deliveryFee(subtotal, data.customer.district, delivery) ??
+    delivery.outsideValleyFee;
+
+  // Never silently charge a delivery fee different from the one shown.
+  if (data.deliveryFee !== undefined && data.deliveryFee !== fee) {
+    throw new AppError(
+      409,
+      "The delivery charge has changed",
+      "DELIVERY_CHANGED",
+      { deliveryFee: fee } satisfies OrderConflictDetails["DELIVERY_CHANGED"],
+    );
+  }
+
+  const { record, created } = await saveOrder({
+    idempotencyKey,
+    fingerprint,
+    source: "WEBSITE",
+    customer: data.customer,
+    items,
+    subtotal,
+    deliveryFee: fee,
+    discount: 0,
+    placed: {},
+  });
+
+  return {
+    order: toPlacedOrder(record),
+    created,
+  };
+}
+
+/** The products order lines refer to. */
+export function findProducts(lines: OrderLineInput[]) {
+  return Product.find({
+    _id: { $in: lines.map((line) => line.productId) },
+  }).lean<ProductRecord[]>();
+}
+
+/** One line of a new order, as saved: what was bought, at today's price. */
+type OrderItem = ReturnType<typeof priceLines>["items"][number];
+
+/**
+ * Prices order lines from the database and lists every line that can't
+ * be ordered as it is: no longer sold, not enough stock, or a price
+ * different from the one the buyer was shown.
+ */
+export function priceLines(
+  lines: OrderLineInput[],
+  products: ProductRecord[],
+  showDemoProducts: boolean,
+) {
   const problems: OrderProblem[] = [];
 
   const items = lines.flatMap((line) => {
@@ -211,29 +294,32 @@ export async function createOrder(
     ];
   });
 
-  if (problems.length > 0) {
-    throw cartChanged(problems);
-  }
+  return { items, problems };
+}
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.lineTotal,
-    0,
-  );
+/** An order ready to save: priced and checked. */
+export type NewOrder = {
+  idempotencyKey: string;
+  fingerprint: string;
+  source: OrderSource;
+  customer: CheckoutDetails;
+  items: OrderItem[];
+  subtotal: number;
+  deliveryFee: number;
+  discount: number;
+  /** The first history entry: the admin who entered the order, and their note. Empty for the customer. */
+  placed: { note?: string; by?: { id: string; name: string } };
+};
 
-  const fee =
-    deliveryFee(subtotal, data.customer.district, delivery) ??
-    delivery.outsideValleyFee;
-
-  // Never silently charge a delivery fee different from the one shown.
-  if (data.deliveryFee !== undefined && data.deliveryFee !== fee) {
-    throw new AppError(
-      409,
-      "The delivery charge has changed",
-      "DELIVERY_CHANGED",
-      { deliveryFee: fee } satisfies OrderConflictDetails["DELIVERY_CHANGED"],
-    );
-  }
-
+/**
+ * Reserves the stock, numbers the order and saves it, in one transaction.
+ * When a request with the same idempotency key got there first, returns
+ * that order instead (if it's the same order).
+ */
+export async function saveOrder(
+  order: NewOrder,
+  outOfStockMessage?: string,
+): Promise<{ record: OrderRecord; created: boolean }> {
   const session = await mongoose.startSession();
 
   try {
@@ -241,7 +327,7 @@ export async function createOrder(
 
     await session.withTransaction(async () => {
       // Reserve stock atomically for every order line.
-      for (const item of items) {
+      for (const item of order.items) {
         const result = await Product.updateOne(
           {
             _id: item.product,
@@ -261,43 +347,48 @@ export async function createOrder(
           { session },
         );
 
-        // Another checkout may have purchased the stock in the meantime.
+        // Another order may have taken the stock in the meantime.
         if (result.modifiedCount !== 1) {
-          throw cartChanged([
-            {
-              variantId: item.variantId.toString(),
-              name: item.name,
-              reason: "OUT_OF_STOCK",
-            },
-          ]);
+          throw cartChanged(
+            [
+              {
+                variantId: item.variantId.toString(),
+                name: item.name,
+                reason: "OUT_OF_STOCK",
+              },
+            ],
+            outOfStockMessage,
+          );
         }
       }
 
       const orderNumber = await nextOrderNumber(session);
 
-      const [order] = await Order.create(
+      const [created] = await Order.create(
         [
           {
             orderNumber,
-            idempotencyKey,
-            idempotencyFingerprint: fingerprint,
-            customer: data.customer,
-            paymentMethod: data.customer.paymentMethod,
-            items,
-            subtotal,
-            deliveryFee: fee,
-            total: subtotal + fee,
-            statusHistory: [{ status: "PENDING" }],
+            idempotencyKey: order.idempotencyKey,
+            idempotencyFingerprint: order.fingerprint,
+            source: order.source,
+            customer: order.customer,
+            paymentMethod: order.customer.paymentMethod,
+            items: order.items,
+            subtotal: order.subtotal,
+            deliveryFee: order.deliveryFee,
+            discount: order.discount,
+            total: order.subtotal + order.deliveryFee - order.discount,
+            statusHistory: [{ status: "PENDING", ...order.placed }],
           },
         ],
         { session },
       );
 
-      saved = order!.toObject() as OrderRecord;
+      saved = created!.toObject() as OrderRecord;
     });
 
     return {
-      order: toPlacedOrder(saved!),
+      record: saved!,
       created: true,
     };
   } catch (error) {
@@ -305,14 +396,14 @@ export async function createOrder(
     // The unique index allows only one order to win.
     if (isDuplicateKey(error, "idempotencyKey")) {
       const winner = await Order.findOne({
-        idempotencyKey,
+        idempotencyKey: order.idempotencyKey,
       }).lean<OrderRecord>();
 
       if (winner) {
-        assertSameCheckout(winner, fingerprint);
+        assertSameCheckout(winner, order.fingerprint);
 
         return {
-          order: toPlacedOrder(winner),
+          record: winner,
           created: false,
         };
       }
@@ -325,8 +416,8 @@ export async function createOrder(
 }
 
 /** Merge duplicate variant lines into one checkout line. */
-function mergeLines(items: CreateOrderData["items"]) {
-  const merged = new Map<string, CreateOrderData["items"][number]>();
+export function mergeLines<Line extends OrderLineInput>(items: Line[]): Line[] {
+  const merged = new Map<string, Line>();
 
   for (const item of items) {
     const current = merged.get(item.variantId);
@@ -430,6 +521,7 @@ export function toPlacedOrder(record: OrderRecord): PlacedOrder {
 
     subtotal: record.subtotal,
     deliveryFee: record.deliveryFee,
+    discount: record.discount || undefined,
     total: record.total,
   };
 }
@@ -496,6 +588,7 @@ export async function lookupOrder({
 
     subtotal: record.subtotal,
     deliveryFee: record.deliveryFee,
+    discount: record.discount || undefined,
     total: record.total,
   };
 }
