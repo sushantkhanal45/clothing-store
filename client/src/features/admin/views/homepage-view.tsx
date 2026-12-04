@@ -1,405 +1,393 @@
+
 "use client";
 
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2, Save, X } from "lucide-react";
+import type { HomepageConfiguration } from "@clothing-store/shared";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Card,
-  Field,
   PageHeader,
-  SingleImage,
   Tabs,
   Toggle,
   useToast,
 } from "@/components/admin/ui";
 
+import { useAdminHomepage } from "../hooks/use-admin-homepage";
+import { useAdminSettings } from "../hooks/use-admin-settings";
+import { HeroEditor } from "../components/homepage/hero-editor";
+import { CampaignBannerEditor } from "../components/homepage/campaign-banner-editor";
+import { AnnouncementBarManager } from "../components/homepage/announcement-bar-manager";
+
+type HomepageSection = HomepageConfiguration["sections"][number];
+
+type HeroSection = Extract<HomepageSection, { type: "hero" }>;
+
+type CampaignBannerSection = Extract<
+  HomepageSection,
+  { type: "campaign-banner" }
+>;
+
 type Tab = "hero" | "banners" | "sections" | "announcements";
 
-type Campaign = {
-  id: string;
-  title: string;
-  link: string;
-  image: string;
-  enabled: boolean;
-};
+function getSectionName(section: HomepageSection): string {
+  switch (section.type) {
+    case "hero":
+      return "Hero banner";
 
-const initialBanners: Campaign[] = [
-  {
-    id: "festive",
-    title: "Festive edit",
-    link: "/collections/festive",
-    image: "/images/campaigns/festive-edit.jpg",
-    enabled: true,
-  },
-  {
-    id: "winter",
-    title: "Winter sale",
-    link: "/collections/winter",
-    image: "/images/campaigns/winter-sale.jpg",
-    enabled: true,
-  },
-  {
-    id: "look",
-    title: "Shop the look",
-    link: "/shop",
-    image: "/images/campaigns/shop-the-look.jpg",
-    enabled: true,
-  },
-];
+    case "category-tiles":
+      return "Category tiles";
 
-const initialSections = [
-  ["Hero banner", true],
-  ["Category tiles", true],
-  ["New arrivals", true],
-  ["Festive collection", true],
-  ["Best sellers", true],
-  ["Shop the look", true],
-  ["Instagram gallery", false],
-  ["Brand story", true],
-] as [string, boolean][];
+    case "product-rail":
+    case "featured-collection":
+    case "campaign-banner":
+    case "offer-carousel":
+      return typeof section.heading === "string"
+        ? section.heading
+        : "Untitled section";
+
+    case "shop-the-look":
+      return "Shop the look";
+
+    case "instagram":
+      return "Instagram gallery";
+
+    case "brand-story":
+      return "Brand story";
+  }
+}
 
 export function HomepageView() {
   const toast = useToast();
 
-  const [tab, setTab] = useState<Tab>("hero");
+  const { load, setConfiguration, publish, reload } = useAdminHomepage();
+  const settingsLoad = useAdminSettings();
 
-  const [hero, setHero] = useState({
-    smallHeading: "New season",
-    headline: "Everyday fashion, made for Kathmandu.",
-    buttonText: "Shop new arrivals",
-    buttonLink: "/collections/new-arrivals",
-  });
+  const [tab, setTab] = useState<Tab>("sections");
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
-  const [banners, setBanners] = useState(initialBanners);
-  const [sections, setSections] = useState(initialSections);
-  const [messages, setMessages] = useState([
-    "Free delivery inside Kathmandu Valley on orders over Rs. 3,000",
-    "Cash on delivery available across Nepal",
-    "Order on WhatsApp: we reply within minutes",
-  ]);
+  const campaignBanners =
+    load.status === "ready"
+      ? load.configuration.sections.filter(
+          (section): section is CampaignBannerSection =>
+            section.type === "campaign-banner",
+        )
+      : [];
 
-  const updateHero = (key: keyof typeof hero, value: string) => {
-    setHero((current) => ({ ...current, [key]: value }));
-  };
+  function moveSection(index: number, direction: -1 | 1) {
+    if (load.status !== "ready") return;
 
-  const moveSection = (index: number, direction: -1 | 1) => {
-    setSections((current) => {
-      const next = [...current];
-      const target = index + direction;
+    const sections = [...load.configuration.sections];
+    const target = index + direction;
 
-      if (target < 0 || target >= next.length) return current;
+    if (target < 0 || target >= sections.length) return;
 
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
+    [sections[index], sections[target]] = [
+      sections[target],
+      sections[index],
+    ];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
     });
-  };
+  }
 
-  const updateBanner = (
-    id: string,
-    key: keyof Campaign,
-    value: string | boolean,
-  ) => {
-    setBanners((current) =>
-      current.map((banner) =>
-        banner.id === id ? { ...banner, [key]: value } : banner,
-      ),
-    );
-  };
+  function toggleSection(index: number, enabled: boolean) {
+    if (load.status !== "ready") return;
 
-  const addBanner = () => {
-    setBanners((current) => [
-      ...current,
-      {
-        id: `banner-${Date.now()}`,
-        title: "New campaign",
-        link: "/shop",
-        image: "",
-        enabled: true,
-      },
-    ]);
-  };
+    const sections = load.configuration.sections.map((section, i) =>
+      i === index ? { ...section, enabled } : section,
+    ) as HomepageConfiguration["sections"];
 
-  const saveDraft = () => {
-    toast("Draft is ready. Backend publishing is not connected yet.");
-  };
+    setConfiguration({
+      ...load.configuration,
+      sections,
+    });
+  }
+
+  function updateHero(updatedHero: HeroSection) {
+    if (load.status !== "ready") return;
+
+    const sections = load.configuration.sections.map((section) =>
+      section.type === "hero" ? updatedHero : section,
+    ) as HomepageConfiguration["sections"];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
+    });
+  }
+
+  function updateCampaignBanner(updatedBanner: CampaignBannerSection) {
+    if (load.status !== "ready") return;
+
+    const sections = load.configuration.sections.map((section) =>
+      section.id === updatedBanner.id ? updatedBanner : section,
+    ) as HomepageConfiguration["sections"];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
+    });
+  }
+
+  async function handlePublish() {
+    setPublishing(true);
+    setPublishError(null);
+
+    try {
+      await publish();
+      toast("Homepage published successfully");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Couldn't publish the homepage.";
+
+      setPublishError(message);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  const tabs = [
+    { id: "hero", label: "Hero banner" },
+    { id: "banners", label: "Campaign banners" },
+    { id: "sections", label: "Section order" },
+    { id: "announcements", label: "Announcement bar" },
+  ];
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
         title="Homepage"
-        description="Manage your storefront banners, sections and announcements."
+        description="Manage your storefront homepage sections and their visibility."
         actions={
-          <Button onClick={saveDraft}>
-            <Save className="size-4" />
-            Save draft
+          <Button
+            onClick={() => void handlePublish()}
+            disabled={load.status !== "ready" || publishing}
+          >
+            {publishing ? "Publishing..." : "Publish changes"}
           </Button>
         }
       />
 
-      <div className="flex items-center justify-between gap-3">
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "hero", label: "Hero banner" },
-            { id: "banners", label: "Campaign banners" },
-            { id: "sections", label: "Section order" },
-            { id: "announcements", label: "Announcement bar" },
-          ]}
-        />
-      </div>
+      <Tabs
+        value={tab}
+        onChange={(value) => setTab(value as Tab)}
+        tabs={tabs}
+      />
 
-      <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
-        <strong>Preview mode:</strong> Changes are currently held in frontend
-        state only. They will not update the live storefront until backend
-        integration is completed.
-      </div>
-
-      {/* HERO */}
-      {tab === "hero" && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card
-            title="Desktop hero image"
-            description="Recommended landscape image, 1600 × 1200."
-          >
-            <SingleImage
-              initial="/images/campaigns/hero-desktop.jpg"
-              aspect="aspect-[4/3]"
-            />
-          </Card>
-
-          <Card
-            title="Mobile hero image"
-            description="Recommended portrait image, 1080 × 1350."
-          >
-            <SingleImage
-              initial="/images/campaigns/hero-mobile.jpg"
-              aspect="aspect-[4/5]"
-              className="max-w-xs"
-            />
-          </Card>
-
-          <Card
-            title="Hero content"
-            description="Edit the main message displayed on your storefront."
-            className="lg:col-span-2"
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input
-                label="Small heading"
-                value={hero.smallHeading}
-                onChange={(e) => updateHero("smallHeading", e.target.value)}
-              />
-
-              <Input
-                label="Main headline"
-                value={hero.headline}
-                onChange={(e) => updateHero("headline", e.target.value)}
-              />
-
-              <Input
-                label="Button text"
-                value={hero.buttonText}
-                onChange={(e) => updateHero("buttonText", e.target.value)}
-              />
-
-              <Input
-                label="Button destination"
-                value={hero.buttonLink}
-                onChange={(e) => updateHero("buttonLink", e.target.value)}
-              />
-            </div>
-
-            <div className="mt-5 rounded-md border border-border bg-surface p-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Content preview
-              </p>
-              <p className="mt-3 text-sm font-semibold">{hero.smallHeading}</p>
-              <h2 className="mt-2 text-2xl font-bold">{hero.headline}</h2>
-              <Button className="mt-4" disabled>
-                {hero.buttonText}
-              </Button>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Destination: {hero.buttonLink}
-              </p>
-            </div>
-          </Card>
+      {load.status === "loading" && (
+        <div className="grid max-w-3xl gap-4" aria-busy="true">
+          <div className="h-12 animate-pulse rounded-md bg-surface" />
+          <div className="h-64 animate-pulse rounded-md bg-surface" />
         </div>
       )}
 
-      {/* CAMPAIGN BANNERS */}
-      {tab === "banners" && (
-        <div className="space-y-5">
-          <div className="flex justify-end">
-            <Button onClick={addBanner}>
-              <Plus className="size-4" />
-              Add campaign
-            </Button>
-          </div>
+      {load.status === "error" && (
+        <Card className="max-w-3xl">
+          <p role="alert" className="text-sm text-danger">
+            {load.message}
+          </p>
 
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {banners.map((banner) => (
-              <Card key={banner.id} title={banner.title}>
-                <div className="space-y-4">
-                  <SingleImage
-                    initial={banner.image || undefined}
-                    aspect="aspect-[4/3]"
-                  />
-
-                  <Input
-                    label="Campaign title"
-                    value={banner.title}
-                    onChange={(e) =>
-                      updateBanner(banner.id, "title", e.target.value)
-                    }
-                  />
-
-                  <Input
-                    label="Destination link"
-                    value={banner.link}
-                    onChange={(e) =>
-                      updateBanner(banner.id, "link", e.target.value)
-                    }
-                  />
-
-                  <div className="flex items-center justify-between">
-                    <Toggle
-                      label="Show on homepage"
-                      checked={banner.enabled}
-                      onChange={(value) =>
-                        updateBanner(banner.id, "enabled", value)
-                      }
-                    />
-
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Delete campaign"
-                      onClick={() =>
-                        setBanners((current) =>
-                          current.filter((item) => item.id !== banner.id),
-                        )
-                      }
-                    >
-                      <Trash2 className="size-4 text-danger" />
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* HOMEPAGE SECTIONS */}
-      {tab === "sections" && (
-        <Card
-          title="Homepage sections"
-          description="Change the order and visibility of storefront sections."
-          bodyClassName="p-0"
-        >
-          <ul>
-            {sections.map(([name, enabled], index) => (
-              <li
-                key={name}
-                className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-4 last:border-0 sm:px-5"
-              >
-                <span className="w-6 text-xs font-bold text-muted-foreground">
-                  {index + 1}
-                </span>
-
-                <span className="min-w-0 flex-1 text-sm font-semibold">
-                  {name}
-                </span>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={index === 0}
-                  aria-label={`Move ${name} up`}
-                  onClick={() => moveSection(index, -1)}
-                >
-                  <ArrowUp className="size-4" />
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={index === sections.length - 1}
-                  aria-label={`Move ${name} down`}
-                  onClick={() => moveSection(index, 1)}
-                >
-                  <ArrowDown className="size-4" />
-                </Button>
-
-                <Toggle
-                  label={`Show ${name}`}
-                  checked={enabled}
-                  onChange={(value) =>
-                    setSections((current) =>
-                      current.map((section, i) =>
-                        i === index ? [section[0], value] : section,
-                      ),
-                    )
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={reload}
+          >
+            Try again
+          </Button>
         </Card>
       )}
 
-      {/* ANNOUNCEMENTS */}
-      {tab === "announcements" && (
-        <Card
-          title="Announcement bar"
-          description="Manage the messages displayed at the top of your storefront."
-        >
-          <Field label="Announcement messages">
-            <div className="space-y-3">
-              {messages.map((message, index) => (
-                <div key={index} className="flex items-center gap-2">
-                  <input
-                    value={message}
-                    onChange={(e) =>
-                      setMessages((current) =>
-                        current.map((item, i) =>
-                          i === index ? e.target.value : item,
-                        ),
-                      )
-                    }
-                    placeholder="Enter announcement message"
-                    className="h-11 min-w-0 flex-1 rounded-xs border border-border-strong bg-background px-3 text-sm focus:border-accent focus:outline-none"
-                  />
+      {load.status === "ready" && (
+        <>
+          {load.isPublished ? (
+            <p className="mb-4 text-xs text-muted-foreground">
+              {load.updatedBy
+                ? `Last published by ${load.updatedBy}`
+                : "Published homepage configuration"}
 
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remove announcement"
-                    onClick={() =>
-                      setMessages((current) =>
-                        current.filter((_, i) => i !== index),
-                      )
-                    }
-                  >
-                    <X className="size-4" />
-                  </Button>
-                </div>
-              ))}
+              {load.updatedAt
+                ? ` · ${new Date(load.updatedAt).toLocaleString()}`
+                : ""}
+            </p>
+          ) : (
+            <p className="mb-4 rounded-sm border border-border bg-background px-4 py-3 text-sm text-muted-foreground">
+              No homepage has been published yet. You're editing the existing
+              default configuration. Publish your changes to save it.
+            </p>
+          )}
+
+          {publishError && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-danger/30 bg-danger/5 px-4 py-3 text-sm"
+            >
+              <p className="text-danger">{publishError}</p>
 
               <Button
                 variant="secondary"
-                onClick={() => setMessages((current) => [...current, ""])}
+                size="sm"
+                onClick={() => void handlePublish()}
+                disabled={publishing}
               >
-                <Plus className="size-4" />
-                Add announcement
+                Retry publishing
               </Button>
             </div>
-          </Field>
-        </Card>
+          )}
+
+          {tab === "hero" &&
+            (() => {
+              const hero = load.configuration.sections.find(
+                (section): section is HeroSection =>
+                  section.type === "hero",
+              );
+
+              if (!hero) {
+                return (
+                  <Card title="Hero banner">
+                    <p className="text-sm text-muted-foreground">
+                      No hero section exists in this homepage configuration.
+                    </p>
+                  </Card>
+                );
+              }
+
+              return (
+                <HeroEditor
+                  hero={hero}
+                  onChange={updateHero}
+                />
+              );
+            })()}
+
+          {tab === "banners" && (
+            <div className="grid max-w-4xl gap-6">
+              {campaignBanners.length > 0 ? (
+                campaignBanners.map((banner, index) => (
+                  <div key={banner.id} className="grid gap-3">
+                    <p className="text-sm font-semibold text-muted-foreground">
+                      Campaign banner {index + 1}
+                    </p>
+
+                    <CampaignBannerEditor
+                      banner={banner}
+                      onChange={updateCampaignBanner}
+                    />
+                  </div>
+                ))
+              ) : (
+                <Card title="Campaign banners">
+                  <p className="text-sm text-muted-foreground">
+                    No campaign banner sections exist in this homepage
+                    configuration. Add a campaign banner section before
+                    editing one here.
+                  </p>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {tab === "sections" && (
+            <Card
+              title="Homepage sections"
+              description="Turn sections on or off and change their display order."
+              bodyClassName="p-0"
+            >
+              <ul>
+                {load.configuration.sections.map((section, index) => {
+                  const name = getSectionName(section);
+
+                  return (
+                    <li
+                      key={section.id}
+                      className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3 last:border-0"
+                    >
+                      <span className="w-5 text-xs font-bold text-subtle-foreground">
+                        {index + 1}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold">{name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {section.type}
+                        </p>
+                      </div>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-9"
+                        aria-label={`Move ${name} up`}
+                        disabled={index === 0}
+                        onClick={() => moveSection(index, -1)}
+                      >
+                        <ArrowUp />
+                      </Button>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-9"
+                        aria-label={`Move ${name} down`}
+                        disabled={
+                          index === load.configuration.sections.length - 1
+                        }
+                        onClick={() => moveSection(index, 1)}
+                      >
+                        <ArrowDown />
+                      </Button>
+
+                      <Toggle
+                        label={`Show ${name}`}
+                        checked={section.enabled}
+                        onChange={(enabled) =>
+                          toggleSection(index, enabled)
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
+
+          {tab === "announcements" && (
+            settingsLoad.load.status === "ready" ? (
+              <AnnouncementBarManager
+                settings={settingsLoad.load.settings}
+                onSettingsChange={settingsLoad.setSettings}
+              />
+            ) : settingsLoad.load.status === "loading" ? (
+              <div className="grid max-w-4xl gap-4" aria-busy="true">
+                <div className="h-12 animate-pulse rounded-md bg-surface" />
+                <div className="h-64 animate-pulse rounded-md bg-surface" />
+              </div>
+            ) : (
+              <Card title="Announcement bar">
+                <p role="alert" className="text-sm text-danger">
+                  {settingsLoad.load.message}
+                </p>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={settingsLoad.reload}
+                >
+                  Try again
+                </Button>
+              </Card>
+            )
+          )}
+        </>
       )}
-    </div>
+    </>
   );
 }

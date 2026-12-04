@@ -1,28 +1,52 @@
+
 import "server-only";
-import { DEFAULT_CATEGORIES, whatsappUrl, type PublicStore, type StoreProfile } from "@clothing-store/shared";
+import {
+  DEFAULT_CATEGORIES,
+  whatsappUrl,
+  type PublicStore,
+  type StoreProfile,
+} from "@clothing-store/shared";
 import { cacheLife, cacheTag } from "next/cache";
 import { menuConfig, storeAnnouncements, storeConfig } from "@/config/store.config";
 import { CACHE_TAGS } from "@/constants/app";
 import { apiGet } from "@/lib/api";
 import { buildNavigation } from "../lib/navigation";
-import type { Store } from "../models/store.model";
+import type { Announcement, Store } from "../models/store.model";
 
 /** The saved details replace the config file's name, tagline, contact details and social links. Empty means "don't show". */
 function withSavedDetails(config: Store, saved: StoreProfile): Store {
   const link = (url: string) => url || undefined;
+
   return {
     ...config,
     name: saved.name,
     tagline: saved.tagline,
-    contact: { ...saved.contact, mapUrl: link(saved.contact.mapUrl) },
+    contact: {
+      ...saved.contact,
+      mapUrl: link(saved.contact.mapUrl),
+    },
     social: {
-      whatsapp: saved.social.whatsapp ? whatsappUrl(saved.social.whatsapp) : undefined,
+      whatsapp: saved.social.whatsapp
+        ? whatsappUrl(saved.social.whatsapp)
+        : undefined,
       instagram: link(saved.social.instagram),
       facebook: link(saved.social.facebook),
       tiktok: link(saved.social.tiktok),
       youtube: link(saved.social.youtube),
     },
   };
+}
+
+/** Convert enabled admin announcements into storefront announcements. */
+function getCustomAnnouncements(
+  announcements: PublicStore["announcements"] | undefined,
+): Announcement[] {
+  return (announcements ?? [])
+    .filter((announcement) => announcement.enabled)
+    .map((announcement) => ({
+      text: announcement.text,
+      ...(announcement.href ? { href: announcement.href } : {}),
+    }));
 }
 
 /**
@@ -38,20 +62,41 @@ function withSavedDetails(config: Store, saved: StoreProfile): Store {
  */
 export async function getStore(): Promise<Store> {
   "use cache";
+
   cacheLife("minutes");
   cacheTag(CACHE_TAGS.store);
+
   const saved = await apiGet<PublicStore>("/api/v1/store").catch(() => null);
+
   if (!saved) return storeConfig;
-  const store = saved.store ? withSavedDetails(storeConfig, saved.store) : storeConfig;
+
+  const store = saved.store
+    ? withSavedDetails(storeConfig, saved.store)
+    : storeConfig;
+
   const delivery = saved.delivery ?? store.delivery;
-  const paymentMethods = saved.paymentMethods?.length ? saved.paymentMethods : store.paymentMethods;
-  const categories = saved.categories?.length ? saved.categories : DEFAULT_CATEGORIES;
+
+  const paymentMethods = saved.paymentMethods?.length
+    ? saved.paymentMethods
+    : store.paymentMethods;
+
+  const categories = saved.categories?.length
+    ? saved.categories
+    : DEFAULT_CATEGORIES;
+
+  const automaticAnnouncements = storeAnnouncements(
+    delivery,
+    paymentMethods,
+  );
+
+  const customAnnouncements = getCustomAnnouncements(saved.announcements);
+
   return {
     ...store,
     delivery,
     paymentMethods,
     categories,
     navigation: buildNavigation(categories, menuConfig),
-    announcements: storeAnnouncements(delivery, paymentMethods),
+    announcements: [...customAnnouncements, ...automaticAnnouncements],
   };
 }

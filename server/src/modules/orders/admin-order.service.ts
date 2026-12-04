@@ -1,3 +1,4 @@
+
 import {
   ADMIN_ORDERS_PAGE_SIZE,
   canChangeStatus,
@@ -18,24 +19,31 @@ import { Product } from "../products/product.model.js";
 import { Order, type OrderRecord } from "./order.model.js";
 import { toPlacedOrder } from "./order.service.js";
 
-const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegex = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Search by order number, customer name or phone digits. */
 function searchFilter(q: string | undefined): Record<string, unknown> {
   if (!q) return {};
+
   const text = new RegExp(escapeRegex(q), "i");
   const digits = q.replace(/\D/g, "");
+
   return {
     $or: [
       { orderNumber: text },
       { "customer.fullName": text },
-      ...(digits.length >= 3 ? [{ "customer.phone": new RegExp(escapeRegex(digits)) }] : []),
+      ...(digits.length >= 3
+        ? [{ "customer.phone": new RegExp(escapeRegex(digits)) }]
+        : []),
     ],
   };
 }
 
 /** One row of the order list (also the dashboard's recent orders). */
-export function toOrderSummary(record: OrderRecord): AdminOrderSummary {
+export function toOrderSummary(
+  record: OrderRecord,
+): AdminOrderSummary {
   return {
     orderNumber: record.orderNumber,
     status: record.status,
@@ -43,16 +51,23 @@ export function toOrderSummary(record: OrderRecord): AdminOrderSummary {
     customerName: record.customer!.fullName,
     phone: record.customer!.phone,
     district: record.customer!.district,
-    itemCount: record.items.reduce((sum, item) => sum + item.quantity, 0),
+    itemCount: record.items.reduce(
+      (sum, item) => sum + item.quantity,
+      0,
+    ),
     total: record.total,
     paymentMethod: record.paymentMethod,
   };
 }
 
 /** Newest first, 20 per page, with counts per status for the tabs. */
-export async function listOrders(query: z.output<typeof listOrdersQuerySchema>): Promise<AdminOrderList> {
+export async function listOrders(
+  query: z.output<typeof listOrdersQuerySchema>,
+): Promise<AdminOrderList> {
   const search = searchFilter(query.q);
-  const filter = query.status ? { ...search, status: query.status } : search;
+  const filter = query.status
+    ? { ...search, status: query.status }
+    : search;
 
   const [records, total, grouped] = await Promise.all([
     Order.find(filter)
@@ -60,11 +75,25 @@ export async function listOrders(query: z.output<typeof listOrdersQuerySchema>):
       .skip((query.page - 1) * ADMIN_ORDERS_PAGE_SIZE)
       .limit(ADMIN_ORDERS_PAGE_SIZE)
       .lean<OrderRecord[]>(),
+
     Order.countDocuments(filter),
-    Order.aggregate<{ _id: OrderStatus; count: number }>([{ $match: search }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+
+    Order.aggregate<{ _id: OrderStatus; count: number }>([
+      { $match: search },
+      {
+        $group: {
+          _id: "$status",
+          count: { $sum: 1 },
+        },
+      },
+    ]),
   ]);
 
-  const counts = Object.fromEntries([...ORDER_STATUSES.map((status) => [status, 0]), ["ALL", 0]]) as AdminOrderList["counts"];
+  const counts = Object.fromEntries([
+    ...ORDER_STATUSES.map((status) => [status, 0]),
+    ["ALL", 0],
+  ]) as AdminOrderList["counts"];
+
   for (const { _id, count } of grouped) {
     counts[_id] = count;
     counts.ALL += count;
@@ -79,7 +108,9 @@ export async function listOrders(query: z.output<typeof listOrdersQuerySchema>):
   };
 }
 
-function toAdminOrder(record: OrderRecord & { updatedAt?: Date }): AdminOrder {
+function toAdminOrder(
+  record: OrderRecord & { updatedAt?: Date },
+): AdminOrder {
   return {
     ...toPlacedOrder(record),
     updatedAt: (record.updatedAt ?? record.createdAt).toISOString(),
@@ -92,25 +123,45 @@ function toAdminOrder(record: OrderRecord & { updatedAt?: Date }): AdminOrder {
   };
 }
 
-export async function getOrder(orderNumber: string): Promise<AdminOrder> {
-  const record = await Order.findOne({ orderNumber }).lean<OrderRecord>();
-  if (!record) throw AppError.notFound("Order not found");
+export async function getOrder(
+  orderNumber: string,
+): Promise<AdminOrder> {
+  const record = await Order.findOne({
+    orderNumber,
+  }).lean<OrderRecord>();
+
+  if (!record) {
+    throw AppError.notFound("Order not found");
+  }
+
   return toAdminOrder(record);
 }
 
 /**
- * Moves an order to its next status (only the steps in ORDER_STATUS_FLOW).
- * Cancelling puts every item back in stock in the same transaction. The update only applies
- * while the order is still in the status that was read, so two admins acting at once can't
- * both cancel it and return the stock twice.
+ * Moves an order to its next allowed status.
+ *
+ * Cancellation restores stock inside the same transaction
+ * as the order status update.
+ *
+ * The conditional status update prevents two admins from
+ * cancelling the same order and restoring stock twice.
+ *
+ * If any product or variant cannot be found during stock
+ * restoration, the transaction is rolled back.
  */
 export async function changeOrderStatus(
   orderNumber: string,
   { status, note }: z.output<typeof updateOrderStatusSchema>,
   admin: AuthenticatedAdmin,
 ): Promise<AdminOrder> {
-  const current = await Order.findOne({ orderNumber }).lean<OrderRecord>();
-  if (!current) throw AppError.notFound("Order not found");
+  const current = await Order.findOne({
+    orderNumber,
+  }).lean<OrderRecord>();
+
+  if (!current) {
+    throw AppError.notFound("Order not found");
+  }
+
   if (!canChangeStatus(current.status, status)) {
     throw AppError.conflict(
       `A ${ORDER_STATUS_LABELS[current.status].toLowerCase()} order can't be marked ${ORDER_STATUS_LABELS[status].toLowerCase()}`,
@@ -118,22 +169,77 @@ export async function changeOrderStatus(
   }
 
   const session = await mongoose.startSession();
+
   try {
     let updated: OrderRecord | null = null;
-    await session.withTransaction(async () => {
-      updated = await Order.findOneAndUpdate(
-        { _id: current._id, status: current.status },
-        { $set: { status }, $push: { statusHistory: { status, note, by: { id: admin.id, name: admin.name } } } },
-        { returnDocument: "after", session },
-      ).lean<OrderRecord>();
-      if (!updated) throw AppError.conflict("This order was just changed by someone else. Refresh and try again.");
 
+    await session.withTransaction(async () => {
+      // Only update if the order is still in its previously read status.
+      updated = await Order.findOneAndUpdate(
+        {
+          _id: current._id,
+          status: current.status,
+        },
+        {
+          $set: {
+            status,
+          },
+          $push: {
+            statusHistory: {
+              status,
+              note,
+              by: {
+                id: admin.id,
+                name: admin.name,
+              },
+            },
+          },
+        },
+        {
+          returnDocument: "after",
+          session,
+        },
+      ).lean<OrderRecord>();
+
+      if (!updated) {
+        throw AppError.conflict(
+          "This order was just changed by someone else. Refresh and try again.",
+        );
+      }
+
+      // Restore stock only when the order is being cancelled.
       if (status === "CANCELLED") {
         for (const item of current.items) {
-          await Product.updateOne({ _id: item.product, "variants._id": item.variantId }, { $inc: { "variants.$.stock": item.quantity } }, { session });
+          const result = await Product.updateOne(
+            {
+              _id: item.product,
+              variants: {
+                $elemMatch: {
+                  _id: item.variantId,
+                },
+              },
+            },
+            {
+              $inc: {
+                "variants.$.stock": item.quantity,
+              },
+            },
+            {
+              session,
+            },
+          );
+
+          // Do not commit cancellation if the product or variant
+          // no longer exists. The transaction will roll back.
+          if (result.matchedCount !== 1) {
+            throw AppError.conflict(
+              `Unable to restore stock for "${item.name}". The product or variant could not be found. No cancellation changes were saved.`,
+            );
+          }
         }
       }
     });
+
     return toAdminOrder(updated!);
   } finally {
     await session.endSession();

@@ -1,57 +1,158 @@
 
 import { Router } from "express";
+
 import { requireDatabase } from "./core/middleware/require-database.js";
+
+// Authentication
 import { authRouter } from "./modules/auth/auth.routes.js";
+
+// Categories
+import { adminCategoryRouter } from "./modules/categories/admin-category.routes.js";
+
+// Collections
 import { adminCollectionRouter } from "./modules/collections/admin-collection.routes.js";
 import { collectionRouter } from "./modules/collections/collection.routes.js";
-import { adminCategoryRouter } from "./modules/categories/admin-category.routes.js";
+
+// Customers
 import { adminCustomerRouter } from "./modules/customers/admin-customer.routes.js";
+
+// Dashboard
 import { adminDashboardRouter } from "./modules/dashboard/admin-dashboard.routes.js";
+
+// Health
 import { healthRouter } from "./modules/health/health.routes.js";
+
+// Homepage
+import { adminHomepageRouter } from "./modules/homepage/admin-homepage.routes.js";
+import { homepageRouter } from "./modules/homepage/homepage.routes.js";
+
+// Orders
 import { adminOrderRouter } from "./modules/orders/admin-order.routes.js";
 import { orderRouter } from "./modules/orders/order.routes.js";
+
+// Products
 import { adminProductRouter } from "./modules/products/admin-product.routes.js";
 import { productRouter } from "./modules/products/product.routes.js";
+
+// Settings
 import { adminSettingsRouter } from "./modules/settings/admin-settings.routes.js";
 import { storeRouter } from "./modules/settings/store.routes.js";
 
 /**
  * API v1 router.
- * One API instance serves one client store.
+ *
+ * One API instance serves one clothing store.
  */
 export const apiV1Router = Router();
 
+/**
+ * Health
+ * Public health endpoint.
+ */
 apiV1Router.use("/health", healthRouter);
 
-apiV1Router.use("/products", requireDatabase, productRouter);
-// Store name, contact details and social links saved in the admin (null until first saved).
-apiV1Router.use("/store", requireDatabase, storeRouter);
+/**
+ * Public storefront routes
+ */
 
-// Collections the shop shows: New Arrivals, Sale…
-apiV1Router.use("/collections", requireDatabase, collectionRouter);
+// Products
+apiV1Router.use(
+  "/products",
+  requireDatabase,
+  productRouter,
+);
 
-apiV1Router.use("/orders", requireDatabase, orderRouter);
+// Store information
+apiV1Router.use(
+  "/store",
+  requireDatabase,
+  storeRouter,
+);
 
-// Admin authentication requires an available database.
-apiV1Router.use("/admin/auth", requireDatabase, authRouter);
+// Homepage configuration
+apiV1Router.use(
+  "/homepage",
+  requireDatabase,
+  homepageRouter,
+);
 
-// The admin home page: sales, orders to handle and stock to top up (signed-in admins only).
-apiV1Router.use("/admin/dashboard", requireDatabase, adminDashboardRouter);
+// Collections
+apiV1Router.use(
+  "/collections",
+  requireDatabase,
+  collectionRouter,
+);
 
-// Admin order management (signed-in admins only).
-apiV1Router.use("/admin/orders", requireDatabase, adminOrderRouter);
+// Customer orders and checkout
+apiV1Router.use(
+  "/orders",
+  requireDatabase,
+  orderRouter,
+);
 
-// Customers, worked out from the orders (signed-in admins only).
-apiV1Router.use("/admin/customers", requireDatabase, adminCustomerRouter);
+/**
+ * Admin routes
+ */
 
-// Product and stock management (signed-in admins only).
-apiV1Router.use("/admin/products", requireDatabase, adminProductRouter);
+// Admin authentication
+apiV1Router.use(
+  "/admin/auth",
+  requireDatabase,
+  authRouter,
+);
 
-// The shop's departments and categories (signed-in admins only).
-apiV1Router.use("/admin/categories", requireDatabase, adminCategoryRouter);
+// Admin dashboard
+apiV1Router.use(
+  "/admin/dashboard",
+  requireDatabase,
+  adminDashboardRouter,
+);
 
-// Collections such as New Arrivals and Sale (signed-in admins only).
-apiV1Router.use("/admin/collections", requireDatabase, adminCollectionRouter);
+// Admin order management
+apiV1Router.use(
+  "/admin/orders",
+  requireDatabase,
+  adminOrderRouter,
+);
 
-// Store switches, such as hiding the demo products (signed-in admins only).
-apiV1Router.use("/admin/settings", requireDatabase, adminSettingsRouter);
+// Admin customer management
+apiV1Router.use(
+  "/admin/customers",
+  requireDatabase,
+  adminCustomerRouter,
+);
+
+// Admin product and inventory management
+apiV1Router.use(
+  "/admin/products",
+  requireDatabase,
+  adminProductRouter,
+);
+
+// Admin category management
+apiV1Router.use(
+  "/admin/categories",
+  requireDatabase,
+  adminCategoryRouter,
+);
+
+// Admin collection management
+apiV1Router.use(
+  "/admin/collections",
+  requireDatabase,
+  adminCollectionRouter,
+);
+
+// Admin homepage management
+apiV1Router.use(
+  "/admin/homepage",
+  requireDatabase,
+  adminHomepageRouter,
+);
+
+// Admin store settings
+apiV1Router.use(
+  "/admin/settings",
+  requireDatabase,
+  adminSettingsRouter,
+);

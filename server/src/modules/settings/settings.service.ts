@@ -2,6 +2,7 @@ import {
   PAYMENT_METHOD_VALUES,
   storeSettings,
   type AdminSettings,
+  type CustomAnnouncement,
   type DeliverySettings,
   type PaymentMethod,
   type PublicStore,
@@ -12,29 +13,50 @@ import type { z } from "zod";
 import type { AuthenticatedAdmin } from "../../core/middleware/authenticate-admin.js";
 import { listCategories } from "../categories/category.service.js";
 import { Product, PUBLIC_AVAILABILITY } from "../products/product.model.js";
-import { STORE_SETTINGS_ID, StoreSetting, type StoreSettingRecord } from "./store-setting.model.js";
+import {
+  STORE_SETTINGS_ID,
+  StoreSetting,
+  type StoreSettingRecord,
+} from "./store-setting.model.js";
 
 type SavedSettings = {
   showDemoProducts: boolean;
   profile: StoreProfile | null;
   delivery: DeliverySettings;
   paymentMethods: PaymentMethod[];
+  announcements: CustomAnnouncement[];
   updatedAt?: Date;
   updatedBy?: { name?: string | null } | null;
 };
 
 type Loose<T> = { [K in keyof T]?: T[K] | null };
-type SavedProfile = { name?: string | null; tagline?: string | null; contact?: Loose<StoreProfile["contact"]> | null; social?: Loose<StoreProfile["social"]> | null };
+
+type SavedProfile = {
+  name?: string | null;
+  tagline?: string | null;
+  contact?: Loose<StoreProfile["contact"]> | null;
+  social?: Loose<StoreProfile["social"]> | null;
+};
 
 /** Saved store details, with every field present (older documents may lack newer fields). */
-function toProfile(saved: SavedProfile | null | undefined): StoreProfile | null {
+function toProfile(
+  saved: SavedProfile | null | undefined,
+): StoreProfile | null {
   if (!saved?.name) return null;
+
   const contact: Loose<StoreProfile["contact"]> = saved.contact ?? {};
   const social: Loose<StoreProfile["social"]> = saved.social ?? {};
+
   return {
     name: saved.name,
     tagline: saved.tagline ?? "",
-    contact: { phone: contact.phone ?? "", email: contact.email ?? "", address: contact.address ?? "", hours: contact.hours ?? "", mapUrl: contact.mapUrl ?? "" },
+    contact: {
+      phone: contact.phone ?? "",
+      email: contact.email ?? "",
+      address: contact.address ?? "",
+      hours: contact.hours ?? "",
+      mapUrl: contact.mapUrl ?? "",
+    },
     social: {
       whatsapp: social.whatsapp ?? "",
       instagram: social.instagram ?? "",
@@ -46,9 +68,13 @@ function toProfile(saved: SavedProfile | null | undefined): StoreProfile | null 
 }
 
 /** Saved delivery settings, or the defaults from storeSettings until the owner saves their own. */
-function toDelivery(saved: Loose<DeliverySettings> | null | undefined): DeliverySettings {
+function toDelivery(
+  saved: Loose<DeliverySettings> | null | undefined,
+): DeliverySettings {
   const defaults = storeSettings.delivery;
+
   if (!saved) return { ...defaults };
+
   return {
     insideValleyFee: saved.insideValleyFee ?? defaults.insideValleyFee,
     outsideValleyFee: saved.outsideValleyFee ?? defaults.outsideValleyFee,
@@ -59,28 +85,60 @@ function toDelivery(saved: Loose<DeliverySettings> | null | undefined): Delivery
 }
 
 /** Saved ways to pay, in display order; all of them until the owner chooses. */
-function toPaymentMethods(saved: readonly string[] | null | undefined): PaymentMethod[] {
-  const methods = PAYMENT_METHOD_VALUES.filter((method) => saved?.includes(method));
+function toPaymentMethods(
+  saved: readonly string[] | null | undefined,
+): PaymentMethod[] {
+  const methods = PAYMENT_METHOD_VALUES.filter((method) =>
+    saved?.includes(method),
+  );
+
   return methods.length > 0 ? methods : [...storeSettings.paymentMethods];
+}
+
+/** Saved custom announcements, in display order. */
+function toAnnouncements(
+  saved: StoreSettingRecord["announcements"] | undefined,
+): CustomAnnouncement[] {
+  return (saved ?? []).map((item) => ({
+    id: item.id,
+    text: item.text,
+    ...(item.href ? { href: item.href } : {}),
+    enabled: item.enabled,
+  }));
 }
 
 /** The saved settings, or the defaults when nothing has been saved yet. */
 export async function getStoreSettings(): Promise<SavedSettings> {
-  const record = await StoreSetting.findById(STORE_SETTINGS_ID).lean<StoreSettingRecord>();
+  const record =
+    await StoreSetting.findById(STORE_SETTINGS_ID).lean<StoreSettingRecord>();
+
   return {
     showDemoProducts: record?.showDemoProducts ?? true,
     profile: toProfile(record?.profile as SavedProfile | undefined),
-    delivery: toDelivery(record?.delivery as Loose<DeliverySettings> | undefined),
+    delivery: toDelivery(
+      record?.delivery as Loose<DeliverySettings> | undefined,
+    ),
     paymentMethods: toPaymentMethods(record?.paymentMethods),
+    announcements: toAnnouncements(record?.announcements),
     updatedAt: record?.updatedAt,
     updatedBy: record?.updatedBy,
   };
 }
 
-/** GET /api/v1/store: the store's public details, delivery charges, ways to pay and categories. */
+/** GET /api/v1/store: public store details, delivery charges, payment methods and categories. */
 export async function getPublicStore(): Promise<PublicStore> {
-  const [{ profile, delivery, paymentMethods }, categories] = await Promise.all([getStoreSettings(), listCategories()]);
-  return { store: profile, delivery, paymentMethods, categories };
+  const [
+    { profile, delivery, paymentMethods, announcements },
+    categories,
+  ] = await Promise.all([getStoreSettings(), listCategories()]);
+
+  return {
+    store: profile,
+    delivery,
+    paymentMethods,
+    announcements,
+    categories,
+  };
 }
 
 /**
@@ -89,15 +147,26 @@ export async function getPublicStore(): Promise<PublicStore> {
  */
 export async function publicProductFilter(): Promise<Record<string, unknown>> {
   const { showDemoProducts } = await getStoreSettings();
-  return { availability: { $in: PUBLIC_AVAILABILITY }, ...(showDemoProducts ? {} : { source: { $ne: "DEMO" } }) };
+
+  return {
+    availability: { $in: PUBLIC_AVAILABILITY },
+    ...(showDemoProducts ? {} : { source: { $ne: "DEMO" } }),
+  };
 }
 
 export async function getAdminSettings(): Promise<AdminSettings> {
   const [settings, demoProductCount, ownProductCount] = await Promise.all([
     getStoreSettings(),
-    Product.countDocuments({ availability: { $in: PUBLIC_AVAILABILITY }, source: "DEMO" }),
-    Product.countDocuments({ availability: { $in: PUBLIC_AVAILABILITY }, source: { $ne: "DEMO" } }),
+    Product.countDocuments({
+      availability: { $in: PUBLIC_AVAILABILITY },
+      source: "DEMO",
+    }),
+    Product.countDocuments({
+      availability: { $in: PUBLIC_AVAILABILITY },
+      source: { $ne: "DEMO" },
+    }),
   ]);
+
   return {
     showDemoProducts: settings.showDemoProducts,
     demoProductCount,
@@ -105,6 +174,7 @@ export async function getAdminSettings(): Promise<AdminSettings> {
     store: settings.profile,
     delivery: settings.delivery,
     paymentMethods: settings.paymentMethods,
+    announcements: settings.announcements,
     updatedAt: settings.updatedAt?.toISOString(),
     updatedBy: settings.updatedBy?.name ?? undefined,
   };
@@ -119,14 +189,24 @@ export async function updateAdminSettings(
     { _id: STORE_SETTINGS_ID },
     {
       $set: {
-        ...(changes.showDemoProducts === undefined ? {} : { showDemoProducts: changes.showDemoProducts }),
+        ...(changes.showDemoProducts === undefined
+          ? {}
+          : { showDemoProducts: changes.showDemoProducts }),
         ...(changes.store === undefined ? {} : { profile: changes.store }),
-        ...(changes.delivery === undefined ? {} : { delivery: changes.delivery }),
-        ...(changes.paymentMethods === undefined ? {} : { paymentMethods: changes.paymentMethods }),
+        ...(changes.delivery === undefined
+          ? {}
+          : { delivery: changes.delivery }),
+        ...(changes.paymentMethods === undefined
+          ? {}
+          : { paymentMethods: changes.paymentMethods }),
+        ...(changes.announcements === undefined
+          ? {}
+          : { announcements: changes.announcements }),
         updatedBy: { id: admin.id, name: admin.name },
       },
     },
     { upsert: true },
   );
+
   return getAdminSettings();
 }
