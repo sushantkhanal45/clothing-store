@@ -83,7 +83,7 @@ const stockLeft = async () => (await Product.findById(shirt.productId).lean())!.
 describe("settings: delivery charges", () => {
   it("uses the starting fees and every way to pay until the owner saves their own", async () => {
     const shop = await request(app).get("/api/v1/store");
-    expect(shop.body).toEqual({ store: null, delivery: storeSettings.delivery, paymentMethods: ["cod", "esewa", "khalti"], categories: DEFAULT_CATEGORIES });
+    expect(shop.body).toEqual({ store: null, delivery: storeSettings.delivery, paymentMethods: ["cod", "esewa", "khalti"], announcements: [], categories: DEFAULT_CATEGORIES });
     const admin = (await (await signedIn()).get("/api/v1/admin/settings")).body.settings;
     expect(admin).toMatchObject({ delivery: storeSettings.delivery, paymentMethods: ["cod", "esewa", "khalti"] });
   });
