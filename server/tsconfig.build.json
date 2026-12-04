@@ -2,7 +2,7 @@
   "extends": "./tsconfig.json",
   // out/, not dist/: when a build leaves dist/ (or build/, output/), Vercel's Express builder deploys
   // that folder as it is and starts dist/app.js, which can't run there. With no such folder it bundles
-  // src/server.ts itself, the server's entrypoint in vercel.json.
+  // the server's entrypoint in vercel.json itself.
   "compilerOptions": { "rootDir": "src", "outDir": "out" },
   "include": ["src"],
   "exclude": ["**/*.test.ts"]
