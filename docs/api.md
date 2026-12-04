@@ -43,6 +43,13 @@ The admin endpoints below are for signed-in admins only (`POST /admin/auth/login
 - 10 wrong passwords per 15 minutes from one IP, then `429 TOO_MANY_REQUESTS` until the 15 minutes are up. Successful sign-ins don't count, so an admin signing in on several devices is never locked out.
 - `POST /admin/auth/logout` clears the cookie; `GET /admin/auth/me` returns the signed-in admin.
 
+**Forgotten password** (the **Forgot your password?** link on the sign-in page):
+- `POST /admin/auth/forgot-password`, body `{ email }`: if the email belongs to an active admin, it emails them a link to `/admin/reset-password#token=…`. The answer is always the same `200`, so the form doesn't reveal who is an admin.
+- **The link:** works once, for 30 minutes (`PASSWORD_RESET_MINUTES`). Asking again replaces it, and each admin gets at most one email a minute. The token is in the link's `#` part, which browsers never send to a server. The database keeps only its SHA-256.
+- `POST /admin/auth/reset-password`, body `{ token, newPassword }` (12 to 128 characters): sets the password, signs this browser in (the session cookie, as for signing in) and every other device out. A wrong, used or expired link gets `400 RESET_LINK_INVALID`.
+- **Limits per IP:** 5 reset emails per 15 minutes, and 10 failed resets per 15 minutes.
+- **Email:** sent over SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` in `server/.env`; see `server/.env.example`). Links use `SITE_URL`, or the first of `CORS_ORIGINS`. Without SMTP, development prints the email in the server log. Production answers `501 MAIL_NOT_SET_UP` to every request, so the sign-in page can say to ask the developer.
+
 ## Admin dashboard
 
 Signed-in admins only, like every admin endpoint.

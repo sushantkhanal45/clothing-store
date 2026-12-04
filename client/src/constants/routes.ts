@@ -28,6 +28,10 @@ export const ROUTES = {
 export const ADMIN_ROUTES = {
   dashboard: "/admin",
   login: "/admin/login",
+  /** Ask for an email with a link to choose a new password. */
+  forgotPassword: "/admin/forgot-password",
+  /** Where that link goes: /admin/reset-password#token=… */
+  resetPassword: "/admin/reset-password",
   orders: "/admin/orders",
   /** Enter an order taken on WhatsApp, by phone, on social media or in the shop. */
   newOrder: "/admin/orders/new",

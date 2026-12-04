@@ -10,10 +10,12 @@ describe("API docs (Swagger)", () => {
     expect(res.body.openapi).toBe("3.1.0");
     expect(Object.keys(res.body.paths).sort()).toEqual(
       [
+        "/admin/auth/forgot-password",
         "/admin/auth/login",
         "/admin/auth/logout",
         "/admin/auth/me",
         "/admin/auth/password",
+        "/admin/auth/reset-password",
         "/admin/categories",
         "/admin/categories/order",
         "/admin/categories/{slug}",

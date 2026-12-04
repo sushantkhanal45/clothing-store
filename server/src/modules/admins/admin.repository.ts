@@ -44,6 +44,37 @@ export class AdminRepository {
     );
   }
 
+  /** For "forgot password": the admin with this email, with any reset link already sent. */
+  async findByEmailForReset(email: string) {
+    return Admin.findOne({
+      email: email.toLowerCase().trim(),
+    }).select("+passwordReset");
+  }
+
+  /** Remembers a new reset link (only its token's hash), replacing any earlier one. */
+  async startPasswordReset(adminId: string, tokenHash: string, expiresAt: Date) {
+    return Admin.updateOne(
+      { _id: adminId },
+      { $set: { passwordReset: { tokenHash, expiresAt, requestedAt: new Date() } } },
+    );
+  }
+
+  /**
+   * Sets a new password for the active admin whose unexpired reset link has this token hash, in
+   * one step, so a link works once. Signs out every device, like changing the password.
+   * Null when no link matches.
+   */
+  async resetPassword(tokenHash: string, passwordHash: string) {
+    return Admin.findOneAndUpdate(
+      { "passwordReset.tokenHash": tokenHash, "passwordReset.expiresAt": { $gt: new Date() }, status: "ACTIVE" },
+      {
+        $set: { passwordHash, passwordChangedAt: new Date(), passwordReset: null },
+        $inc: { sessionVersion: 1 },
+      },
+      { returnDocument: "after" },
+    );
+  }
+
   async updateLastLogin(adminId: string) {
     return Admin.findByIdAndUpdate(
       adminId,

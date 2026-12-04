@@ -1,5 +1,5 @@
 
-import { changePasswordSchema } from "@clothing-store/shared";
+import { changePasswordSchema, forgotPasswordSchema, resetPasswordSchema } from "@clothing-store/shared";
 import { z } from "zod";
 
 export const loginSchema = z.object({
@@ -21,3 +21,8 @@ export type LoginInput = z.infer<typeof loginSchema>;
 /** POST /admin/auth/password: the rules are shared with the admin's form. */
 export { changePasswordSchema };
 export type ChangePasswordData = z.output<typeof changePasswordSchema>;
+
+/** POST /admin/auth/forgot-password and /admin/auth/reset-password: shared with the admin's forms. */
+export { forgotPasswordSchema, resetPasswordSchema };
+export type ForgotPasswordData = z.output<typeof forgotPasswordSchema>;
+export type ResetPasswordData = z.output<typeof resetPasswordSchema>;

@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { env } from "../../config/env.js";
 import { adminTokenLifetimeSeconds } from "../../core/security/admin-token.js";
 import { authService } from "./auth.service.js";
-import type { ChangePasswordData, LoginInput } from "./auth.validation.js";
+import type { ChangePasswordData, ForgotPasswordData, LoginInput, ResetPasswordData } from "./auth.validation.js";
 
 const COOKIE_NAME = "store_admin_token";
 
@@ -44,6 +44,36 @@ export const changePassword: RequestHandler = async (_req, res, next) => {
     res.status(200).json({
       message: "Password changed",
       passwordChangedAt: result.passwordChangedAt,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Emails a reset link if the address is an admin's. The answer never says whether it is. */
+export const forgotPassword: RequestHandler = async (_req, res, next) => {
+  try {
+    const { email } = res.locals.validated.body as ForgotPasswordData;
+    await authService.requestPasswordReset(email);
+
+    res.status(200).json({
+      message: "If that email belongs to an admin, a link to reset the password is on its way.",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Sets the new password from a reset link and signs this device in (every other device is signed out). */
+export const resetPassword: RequestHandler = async (_req, res, next) => {
+  try {
+    const result = await authService.resetPassword(res.locals.validated.body as ResetPasswordData);
+
+    res.cookie(COOKIE_NAME, result.token, cookieOptions());
+
+    res.status(200).json({
+      message: "Password changed",
+      admin: result.admin,
     });
   } catch (error) {
     next(error);
