@@ -21,12 +21,14 @@ export async function getHomepage(): Promise<HomepageConfiguration> {
   cacheLife("minutes");
   cacheTag(CACHE_TAGS.homepage, CACHE_TAGS.store);
 
+  // If the API can't be reached (or doesn't have this route yet, as during the first deploy),
+  // the homepage falls back to homepage.config.ts, like getStore does.
   const [response, store] = await Promise.all([
-    apiGet<PublicHomepageResponse>("/api/v1/homepage"),
+    apiGet<PublicHomepageResponse>("/api/v1/homepage").catch(() => null),
     getStore(),
   ]);
 
-  const configuration = response.configuration ?? homepageConfig;
+  const configuration = response?.configuration ?? homepageConfig;
   const instagram = store.social.instagram;
   const configInstagram = storeConfig.social.instagram;
 
