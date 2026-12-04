@@ -1,103 +1,392 @@
+
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, Field, PageHeader, SingleImage, Tabs, Toggle, useToast } from "@/components/admin/ui";
+import type { HomepageConfiguration } from "@clothing-store/shared";
 
-const BANNERS = [
-  { id: "festive", title: "Festive edit", link: "/collections/festive", image: "/images/campaigns/festive-edit.jpg", aspect: "aspect-[4/5]", hint: "Portrait 4:5 (1000 × 1250)" },
-  { id: "winter", title: "Winter sale", link: "/collections/winter", image: "/images/campaigns/winter-sale.jpg", aspect: "aspect-[4/3]", hint: "Landscape 4:3 (1200 × 900)" },
-  { id: "look", title: "Shop the look", link: "/shop", image: "/images/campaigns/shop-the-look.jpg", aspect: "aspect-[4/5]", hint: "Portrait 4:5 (1000 × 1250)" },
-];
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  PageHeader,
+  Tabs,
+  Toggle,
+  useToast,
+} from "@/components/admin/ui";
+
+import { useAdminHomepage } from "../hooks/use-admin-homepage";
+import { useAdminSettings } from "../hooks/use-admin-settings";
+import { HeroEditor } from "../components/homepage/hero-editor";
+import { CampaignBannerEditor } from "../components/homepage/campaign-banner-editor";
+import { AnnouncementBarManager } from "../components/homepage/announcement-bar-manager";
+
+type HomepageSection = HomepageConfiguration["sections"][number];
+
+type HeroSection = Extract<HomepageSection, { type: "hero" }>;
+
+type CampaignBannerSection = Extract<
+  HomepageSection,
+  { type: "campaign-banner" }
+>;
+
+type Tab = "hero" | "banners" | "sections" | "announcements";
+
+function getSectionName(section: HomepageSection): string {
+  switch (section.type) {
+    case "hero":
+      return "Hero banner";
+
+    case "category-tiles":
+      return "Category tiles";
+
+    case "product-rail":
+    case "featured-collection":
+    case "campaign-banner":
+    case "offer-carousel":
+      return typeof section.heading === "string"
+        ? section.heading
+        : "Untitled section";
+
+    case "shop-the-look":
+      return "Shop the look";
+
+    case "instagram":
+      return "Instagram gallery";
+
+    case "brand-story":
+      return "Brand story";
+  }
+}
 
 export function HomepageView() {
   const toast = useToast();
-  const [tab, setTab] = useState<"hero" | "banners" | "sections" | "announcements">("hero");
-  const [sections, setSections] = useState<[string, boolean][]>([
-    ["Hero banner", true], ["Category tiles", true], ["New arrivals", true], ["Festive collection", true], ["Best sellers", true], ["Shop the look", true], ["Instagram gallery", false], ["Brand story", true],
-  ]);
-  const [messages, setMessages] = useState([
-    "Free delivery inside Kathmandu Valley on orders over Rs. 3,000",
-    "Cash on delivery available across Nepal",
-    "Order on WhatsApp: we reply within minutes",
-  ]);
 
-  const move = (i: number, dir: -1 | 1) =>
-    setSections((l) => {
-      const j = i + dir;
-      if (j < 0 || j >= l.length) return l;
-      const next = [...l];
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
+  const { load, setConfiguration, publish, reload } = useAdminHomepage();
+  const settingsLoad = useAdminSettings();
+
+  const [tab, setTab] = useState<Tab>("sections");
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
+  const campaignBanners =
+    load.status === "ready"
+      ? load.configuration.sections.filter(
+          (section): section is CampaignBannerSection =>
+            section.type === "campaign-banner",
+        )
+      : [];
+
+  function moveSection(index: number, direction: -1 | 1) {
+    if (load.status !== "ready") return;
+
+    const sections = [...load.configuration.sections];
+    const target = index + direction;
+
+    if (target < 0 || target >= sections.length) return;
+
+    [sections[index], sections[target]] = [
+      sections[target],
+      sections[index],
+    ];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
     });
+  }
+
+  function toggleSection(index: number, enabled: boolean) {
+    if (load.status !== "ready") return;
+
+    const sections = load.configuration.sections.map((section, i) =>
+      i === index ? { ...section, enabled } : section,
+    ) as HomepageConfiguration["sections"];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
+    });
+  }
+
+  function updateHero(updatedHero: HeroSection) {
+    if (load.status !== "ready") return;
+
+    const sections = load.configuration.sections.map((section) =>
+      section.type === "hero" ? updatedHero : section,
+    ) as HomepageConfiguration["sections"];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
+    });
+  }
+
+  function updateCampaignBanner(updatedBanner: CampaignBannerSection) {
+    if (load.status !== "ready") return;
+
+    const sections = load.configuration.sections.map((section) =>
+      section.id === updatedBanner.id ? updatedBanner : section,
+    ) as HomepageConfiguration["sections"];
+
+    setConfiguration({
+      ...load.configuration,
+      sections,
+    });
+  }
+
+  async function handlePublish() {
+    setPublishing(true);
+    setPublishError(null);
+
+    try {
+      await publish();
+      toast("Homepage published successfully");
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Couldn't publish the homepage.";
+
+      setPublishError(message);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  const tabs = [
+    { id: "hero", label: "Hero banner" },
+    { id: "banners", label: "Campaign banners" },
+    { id: "sections", label: "Section order" },
+    { id: "announcements", label: "Announcement bar" },
+  ];
 
   return (
     <>
-      <PageHeader title="Homepage" description="Change banners, reorder sections and edit the announcement bar." actions={<Button onClick={() => toast("Homepage published")}>Publish changes</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "hero", label: "Hero banner" }, { id: "banners", label: "Campaign banners" }, { id: "sections", label: "Section order" }, { id: "announcements", label: "Announcement bar" }]} />
+      <PageHeader
+        title="Homepage"
+        description="Manage your storefront homepage sections and their visibility."
+        actions={
+          <Button
+            onClick={() => void handlePublish()}
+            disabled={load.status !== "ready" || publishing}
+          >
+            {publishing ? "Publishing..." : "Publish changes"}
+          </Button>
+        }
+      />
 
-      {tab === "hero" && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Desktop image" description="Landscape 4:3 (1600 × 1200)"><SingleImage initial="/images/campaigns/hero-desktop.jpg" aspect="aspect-[4/3]" /></Card>
-          <Card title="Mobile image" description="Portrait 4:5 (1080 × 1350)"><SingleImage initial="/images/campaigns/hero-mobile.jpg" aspect="aspect-[4/5]" className="max-w-xs" /></Card>
-          <Card title="Text & button" className="lg:col-span-2">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input label="Small heading" defaultValue="New season" />
-              <Input label="Headline" defaultValue="Everyday fashion, made for Kathmandu." />
-              <Input label="Button text" defaultValue="Shop new arrivals" />
-              <Input label="Button link" defaultValue="/collections/new-arrivals" />
-            </div>
-          </Card>
+      <Tabs
+        value={tab}
+        onChange={(value) => setTab(value as Tab)}
+        tabs={tabs}
+      />
+
+      {load.status === "loading" && (
+        <div className="grid max-w-3xl gap-4" aria-busy="true">
+          <div className="h-12 animate-pulse rounded-md bg-surface" />
+          <div className="h-64 animate-pulse rounded-md bg-surface" />
         </div>
       )}
 
-      {tab === "banners" && (
-        <div className="grid gap-6 md:grid-cols-3">
-          {BANNERS.map((b) => (
-            <Card key={b.id} title={b.title}>
-              <div className="grid gap-4">
-                <SingleImage initial={b.image} aspect={b.aspect} hint={b.hint} />
-                <Input label="Title" defaultValue={b.title} />
-                <Input label="Link" defaultValue={b.link} />
-                <Toggle label="Show on homepage" checked onChange={() => toast("Updated")} />
-              </div>
+      {load.status === "error" && (
+        <Card className="max-w-3xl">
+          <p role="alert" className="text-sm text-danger">
+            {load.message}
+          </p>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={reload}
+          >
+            Try again
+          </Button>
+        </Card>
+      )}
+
+      {load.status === "ready" && (
+        <>
+          {load.isPublished ? (
+            <p className="mb-4 text-xs text-muted-foreground">
+              {load.updatedBy
+                ? `Last published by ${load.updatedBy}`
+                : "Published homepage configuration"}
+
+              {load.updatedAt
+                ? ` · ${new Date(load.updatedAt).toLocaleString()}`
+                : ""}
+            </p>
+          ) : (
+            <p className="mb-4 rounded-sm border border-border bg-background px-4 py-3 text-sm text-muted-foreground">
+              No homepage has been published yet. You're editing the existing
+              default configuration. Publish your changes to save it.
+            </p>
+          )}
+
+          {publishError && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-danger/30 bg-danger/5 px-4 py-3 text-sm"
+            >
+              <p className="text-danger">{publishError}</p>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handlePublish()}
+                disabled={publishing}
+              >
+                Retry publishing
+              </Button>
+            </div>
+          )}
+
+          {tab === "hero" &&
+            (() => {
+              const hero = load.configuration.sections.find(
+                (section): section is HeroSection =>
+                  section.type === "hero",
+              );
+
+              if (!hero) {
+                return (
+                  <Card title="Hero banner">
+                    <p className="text-sm text-muted-foreground">
+                      No hero section exists in this homepage configuration.
+                    </p>
+                  </Card>
+                );
+              }
+
+              return (
+                <HeroEditor
+                  hero={hero}
+                  onChange={updateHero}
+                />
+              );
+            })()}
+
+          {tab === "banners" && (
+            <div className="grid max-w-4xl gap-6">
+              {campaignBanners.length > 0 ? (
+                campaignBanners.map((banner, index) => (
+                  <div key={banner.id} className="grid gap-3">
+                    <p className="text-sm font-semibold text-muted-foreground">
+                      Campaign banner {index + 1}
+                    </p>
+
+                    <CampaignBannerEditor
+                      banner={banner}
+                      onChange={updateCampaignBanner}
+                    />
+                  </div>
+                ))
+              ) : (
+                <Card title="Campaign banners">
+                  <p className="text-sm text-muted-foreground">
+                    No campaign banner sections exist in this homepage
+                    configuration. Add a campaign banner section before
+                    editing one here.
+                  </p>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {tab === "sections" && (
+            <Card
+              title="Homepage sections"
+              description="Turn sections on or off and change their display order."
+              bodyClassName="p-0"
+            >
+              <ul>
+                {load.configuration.sections.map((section, index) => {
+                  const name = getSectionName(section);
+
+                  return (
+                    <li
+                      key={section.id}
+                      className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3 last:border-0"
+                    >
+                      <span className="w-5 text-xs font-bold text-subtle-foreground">
+                        {index + 1}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold">{name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {section.type}
+                        </p>
+                      </div>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-9"
+                        aria-label={`Move ${name} up`}
+                        disabled={index === 0}
+                        onClick={() => moveSection(index, -1)}
+                      >
+                        <ArrowUp />
+                      </Button>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-9"
+                        aria-label={`Move ${name} down`}
+                        disabled={
+                          index === load.configuration.sections.length - 1
+                        }
+                        onClick={() => moveSection(index, 1)}
+                      >
+                        <ArrowDown />
+                      </Button>
+
+                      <Toggle
+                        label={`Show ${name}`}
+                        checked={section.enabled}
+                        onChange={(enabled) =>
+                          toggleSection(index, enabled)
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
             </Card>
-          ))}
-        </div>
-      )}
+          )}
 
-      {tab === "sections" && (
-        <Card title="Homepage sections" description="Turn sections on or off and change their order." bodyClassName="p-0">
-          <ul>
-            {sections.map(([name, on], i) => (
-              <li key={name} className="flex items-center gap-3 border-b border-border px-5 py-3 last:border-0">
-                <span className="w-5 text-xs font-bold text-subtle-foreground">{i + 1}</span>
-                <span className="flex-1 text-sm font-bold">{name}</span>
-                <Button variant="ghost" size="icon" className="size-9" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
-                <Button variant="ghost" size="icon" className="size-9" aria-label={`Move ${name} down`} disabled={i === sections.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
-                <Toggle label={`Show ${name}`} checked={on} onChange={(v) => setSections((l) => l.map((s, j) => (j === i ? [s[0], v] : s)))} />
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+          {tab === "announcements" && (
+            settingsLoad.load.status === "ready" ? (
+              <AnnouncementBarManager
+                settings={settingsLoad.load.settings}
+                onSettingsChange={settingsLoad.setSettings}
+              />
+            ) : settingsLoad.load.status === "loading" ? (
+              <div className="grid max-w-4xl gap-4" aria-busy="true">
+                <div className="h-12 animate-pulse rounded-md bg-surface" />
+                <div className="h-64 animate-pulse rounded-md bg-surface" />
+              </div>
+            ) : (
+              <Card title="Announcement bar">
+                <p role="alert" className="text-sm text-danger">
+                  {settingsLoad.load.message}
+                </p>
 
-      {tab === "announcements" && (
-        <Card title="Announcement bar" description="Messages rotate at the very top of the shop.">
-          <Field label="Messages">
-            <div className="grid gap-2">
-              {messages.map((m, i) => (
-                <div key={i} className="flex gap-2">
-                  <input value={m} onChange={(e) => setMessages((l) => l.map((x, j) => (j === i ? e.target.value : x)))} className="h-10 flex-1 rounded-xs border border-border-strong px-3 text-sm focus:border-accent focus:outline-none" />
-                  <Button variant="ghost" size="icon" className="size-10" aria-label="Remove message" onClick={() => setMessages((l) => l.filter((_, j) => j !== i))}><X /></Button>
-                </div>
-              ))}
-              <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setMessages((l) => [...l, ""])}><Plus /> Add message</Button>
-            </div>
-          </Field>
-        </Card>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={settingsLoad.reload}
+                >
+                  Try again
+                </Button>
+              </Card>
+            )
+          )}
+        </>
       )}
     </>
   );
