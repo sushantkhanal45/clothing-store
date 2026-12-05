@@ -15,7 +15,7 @@ useTestDatabase();
 const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
 const PASSWORD = "correct horse battery staple";
 
-type Item = { slug: string; name: string; visible: boolean; products: number; description: string };
+type Item = { slug: string; name: string; visible: boolean; products: number; description: string; image: string };
 type Dept = Item & { children: Item[] };
 
 const shirt = (overrides: Record<string, unknown> = {}) => ({
@@ -140,6 +140,39 @@ describe("admin categories", () => {
     res = await agent.delete("/api/v1/admin/categories/women");
     expect(res.status).toBe(409);
     expect(res.body.error.message).toMatch(/at least one department/);
+  });
+
+  it("keep a photo for each, starting with the demo photos", async () => {
+    const agent = await signedIn();
+    const women = "/images/products/pleated-wide-leg-trousers.jpg";
+    expect(dept(await shopCategories(), "women")).toMatchObject({ image: women });
+    expect(dept(await shopCategories(), "women").children.find((c) => c.slug === "women-tops")!.image).toBe("");
+
+    const link = "https://res.cloudinary.com/shop/image/upload/v1/sarees.jpg";
+    let res = await agent.post("/api/v1/admin/categories").send({ name: "Sarees", parent: "women", image: link });
+    expect(res.status).toBe(201);
+    expect(dept(res.body.departments, "women").children.at(-1)).toMatchObject({ slug: "women-sarees", image: link });
+
+    res = await agent.post("/api/v1/admin/categories").send({ name: "Capes", parent: "men", image: "http://example.com/cape.jpg" });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([expect.objectContaining({ path: ["image"], message: "Use a full link starting with https://" })]);
+
+    // Hiding from the list sends no photo: it stays.
+    await agent.put("/api/v1/admin/categories/women").send({ name: "Women", description: "", visible: false });
+    expect(dept(await shopCategories(), "women")).toMatchObject({ visible: false, image: women });
+    res = await agent.put("/api/v1/admin/categories/women").send({ name: "Women", description: "", visible: true, image: "" });
+    expect(dept(res.body.departments, "women").image).toBe("");
+    expect(dept(await shopCategories(), "women").image).toBe("");
+  });
+
+  it("give categories saved before photos existed their starting photo", async () => {
+    const agent = await signedIn();
+    await agent.post("/api/v1/admin/categories").send({ name: "Sarees", parent: "women" });
+    await Category.updateMany({}, { $unset: { image: 1 } });
+    const shop = await shopCategories();
+    expect(dept(shop, "men").image).toBe("/images/products/gloss-puffer-jacket.jpg");
+    expect(dept(shop, "women").children.find((c) => c.slug === "women-ethnic-wear")!.image).toBe("/images/lifestyle/bridal-lehenga.jpg");
+    expect(dept(shop, "women").children.find((c) => c.slug === "women-sarees")!.image).toBe("");
   });
 
   it("reorder departments and categories, refusing a list that's out of date", async () => {

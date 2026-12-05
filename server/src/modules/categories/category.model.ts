@@ -12,6 +12,11 @@ const categorySchema = new Schema(
     name: { type: String, required: true },
     parent: { type: String, default: null },
     description: { type: String, default: "" },
+    /**
+     * Its photo on the homepage's Shop by category tiles: a link, or a photo on the site. Rows saved
+     * before categories had photos have none, and keep their starting photo (see category.service).
+     */
+    image: { type: String },
     visible: { type: Boolean, default: true },
     /** Order among its siblings (menu order), from 0. */
     position: { type: Number, default: 0 },

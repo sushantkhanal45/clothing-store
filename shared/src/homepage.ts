@@ -164,7 +164,18 @@ const heroSectionSchema = z
 
 // Category tiles
 
+/**
+ * A department or category (admin › Categories). The shop shows its current name, photo and
+ * page, and leaves the tile out while it's hidden or has no products.
+ */
 const categoryTileSchema = z
+  .object({
+    category: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Choose a category"),
+  })
+  .strict();
+
+/** A tile with its own name, link and photo, as homepages saved before category photos have. */
+const linkTileSchema = z
   .object({
     label: textSchema,
     href: hrefSchema,
@@ -182,9 +193,23 @@ const categoryTilesSectionSchema = z
     enabled: z.boolean(),
     heading: textSchema,
     viewAll: ctaSchema.optional(),
-    tiles: z.array(categoryTileSchema).min(1).max(20),
+    tiles: z
+      .array(z.union([categoryTileSchema, linkTileSchema]))
+      .min(1, "Add at least one category")
+      .max(20, "Up to 20 categories"),
   })
   .strict();
+
+/**
+ * The department or category a tile opens: its `category`, or the /categories/… page an older
+ * link tile points to. Null for a link anywhere else.
+ */
+export function tileCategory(
+  tile: { category: string } | { href: string },
+): string | null {
+  if ("category" in tile) return tile.category;
+  return /^\/categories\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(tile.href)?.[1] ?? null;
+}
 
 // Product rail
 

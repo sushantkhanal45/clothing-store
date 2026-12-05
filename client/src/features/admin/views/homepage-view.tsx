@@ -18,6 +18,7 @@ import { useAdminHomepage } from "../hooks/use-admin-homepage";
 import { useAdminSettings } from "../hooks/use-admin-settings";
 import { HeroEditor } from "../components/homepage/hero-editor";
 import { CampaignBannerEditor } from "../components/homepage/campaign-banner-editor";
+import { CategoryTilesEditor, type CategoryTilesSection } from "../components/homepage/category-tiles-editor";
 import { AnnouncementBarManager } from "../components/homepage/announcement-bar-manager";
 
 type HomepageSection = HomepageConfiguration["sections"][number];
@@ -29,7 +30,7 @@ type CampaignBannerSection = Extract<
   { type: "campaign-banner" }
 >;
 
-type Tab = "hero" | "banners" | "sections" | "announcements";
+type Tab = "hero" | "categories" | "banners" | "sections" | "announcements";
 
 function getSectionName(section: HomepageSection): string {
   switch (section.type) {
@@ -121,6 +122,18 @@ export function HomepageView() {
     });
   }
 
+  /** Replaces the section with the same id. */
+  function replaceSection(updated: HomepageSection) {
+    if (load.status !== "ready") return;
+
+    setConfiguration({
+      ...load.configuration,
+      sections: load.configuration.sections.map((section) =>
+        section.id === updated.id ? updated : section,
+      ) as HomepageConfiguration["sections"],
+    });
+  }
+
   function updateCampaignBanner(updatedBanner: CampaignBannerSection) {
     if (load.status !== "ready") return;
 
@@ -155,6 +168,7 @@ export function HomepageView() {
 
   const tabs = [
     { id: "hero", label: "Hero banner" },
+    { id: "categories", label: "Shop by category" },
     { id: "banners", label: "Campaign banners" },
     { id: "sections", label: "Section order" },
     { id: "announcements", label: "Announcement bar" },
@@ -219,7 +233,7 @@ export function HomepageView() {
             </p>
           ) : (
             <p className="mb-4 rounded-sm border border-border bg-background px-4 py-3 text-sm text-muted-foreground">
-              No homepage has been published yet. You're editing the existing
+              No homepage has been published yet. You&apos;re editing the existing
               default configuration. Publish your changes to save it.
             </p>
           )}
@@ -264,6 +278,24 @@ export function HomepageView() {
                   hero={hero}
                   onChange={updateHero}
                 />
+              );
+            })()}
+
+          {tab === "categories" &&
+            (() => {
+              const tiles = load.configuration.sections.find(
+                (section): section is CategoryTilesSection =>
+                  section.type === "category-tiles",
+              );
+
+              return tiles ? (
+                <CategoryTilesEditor section={tiles} onChange={replaceSection} />
+              ) : (
+                <Card title="Shop by category">
+                  <p className="text-sm text-muted-foreground">
+                    This homepage has no Shop by category section.
+                  </p>
+                </Card>
               );
             })()}
 

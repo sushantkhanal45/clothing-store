@@ -114,6 +114,22 @@ describe("admin products API", () => {
     expect((await agent.get("/api/v1/admin/products?status=DRAFT")).body.products[0].name).toBe("Wool Coat");
   });
 
+  it("filters by category, or by every category in a department", async () => {
+    const agent = await signedIn();
+    await agent.post("/api/v1/admin/products").send(form());
+    await agent.post("/api/v1/admin/products").send(form({ name: "Silk Top", category: { slug: "women-tops", name: "Tops" } }));
+    await agent.post("/api/v1/admin/products").send(form({ name: "Chinos", category: { slug: "men-trousers", name: "Trousers" }, availability: "DRAFT" }));
+    const names = async (category: string) =>
+      ((await agent.get(`/api/v1/admin/products?category=${category}`)).body.products as { name: string }[]).map((p) => p.name).sort();
+    // "men" isn't the start of "women-tops": only whole department slugs match.
+    expect(await names("men")).toEqual(["Chinos", "Linen Shirt"]);
+    expect(await names("men-shirts")).toEqual(["Linen Shirt"]);
+    expect(await names("women")).toEqual(["Silk Top"]);
+    expect(await names("kids")).toEqual([]);
+    expect((await agent.get("/api/v1/admin/products?category=men")).body.counts).toMatchObject({ ALL: 2, ACTIVE: 1, DRAFT: 1 });
+    expect((await agent.get("/api/v1/admin/products?category=Men!")).status).toBe(400);
+  });
+
   it("filters to the store's own products running low, with a count for the button", async () => {
     const agent = await signedIn();
     const low = (stocks: [number, number]) => [

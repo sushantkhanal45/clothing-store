@@ -560,12 +560,20 @@ export function buildOpenApiDocument() {
           tags: ["Admin products"],
           summary: "List products",
           description:
-            "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` and `stock` but ignores `status`. " +
+            "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q`, `category` and `stock` but ignores `status`. " +
             "`runningLow` is how many products the Running low filter would show for the current `status` and `q`.",
           security: [{ adminSession: [] }],
           parameters: [
             { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
             { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU.", example: "linen" },
+            {
+              name: "category",
+              in: "query",
+              required: false,
+              schema: { type: "string" },
+              description: "Only products in this category (`men-shirts`), or in any category of this department (`men`).",
+              example: "men",
+            },
             {
               name: "stock",
               in: "query",
@@ -710,13 +718,23 @@ export function buildOpenApiDocument() {
             "",
             "- **Slugs** are made from the name and never change: a department's has no hyphen (\"Home & Living\" → `homeliving`), a category's starts with its department's (`women-sarees`). The department of any product is the first part of its category slug.",
             "- **Names** must differ within a department, and between departments.",
+            "- **`image`**: its photo on the homepage's Shop by category tiles, an https:// link. Left out or empty: none.",
             "- The first change of all saves the starting categories, then applies itself.",
           ].join("\n"),
           security: [{ adminSession: [] }],
-          requestBody: { required: true, content: json(fromZod(createCategorySchema), { name: "Sarees", parent: "women", description: "Silk, georgette and cotton sarees.", visible: true }) },
+          requestBody: {
+            required: true,
+            content: json(fromZod(createCategorySchema), {
+              name: "Sarees",
+              parent: "women",
+              description: "Silk, georgette and cotton sarees.",
+              image: "https://res.cloudinary.com/demo/image/upload/sarees.jpg",
+              visible: true,
+            }),
+          },
           responses: {
             "201": { description: "Added. The whole list.", content: json(CATEGORY_LIST) },
-            "400": errorResponse("A name missing, too long or already used (`details` says so on `name`), or a parent that's a category."),
+            "400": errorResponse("A name missing, too long or already used (`details` says so on `name`), a photo that isn't an https:// link (on `image`), or a parent that's a category."),
             "401": errorResponse("Not signed in."),
             "404": errorResponse("The department doesn't exist."),
           },
@@ -739,11 +757,12 @@ export function buildOpenApiDocument() {
       "/admin/categories/{slug}": {
         put: {
           tags: ["Admin categories"],
-          summary: "Rename, describe, hide or show",
+          summary: "Rename, describe, change the photo, hide or show",
           description: [
             "The slug, and a category's department, stay as they are.",
             "",
             "- **Renaming a category** renames it on its products too (they keep a copy of the name). That isn't counted as an edit to the products.",
+            "- **`image`**: the new photo, or an empty string to remove it. Left out, the photo stays as it is.",
             "- **Hidden** (`visible: false`): out of the shop's menu, and its page is gone. A hidden department hides its categories too. Products in it still show in Shop all and search.",
           ].join("\n"),
           security: [{ adminSession: [] }],
@@ -751,7 +770,7 @@ export function buildOpenApiDocument() {
           requestBody: { required: true, content: json(fromZod(updateCategorySchema), { name: "Shirts & Overshirts", description: "", visible: true }) },
           responses: {
             "200": { description: "Saved. The whole list.", content: json(CATEGORY_LIST) },
-            "400": errorResponse("A name missing, too long or already used in the department."),
+            "400": errorResponse("A name missing, too long or already used in the department, or a photo that isn't an https:// link."),
             "401": errorResponse("Not signed in."),
             "404": errorResponse("No department or category with that slug."),
           },
@@ -1177,11 +1196,16 @@ export function buildOpenApiDocument() {
         },
         Category: {
           type: "object",
-          required: ["slug", "name", "description", "visible"],
+          required: ["slug", "name", "description", "image", "visible"],
           properties: {
             slug: { type: "string", example: "women-tops" },
             name: { type: "string", example: "Tops" },
             description: { type: "string", description: "Shown at the top of its page. Empty: the shop writes a short line." },
+            image: {
+              type: "string",
+              example: "/images/products/pleated-wide-leg-trousers.jpg",
+              description: "Its photo on the homepage's Shop by category tiles: an https:// link, or a photo on the shop's site (`/images/…`). Empty: the tile shows a photo of a product in it.",
+            },
             visible: { type: "boolean", description: "false: not in the menu, and no page." },
           },
         },

@@ -14,7 +14,7 @@ type ProductMediaProps = {
  * next/image resizes photos only from this site and the hosts in next.config.ts (Cloudinary).
  * Links from elsewhere (bulk import, until photo upload is switched on) are shown as they are.
  */
-const resizable = (url: string) => url.startsWith("/") || url.startsWith("https://res.cloudinary.com/");
+export const resizable = (url: string) => url.startsWith("/") || url.startsWith("https://res.cloudinary.com/");
 
 /**
  * Renders a product image into a positioned parent (the parent owns the 3:4 ratio).

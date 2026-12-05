@@ -15,21 +15,26 @@ import { AppError } from "../../core/errors/app-error.js";
 import { Product } from "../products/product.model.js";
 import { Category } from "./category.model.js";
 
-type Row = { slug: string; name: string; parent: string | null; description: string; visible: boolean; position: number };
+/** `image` is missing on rows saved before categories had photos. */
+type Row = { slug: string; name: string; parent: string | null; description: string; image?: string; visible: boolean; position: number };
+
+/** The photo each starting department and category comes with ("women" → "/images/products/…"). */
+const STARTING_PHOTOS = new Map(DEFAULT_CATEGORIES.flatMap((d) => [[d.slug, d.image], ...d.children.map((c) => [c.slug, c.image] as const)]));
 
 const byPosition = (a: Row, b: Row) => a.position - b.position;
-const toItem = ({ slug, name, description, visible }: Row): CategoryItem => ({ slug, name, description, visible });
+// A row without a photo of its own yet keeps its starting one; "" means the owner removed it.
+const toItem = ({ slug, name, description, image, visible }: Row): CategoryItem => ({ slug, name, description, image: image ?? STARTING_PHOTOS.get(slug) ?? "", visible });
 
 /** DEFAULT_CATEGORIES as database rows. */
 const defaultRows = (): Row[] =>
   DEFAULT_CATEGORIES.flatMap((d, i) => [
-    { slug: d.slug, name: d.name, parent: null, description: d.description, visible: d.visible, position: i },
-    ...d.children.map((c, j) => ({ slug: c.slug, name: c.name, parent: d.slug, description: c.description, visible: c.visible, position: j })),
+    { slug: d.slug, name: d.name, parent: null, description: d.description, image: d.image, visible: d.visible, position: i },
+    ...d.children.map((c, j) => ({ slug: c.slug, name: c.name, parent: d.slug, description: c.description, image: c.image, visible: c.visible, position: j })),
   ]);
 
 /** Every department and category: the saved ones, or the defaults while none are saved. */
 async function rows(): Promise<Row[]> {
-  const saved = await Category.find({}, { _id: 0, slug: 1, name: 1, parent: 1, description: 1, visible: 1, position: 1 }).lean<Row[]>();
+  const saved = await Category.find({}, { _id: 0, slug: 1, name: 1, parent: 1, description: 1, image: 1, visible: 1, position: 1 }).lean<Row[]>();
   return saved.length ? saved : defaultRows();
 }
 
@@ -112,6 +117,7 @@ export async function createCategory(input: z.output<typeof createCategorySchema
       name: input.name,
       parent: input.parent,
       description: input.description,
+      image: input.image,
       visible: input.visible,
       position: positions.length ? Math.max(...positions) + 1 : 0,
     });
@@ -122,13 +128,15 @@ export async function createCategory(input: z.output<typeof createCategorySchema
   return listAdminCategories();
 }
 
-/** Renames, describes, hides or shows. Products in a renamed category show the new name. */
+/** Renames, describes, changes the photo of, hides or shows. Products in a renamed category show the new name. */
 export async function updateCategory(slug: string, input: z.output<typeof updateCategorySchema>): Promise<AdminDepartment[]> {
   await ensureSaved();
   const row = await findRow(slug);
   await assertNameFree(input.name, row.parent, slug);
+  // Without `image` the photo stays.
+  const changes = { name: input.name, description: input.description, visible: input.visible, ...(input.image === undefined ? {} : { image: input.image }) };
   await mongoose.connection.transaction(async (session) => {
-    await Category.updateOne({ slug }, { $set: { name: input.name, description: input.description, visible: input.visible } }, { session });
+    await Category.updateOne({ slug }, { $set: changes }, { session });
     if (row.parent !== null && row.name !== input.name) {
       // Products keep a copy of their category's name. Not an edit to the product, so its updatedAt stays.
       await Product.updateMany({ "category.slug": slug }, { $set: { "category.name": input.name } }, { session, timestamps: false });

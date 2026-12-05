@@ -1,5 +1,6 @@
 import {
   ADMIN_PRODUCTS_PAGE_SIZE,
+  departmentSlugOf,
   LOW_STOCK_AT,
   PRODUCT_AVAILABILITIES,
   slugify,
@@ -68,9 +69,13 @@ function toAdminProduct(record: ProductRecord): AdminProduct {
  */
 export const RUNNING_LOW = { source: { $ne: "DEMO" as const }, variants: { $elemMatch: { stock: { $lte: LOW_STOCK_AT } } } };
 
-/** The list's filters: search, then the Running low filter (`base`), then the status tab (`filter`). */
-function listFilters(query: Pick<ListQuery, "q" | "stock" | "status">) {
-  const search = searchFilter(query.q);
+/** Products in a category, or in any category of a department: "women" covers "women-tops". */
+const categoryFilter = (slug: string | undefined) =>
+  slug === undefined ? {} : { "category.slug": departmentSlugOf(slug) === slug ? { $regex: `^${escapeRegex(slug)}-` } : slug };
+
+/** The list's filters: search and category, then the Running low filter (`base`), then the status tab (`filter`). */
+function listFilters(query: Pick<ListQuery, "q" | "stock" | "status" | "category">) {
+  const search = { ...searchFilter(query.q), ...categoryFilter(query.category) };
   const status = query.status ? { availability: query.status } : {};
   const base = { ...search, ...(query.stock === "low" ? RUNNING_LOW : {}) };
   return { search, status, base, filter: { ...base, ...status } };

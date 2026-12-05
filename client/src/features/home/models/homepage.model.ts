@@ -52,12 +52,22 @@ export type HeroSection = SectionBase & {
   slides: HeroSlide[];
 };
 
+/** A Shop by category tile as the shop shows it: `image` when set, otherwise the drawn `art`. */
+export type CategoryTile = { label: string; href: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop?: string } };
+
+/** A tile with its own name, link and photo, as homepages saved before category photos have. */
+export type LinkTile = { label: string; href: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop: string } };
+
 export type CategoryTilesSection = SectionBase & {
   type: "category-tiles";
   heading: string;
   viewAll?: Cta;
-  /** Each tile shows `image` when set, otherwise the drawn `art`. */
-  tiles: { label: string; href: string; image?: string; art?: { kind: GarmentKind; colour: string; backdrop: string } }[];
+  /**
+   * Departments and categories (admin › Categories), in order. Each tile shows the category's
+   * current name and photo, and is left out while it's hidden or empty (see assignCategoryTiles).
+   * Homepages saved before category photos have tiles with their own name, link and photo.
+   */
+  tiles: ({ category: string } | LinkTile)[];
 };
 
 export type ProductRailSection = SectionBase & {
