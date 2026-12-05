@@ -1,6 +1,7 @@
 
 import { z } from "zod";
 import type { GarmentKind, MerchandisingFlag } from "./catalog.js";
+import { linkSchema, optionalLinkSchema } from "./links.js";
 
 const sectionTypes = [
   "hero",
@@ -48,7 +49,8 @@ const idSchema = z.string().trim().min(1).max(80);
 
 const slugSchema = z.string().trim().min(1).max(120);
 
-const hrefSchema = z.string().trim().min(1).max(2048);
+/** Where a button or tile leads: a page on this shop or a web link, never javascript: (links.ts). */
+const hrefSchema = linkSchema;
 
 const imageUrlSchema = z.string().trim().min(1).max(2048);
 
@@ -288,7 +290,7 @@ const shopTheLookSectionSchema = z
 
 const instagramPostSchema = z
   .object({
-    href: z.string().max(2048),
+    href: optionalLinkSchema,
     alt: textSchema,
     image: imageUrlSchema.optional(),
     art: garmentArtSchema.extend({
@@ -303,7 +305,7 @@ const instagramSectionSchema = z
     type: z.literal("instagram"),
     enabled: z.boolean(),
     heading: textSchema,
-    profileUrl: z.string().max(2048),
+    profileUrl: optionalLinkSchema,
     posts: z.array(instagramPostSchema).max(30),
   })
   .strict();

@@ -1,11 +1,12 @@
 
 import { z } from "zod";
+import { optionalLinkSchema } from "./links.js";
 
 export const announcementSchema = z
   .object({
     id: z.string().trim().min(1).max(80),
     text: z.string().trim().min(1).max(300),
-    href: z.string().trim().max(2048).optional(),
+    href: optionalLinkSchema.optional(),
     enabled: z.boolean(),
   })
   .strict();

@@ -151,3 +151,25 @@ describe("admin settings: store details and social links", () => {
     expect((await request(app).patch("/api/v1/admin/settings").send({ store: details })).status).toBe(401);
   });
 });
+
+describe("admin settings: announcement links", () => {
+  const announcement = (href?: string) => ({ id: "sale", text: "Winter sale now on", href, enabled: true });
+
+  it("saves a link to a page on the shop or to another site", async () => {
+    const agent = await signedIn();
+    for (const href of ["/collections/sale", "https://example.com/sale"]) {
+      const res = await agent.patch("/api/v1/admin/settings").send({ announcements: [announcement(href)] });
+      expect(res.status).toBe(200);
+      expect(res.body.settings.announcements[0].href).toBe(href);
+    }
+  });
+
+  it("refuses a link that would run code, and saves nothing", async () => {
+    const agent = await signedIn();
+    const res = await agent.patch("/api/v1/admin/settings").send({ announcements: [announcement("javascript:alert(1)")] });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].message).toBe("Use a page on this shop, like /shop, or a full link starting with https://");
+    expect((await request(app).get("/api/v1/store")).body.announcements ?? []).toEqual([]);
+  });
+});

@@ -16,6 +16,7 @@ import {
 
 import { useAdminHomepage } from "../hooks/use-admin-homepage";
 import { useAdminSettings } from "../hooks/use-admin-settings";
+import { AdminApiError } from "../services/admin-api";
 import { HeroEditor } from "../components/homepage/hero-editor";
 import { CampaignBannerEditor } from "../components/homepage/campaign-banner-editor";
 import { CategoryTilesEditor, type CategoryTilesSection } from "../components/homepage/category-tiles-editor";
@@ -155,10 +156,14 @@ export function HomepageView() {
       await publish();
       toast("Homepage published successfully");
     } catch (error) {
+      // A field the server turned down (such as a link it won't allow): say which rule, not just "Invalid request".
+      const fieldMessage =
+        error instanceof AdminApiError ? error.details[0]?.message : undefined;
       const message =
-        error instanceof Error
+        fieldMessage ??
+        (error instanceof Error
           ? error.message
-          : "Couldn't publish the homepage.";
+          : "Couldn't publish the homepage.");
 
       setPublishError(message);
     } finally {
