@@ -12,21 +12,27 @@ import {
   changePasswordSchema,
   COLLECTION_FLAGS,
   collectionInputSchema,
+  ADMIN_ORDER_SOURCES,
+  createAdminOrderSchema,
   createCategorySchema,
   createOrderSchema,
   DEFAULT_CATEGORIES,
   DEFAULT_COLLECTIONS,
   CUSTOMER_SORTS,
   DASHBOARD_RANGES,
+  forgotPasswordSchema,
   IDEMPOTENCY_HEADER,
   importProductsSchema,
   MAX_IMPORT_PRODUCTS,
   orderLookupSchema,
+  ORDER_SOURCES,
   ORDER_STATUSES,
+  PASSWORD_RESET_MINUTES,
   PAYMENT_METHOD_VALUES,
   PRODUCT_AVAILABILITIES,
   reorderCategoriesSchema,
   reorderCollectionsSchema,
+  resetPasswordSchema,
   storeSettings,
   productInputSchema,
   updateAdminSettingsSchema,
@@ -356,6 +362,50 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      "/admin/auth/forgot-password": {
+        post: {
+          tags: ["Admin auth"],
+          summary: "Email a link to choose a new password",
+          description: [
+            "If the email belongs to an active admin, emails them a link to `/admin/reset-password#token=…`. The answer is the same either way, so it doesn't reveal who is an admin.",
+            "",
+            `- The link works once, for ${PASSWORD_RESET_MINUTES} minutes. Asking again replaces it; each admin gets at most one email a minute.`,
+            "- Emails go out over SMTP (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`). Without them, development prints the email in the server log and production answers `501`.",
+            "- Limited to 5 requests per 15 minutes per IP.",
+          ].join("\n"),
+          requestBody: { required: true, content: json(fromZod(forgotPasswordSchema), { email: "admin@example.com" }) },
+          responses: {
+            "200": {
+              description: "Done (or nothing to do: the answer doesn't say).",
+              content: json({ type: "object", properties: { message: { type: "string" } } }, { message: "If that email belongs to an admin, a link to reset the password is on its way." }),
+            },
+            "400": errorResponse("Not an email address."),
+            "429": errorResponse("Too many requests."),
+            "501": errorResponse("The server can't send email (no SMTP settings).", { code: "MAIL_NOT_SET_UP", message: "Resetting a password by email isn't set up for this shop yet. Ask your developer to reset it." }),
+          },
+        },
+      },
+      "/admin/auth/reset-password": {
+        post: {
+          tags: ["Admin auth"],
+          summary: "Choose a new password with an emailed link",
+          description: [
+            "`token` is the part after `#token=` in the emailed link. The new password must be 12 to 128 characters.",
+            "",
+            "Signs this browser in (sets the `store_admin_token` cookie) and every other device out. Limited to 10 failed tries per 15 minutes per IP.",
+          ].join("\n"),
+          requestBody: { required: true, content: json(fromZod(resetPasswordSchema), { token: "PASTE_TOKEN_FROM_THE_EMAIL_LINK_43_CHARACTE", newPassword: "a long new passphrase" }) },
+          responses: {
+            "200": {
+              description: "Changed and signed in. The session cookie is set.",
+              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/api/v1; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
+              content: json({ type: "object", properties: { message: { type: "string" }, admin: ref("Admin") } }, { message: "Password changed", admin: { id: "…", name: "Store Owner", email: "admin@example.com" } }),
+            },
+            "400": errorResponse("A wrong, used or expired link (`RESET_LINK_INVALID`), or a password that's too short or too long.", { code: "RESET_LINK_INVALID", message: "This link has expired or was already used. Ask for a new one." }),
+            "429": errorResponse("Too many failed tries."),
+          },
+        },
+      },
 
       "/admin/dashboard": {
         get: {
@@ -391,6 +441,59 @@ export function buildOpenApiDocument() {
             "200": { description: "One page of orders.", content: json(ref("AdminOrderList")) },
             "400": errorResponse("Invalid status or page."),
             "401": errorResponse("Not signed in.", { code: "UNAUTHORIZED", message: "Please log in to continue" }),
+          },
+        },
+        post: {
+          tags: ["Admin orders"],
+          summary: "Enter an order taken on WhatsApp, by phone, on social media or in the shop",
+          description: [
+            "Checked and saved like a checkout order: each line must be Active, in stock and at the price the form showed, and the stock is reserved in the same transaction that numbers and saves the order.",
+            "",
+            "- `customer` follows the checkout's rules. Any of the shop's ways to pay is accepted, even one the checkout doesn't offer at the moment.",
+            "- `deliveryFee` is set by the admin (0 for pickup). `discount` (optional) can't be more than the order's total; the total is `subtotal + deliveryFee - discount`.",
+            "- `note` (optional) is saved in the first history entry, with the signed-in admin as who placed the order. Shoppers don't see it.",
+            "- Send a new UUID in the `Idempotency-Key` header for each order. Repeating the same key returns the first order (`200`).",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          parameters: [
+            {
+              name: IDEMPOTENCY_HEADER,
+              in: "header",
+              required: true,
+              description: "A UUID, the same for retries of one order.",
+              schema: { type: "string", format: "uuid" },
+              example: "9c4e2a7b-1f3d-4b8e-a6c0-5d2f8e1b7a93",
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: json(fromZod(createAdminOrderSchema), {
+              source: "WHATSAPP",
+              customer: {
+                fullName: "Gita Rai",
+                phone: "9812345678",
+                province: "Lumbini",
+                district: "Dang",
+                municipality: "Ghorahi Sub-Metropolitan City",
+                ward: 5,
+                tole: "Bus Park Road",
+                paymentMethod: "cod",
+              },
+              items: [{ productId: "PASTE_PRODUCT_ID", variantId: "PASTE_VARIANT_ID", quantity: 1, unitPrice: 2450 }],
+              deliveryFee: 150,
+              discount: 100,
+              note: "Paid Rs. 500 in advance by eSewa",
+            }),
+          },
+          responses: {
+            "201": { description: "Order created.", content: json({ type: "object", properties: { order: ref("AdminOrder") } }) },
+            "200": { description: "Same Idempotency-Key as an earlier request: the first order is returned.", content: json({ type: "object", properties: { order: ref("AdminOrder") } }) },
+            "400": errorResponse("Invalid body, a discount above the order's total, or a missing or invalid Idempotency-Key."),
+            "401": errorResponse("Not signed in."),
+            "409": errorResponse(
+              "`CART_CHANGED`: some lines can't be ordered as sent (`details.problems` lists each one); nothing is saved. `IDEMPOTENCY_KEY_REUSED`: the key was used for a different order.",
+              { code: "CART_CHANGED", message: "Some products have changed since you added them" },
+            ),
           },
         },
       },
@@ -457,12 +560,20 @@ export function buildOpenApiDocument() {
           tags: ["Admin products"],
           summary: "List products",
           description:
-            "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q` and `stock` but ignores `status`. " +
+            "Every product, drafts and archived too, newest first, 20 per page. `counts` has the number per status (and ALL) for the tabs: it respects `q`, `category` and `stock` but ignores `status`. " +
             "`runningLow` is how many products the Running low filter would show for the current `status` and `q`.",
           security: [{ adminSession: [] }],
           parameters: [
             { name: "status", in: "query", required: false, schema: { type: "string", enum: [...PRODUCT_AVAILABILITIES] } },
             { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 60 }, description: "Name or SKU.", example: "linen" },
+            {
+              name: "category",
+              in: "query",
+              required: false,
+              schema: { type: "string" },
+              description: "Only products in this category (`men-shirts`), or in any category of this department (`men`).",
+              example: "men",
+            },
             {
               name: "stock",
               in: "query",
@@ -607,13 +718,23 @@ export function buildOpenApiDocument() {
             "",
             "- **Slugs** are made from the name and never change: a department's has no hyphen (\"Home & Living\" → `homeliving`), a category's starts with its department's (`women-sarees`). The department of any product is the first part of its category slug.",
             "- **Names** must differ within a department, and between departments.",
+            "- **`image`**: its photo on the homepage's Shop by category tiles, an https:// link. Left out or empty: none.",
             "- The first change of all saves the starting categories, then applies itself.",
           ].join("\n"),
           security: [{ adminSession: [] }],
-          requestBody: { required: true, content: json(fromZod(createCategorySchema), { name: "Sarees", parent: "women", description: "Silk, georgette and cotton sarees.", visible: true }) },
+          requestBody: {
+            required: true,
+            content: json(fromZod(createCategorySchema), {
+              name: "Sarees",
+              parent: "women",
+              description: "Silk, georgette and cotton sarees.",
+              image: "https://res.cloudinary.com/demo/image/upload/sarees.jpg",
+              visible: true,
+            }),
+          },
           responses: {
             "201": { description: "Added. The whole list.", content: json(CATEGORY_LIST) },
-            "400": errorResponse("A name missing, too long or already used (`details` says so on `name`), or a parent that's a category."),
+            "400": errorResponse("A name missing, too long or already used (`details` says so on `name`), a photo that isn't an https:// link (on `image`), or a parent that's a category."),
             "401": errorResponse("Not signed in."),
             "404": errorResponse("The department doesn't exist."),
           },
@@ -636,11 +757,12 @@ export function buildOpenApiDocument() {
       "/admin/categories/{slug}": {
         put: {
           tags: ["Admin categories"],
-          summary: "Rename, describe, hide or show",
+          summary: "Rename, describe, change the photo, hide or show",
           description: [
             "The slug, and a category's department, stay as they are.",
             "",
             "- **Renaming a category** renames it on its products too (they keep a copy of the name). That isn't counted as an edit to the products.",
+            "- **`image`**: the new photo, or an empty string to remove it. Left out, the photo stays as it is.",
             "- **Hidden** (`visible: false`): out of the shop's menu, and its page is gone. A hidden department hides its categories too. Products in it still show in Shop all and search.",
           ].join("\n"),
           security: [{ adminSession: [] }],
@@ -648,7 +770,7 @@ export function buildOpenApiDocument() {
           requestBody: { required: true, content: json(fromZod(updateCategorySchema), { name: "Shirts & Overshirts", description: "", visible: true }) },
           responses: {
             "200": { description: "Saved. The whole list.", content: json(CATEGORY_LIST) },
-            "400": errorResponse("A name missing, too long or already used in the department."),
+            "400": errorResponse("A name missing, too long or already used in the department, or a photo that isn't an https:// link."),
             "401": errorResponse("Not signed in."),
             "404": errorResponse("No department or category with that slug."),
           },
@@ -1074,11 +1196,16 @@ export function buildOpenApiDocument() {
         },
         Category: {
           type: "object",
-          required: ["slug", "name", "description", "visible"],
+          required: ["slug", "name", "description", "image", "visible"],
           properties: {
             slug: { type: "string", example: "women-tops" },
             name: { type: "string", example: "Tops" },
             description: { type: "string", description: "Shown at the top of its page. Empty: the shop writes a short line." },
+            image: {
+              type: "string",
+              example: "/images/products/pleated-wide-leg-trousers.jpg",
+              description: "Its photo on the homepage's Shop by category tiles: an https:// link, or a photo on the shop's site (`/images/…`). Empty: the tile shows a photo of a product in it.",
+            },
             visible: { type: "boolean", description: "false: not in the menu, and no page." },
           },
         },
@@ -1176,6 +1303,7 @@ export function buildOpenApiDocument() {
             {
               type: "object",
               properties: {
+                source: { type: "string", enum: [...ORDER_SOURCES], description: `WEBSITE, or where an order entered in the admin came from (${ADMIN_ORDER_SOURCES.join(", ")}).` },
                 updatedAt: { type: "string", format: "date-time" },
                 statusHistory: {
                   type: "array",
@@ -1204,7 +1332,8 @@ export function buildOpenApiDocument() {
             items: { type: "array", items: ref("OrderLine") },
             subtotal: { type: "number" },
             deliveryFee: { type: "number" },
-            total: { type: "number" },
+            discount: { type: "number", description: "Money off the shop gave on an order it entered. Absent when there's none." },
+            total: { type: "number", description: "subtotal + deliveryFee - discount" },
           },
         },
         OrderLookup: {
@@ -1239,6 +1368,7 @@ export function buildOpenApiDocument() {
             },
             subtotal: { type: "number" },
             deliveryFee: { type: "number" },
+            discount: { type: "number", description: "Absent when there's none." },
             total: { type: "number" },
           },
         },

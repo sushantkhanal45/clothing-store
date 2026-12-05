@@ -13,7 +13,7 @@ export async function createCategory(input: CreateCategoryInput): Promise<AdminD
   return (await adminRequest<List>("/categories", { method: "POST", body: input })).departments;
 }
 
-/** PUT /admin/categories/:slug: name, description and visibility. */
+/** PUT /admin/categories/:slug: name, description, photo and visibility. Without `image` the photo stays. */
 export async function updateCategory(slug: string, input: UpdateCategoryInput): Promise<AdminDepartment[]> {
   return (await adminRequest<List>(`/categories/${slug}`, { method: "PUT", body: input })).departments;
 }

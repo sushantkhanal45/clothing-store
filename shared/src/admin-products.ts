@@ -135,6 +135,11 @@ export const listProductsQuerySchema = z.object({
    * fewer. Demo products are left out: their stock is staged, not real.
    */
   stock: z.enum(["low"]).optional(),
+  /** Only products in this category, or in any category of this department ("women"). */
+  category: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Choose a category")
+    .optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;

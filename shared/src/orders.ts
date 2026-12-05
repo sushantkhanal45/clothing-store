@@ -8,6 +8,10 @@ import { MAX_LINE_QUANTITY } from "./store-settings.js";
 export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** Where an order came from: the online shop, or one the admin entered (Orders › Create order). */
+export const ORDER_SOURCES = ["WEBSITE", "WHATSAPP", "PHONE", "SOCIAL", "WALK_IN"] as const;
+export type OrderSource = (typeof ORDER_SOURCES)[number];
+
 /** Header carrying the checkout's idempotency key (a UUID, the same for retries). */
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
 
@@ -58,6 +62,9 @@ export type PlacedOrder = {
   items: OrderLine[];
   subtotal: number;
   deliveryFee: number;
+  /** Money off, given by the shop on an order it entered itself. Left out when there's none. */
+  discount?: number;
+  /** subtotal + deliveryFee - discount */
   total: number;
 };
 
@@ -127,5 +134,7 @@ export type OrderLookup = {
   items: { name: string; slug: string; colour: string; size: string; quantity: number; unitPrice: number; image?: ProductImage }[];
   subtotal: number;
   deliveryFee: number;
+  /** Money off the shop gave, if any. */
+  discount?: number;
   total: number;
 };

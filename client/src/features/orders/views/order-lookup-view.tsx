@@ -165,6 +165,12 @@ function OrderResult({ order, whatsapp, phone }: { order: OrderLookup; whatsapp?
             <dt>Delivery</dt>
             <dd>{order.deliveryFee === 0 ? "Free" : formatNPR(order.deliveryFee)}</dd>
           </div>
+          {order.discount ? (
+            <div className="flex justify-between">
+              <dt>Discount</dt>
+              <dd>−{formatNPR(order.discount)}</dd>
+            </div>
+          ) : null}
           <div className="flex justify-between border-t border-border-strong pt-3 text-base font-bold">
             <dt>Total</dt>
             <dd>{formatNPR(order.total)}</dd>

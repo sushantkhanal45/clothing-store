@@ -1,6 +1,6 @@
 "use client";
 
-import { newCategorySlug, type AdminCategoryItem, type AdminDepartment } from "@clothing-store/shared";
+import { categoryPhotoSchema, newCategorySlug, type AdminCategoryItem, type AdminDepartment } from "@clothing-store/shared";
 import { ArrowDown, ArrowUp, ChevronRight, Eye, EyeOff, Pencil, Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Card, Drawer, IconButton, PageHeader, StatusPill, Toggle, useToast } from "@/components/admin/ui";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
 import { cn } from "@/lib/cn";
+import { CategoryPhotoField } from "../components/category-photo-field";
 import { refreshShop } from "../lib/refresh-shop";
 import { AdminApiError } from "../services/admin-api";
 import { createCategory, deleteCategory, listCategories, reorderCategories, updateCategory } from "../services/admin-categories";
@@ -277,8 +278,10 @@ function CategoryEditor({
   const { item, department } = editing;
   const [name, setName] = useState(item?.name ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
+  const [image, setImage] = useState(item?.image ?? "");
   const [visible, setVisible] = useState(item?.visible ?? true);
-  const [error, setError] = useState<{ message: string; onName?: boolean } | null>(null);
+  // `field`: the box the problem is about; without one it shows above the form.
+  const [error, setError] = useState<{ message: string; field?: "name" | "image" } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const slug = item?.slug ?? (name.trim() ? newCategorySlug(name.trim(), department?.slug ?? null, taken) : null);
@@ -288,15 +291,20 @@ function CategoryEditor({
     try {
       await onSave(run, done);
     } catch (problem) {
-      const onName = problem instanceof AdminApiError ? problem.details.find((issue) => issue.path[0] === "name") : undefined;
-      setError({ message: onName?.message ?? messageOf(problem, "That didn't save. Check your connection and try again."), onName: Boolean(onName) });
+      const issue = problem instanceof AdminApiError ? problem.details.find((detail) => detail.path[0] === "name" || detail.path[0] === "image") : undefined;
+      setError({
+        message: issue?.message ?? messageOf(problem, "That didn't save. Check your connection and try again."),
+        field: issue?.path[0] as "name" | "image" | undefined,
+      });
     }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const input = { name: name.trim(), description: description.trim(), visible };
-    if (!input.name) return setError({ message: "Enter a name", onName: true });
+    const input = { name: name.trim(), description: description.trim(), image: image.trim(), visible };
+    if (!input.name) return setError({ message: "Enter a name", field: "name" });
+    const photo = categoryPhotoSchema.safeParse(input.image);
+    if (!photo.success) return setError({ message: photo.error.issues[0]?.message ?? "Use a full link starting with https://", field: "image" });
     if (item) void save(() => updateCategory(item.slug, input), `${input.name} saved`);
     else void save(() => createCategory({ ...input, parent: department?.slug ?? null }), `${input.name} added`);
   }
@@ -312,7 +320,7 @@ function CategoryEditor({
 
   return (
     <form id="category-form" onSubmit={submit} noValidate className="grid gap-5">
-      {error && !error.onName && (
+      {error && !error.field && (
         <p role="alert" className="rounded-xs border border-danger/30 bg-danger/5 px-3 py-2.5 text-sm font-semibold text-danger">
           {error.message}
         </p>
@@ -323,7 +331,7 @@ function CategoryEditor({
         maxLength={40}
         onChange={(e) => setName(e.target.value)}
         placeholder={department ? "e.g. Sarees" : "e.g. Ethnic Wear"}
-        error={error?.onName ? error.message : undefined}
+        error={error?.field === "name" ? error.message : undefined}
       />
       <Textarea
         label="Description (optional)"
@@ -332,6 +340,15 @@ function CategoryEditor({
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         hint="Shown at the top of its page in the shop. Left empty, the shop writes a short line."
+      />
+      <CategoryPhotoField
+        value={image}
+        onChange={(next) => {
+          setImage(next);
+          if (error?.field === "image") setError(null);
+        }}
+        slug={item && item.products > 0 ? item.slug : null}
+        error={error?.field === "image" ? error.message : undefined}
       />
       <Toggle
         label="Show in the shop"

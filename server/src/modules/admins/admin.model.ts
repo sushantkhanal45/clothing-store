@@ -17,6 +17,8 @@ export interface AdminRecord {
   /** Raised each time the password changes. Sign-ins carry it, so older ones stop working. */
   sessionVersion: number;
   passwordChangedAt: Date | null;
+  /** A "forgot password" link in progress: the SHA-256 of its token (never the token itself). */
+  passwordReset?: { tokenHash: string; expiresAt: Date; requestedAt: Date } | null;
 }
 
 export type AdminDocument = HydratedDocument<AdminRecord>;
@@ -57,6 +59,16 @@ const adminSchema = new mongoose.Schema<AdminRecord>(
     passwordChangedAt: {
       type: Date,
       default: null,
+    },
+    passwordReset: {
+      type: {
+        tokenHash: { type: String, required: true },
+        expiresAt: { type: Date, required: true },
+        requestedAt: { type: Date, required: true },
+        _id: false,
+      },
+      default: null,
+      select: false,
     },
   },
   {

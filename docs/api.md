@@ -43,6 +43,13 @@ The admin endpoints below are for signed-in admins only (`POST /admin/auth/login
 - 10 wrong passwords per 15 minutes from one IP, then `429 TOO_MANY_REQUESTS` until the 15 minutes are up. Successful sign-ins don't count, so an admin signing in on several devices is never locked out.
 - `POST /admin/auth/logout` clears the cookie; `GET /admin/auth/me` returns the signed-in admin.
 
+**Forgotten password** (the **Forgot your password?** link on the sign-in page):
+- `POST /admin/auth/forgot-password`, body `{ email }`: if the email belongs to an active admin, it emails them a link to `/admin/reset-password#token=…`. The answer is always the same `200`, so the form doesn't reveal who is an admin.
+- **The link:** works once, for 30 minutes (`PASSWORD_RESET_MINUTES`). Asking again replaces it, and each admin gets at most one email a minute. The token is in the link's `#` part, which browsers never send to a server. The database keeps only its SHA-256.
+- `POST /admin/auth/reset-password`, body `{ token, newPassword }` (12 to 128 characters): sets the password, signs this browser in (the session cookie, as for signing in) and every other device out. A wrong, used or expired link gets `400 RESET_LINK_INVALID`.
+- **Limits per IP:** 5 reset emails per 15 minutes, and 10 failed resets per 15 minutes.
+- **Email:** sent over SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` in `server/.env`; see `server/.env.example`). Links use `SITE_URL`, or the first of `CORS_ORIGINS`. Without SMTP, development prints the email in the server log. Production answers `501 MAIL_NOT_SET_UP` to every request, so the sign-in page can say to ask the developer.
+
 ## Admin dashboard
 
 Signed-in admins only, like every admin endpoint.
@@ -68,7 +75,8 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/admin/orders?status=&q=&page=` | Newest first, 20 per page. `q` matches the order number, customer name or phone digits. Returns `{ orders, page, pageSize, total, counts }`, where `counts` gives the number of orders per status (and ALL) for the tabs. |
-| GET | `/admin/orders/:orderNumber` | One order with its status history. `404` if not found. |
+| GET | `/admin/orders/:orderNumber` | One order with its status history and `source`. `404` if not found. |
+| POST | `/admin/orders` | Saves an order the shop took itself (WhatsApp, phone, social media, walk-in). See [Entering an order in the admin](#entering-an-order-in-the-admin). |
 | PATCH | `/admin/orders/:orderNumber/status` | Body `{ status, note? }`. Moves the order on. |
 
 **Order steps** (`ORDER_STATUS_FLOW` in `shared/src/admin-orders.ts`): **New → Confirmed → Shipped → Delivered**, or **Cancelled**.
@@ -79,6 +87,37 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 - **Two admins at once:** a change only applies if the order is still in the status the admin was looking at. The second one gets `409`, so stock is never returned twice.
 - **History:** every change is recorded with the time, the admin's name and the optional note.
 - **Main button:** `nextOrderStatus(status)` gives the usual next step, for the admin screen's main button.
+
+### Entering an order in the admin
+
+**Orders › Create order** saves an order the shop took on WhatsApp, by phone, on social media or in the shop. Like the checkout, it needs a UUID in the `Idempotency-Key` header.
+
+```http
+POST /api/v1/admin/orders
+Idempotency-Key: 3b2e…  (a UUID; reuse it when retrying the same order)
+Content-Type: application/json
+
+{
+  "source": "WHATSAPP",
+  "customer": { "fullName": "…", "phone": "98…", "province": "Lumbini", "district": "Dang",
+                "municipality": "…", "ward": 5, "tole": "…", "paymentMethod": "cod" },
+  "items": [{ "productId": "…", "variantId": "…", "quantity": 2, "unitPrice": 2499 }],
+  "deliveryFee": 150,
+  "discount": 200,
+  "note": "Paid Rs. 500 in advance by eSewa"
+}
+```
+
+It is checked and saved like a checkout order (`createAdminOrderSchema` in `shared/src/admin-orders.ts`):
+- **Customer:** the checkout's rules. Any of the shop's ways to pay is accepted, including one the checkout doesn't offer at the moment.
+- **Source:** `WHATSAPP`, `PHONE`, `SOCIAL` or `WALK_IN`. Orders from the website have `WEBSITE`, and so do orders saved before this field existed.
+- **Products:** each line must be Active, in stock and at the price the form showed (`409 CART_CHANGED` with the `problems`, as for the checkout). Up to 100 of one size/colour.
+- **Delivery charge:** set by the admin. The form fills in the store's usual charge for the district, but any amount from 0 to Rs. 5,000 is accepted.
+- **Discount:** optional, in whole rupees, up to the order's total (otherwise `400` with the problem at `discount`). The order's total is `subtotal + deliveryFee - discount`. Shoppers see the discount when they look the order up.
+- **Note:** optional, up to 300 characters. It is saved in the first history entry, with the admin's name as who placed the order. Shoppers don't see it.
+- **Saving:** in one transaction, as for the checkout: stock reserved, order numbered from the same daily counter, order saved.
+
+**Response:** `201 { order: AdminOrder }`, or `200` with the same order when the request is repeated with the same key. A key reused for a different order gets `409 IDEMPOTENCY_KEY_REUSED`.
 
 ## Admin customers
 
@@ -101,7 +140,7 @@ Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/products?status=&q=&stock=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. `stock=low` keeps only the store's own products with a size or colour sold out or at 2 or fewer (demo products are left out: their stock is staged); the dashboard's restock list uses the same rule. Returns `{ products, page, pageSize, total, counts, runningLow }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs; `runningLow` is how many products `stock=low` would show. |
+| GET | `/admin/products?status=&q=&category=&stock=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. `category` keeps the products in that category (`men-shirts`), or in any category of that department (`men`). `stock=low` keeps only the store's own products with a size or colour sold out or at 2 or fewer (demo products are left out: their stock is staged); the dashboard's restock list uses the same rule. Returns `{ products, page, pageSize, total, counts, runningLow }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs; `runningLow` is how many products `stock=low` would show. |
 | POST | `/admin/products` | Add a product (body below). `201` with `{ product }`. |
 | GET | `/admin/products/:id` | One product for the edit form. `404` if not found. |
 | PUT | `/admin/products/:id` | Save the edit form (same body). |
@@ -148,8 +187,8 @@ Signed-in admins only. The shop's departments (Women, Men…) and the categories
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/admin/categories` | Departments and their categories in menu order, hidden ones included, each with `products` (how many products of any status are in it). Returns `{ departments }`. |
-| POST | `/admin/categories` | Add a department (`{ name, description?, visible? }`) or a category in one (add `parent`, the department's slug). It goes at the end. `201`. |
-| PUT | `/admin/categories/:slug` | Rename, describe, hide or show: `{ name, description, visible }`. |
+| POST | `/admin/categories` | Add a department (`{ name, description?, image?, visible? }`) or a category in one (add `parent`, the department's slug). It goes at the end. `201`. |
+| PUT | `/admin/categories/:slug` | Rename, describe, change the photo, hide or show: `{ name, description, image?, visible }`. Without `image` the photo stays; `""` removes it. |
 | DELETE | `/admin/categories/:slug` | Delete an empty one. |
 | PUT | `/admin/categories/order` | `{ parent, order }`: the departments (`parent: null`) or one department's categories, every one listed once, in the new order. |
 
@@ -160,13 +199,14 @@ Every change answers with the whole list, like `GET`.
 - **Slugs** are made from the name when added and never change, so links and products keep working after a rename. A department's slug has no hyphen ("Home & Living" → `homeliving`); a category's starts with its department's (`women-sarees`). So the department of any product is the first part of its category slug, which the shop's filters rely on. A category can't move to another department.
 - **Names** must be different within a department, and between departments (`400` on `name`).
 - **Renaming a category** renames it on its products too (each product keeps a copy of its category's name). That isn't counted as an edit to the products.
+- **Photo** (`image`): shown on the homepage's Shop by category tiles. An https:// link (`400` on `image` otherwise), since photo upload isn't set up yet; the starting departments and Women › Ethnic Wear have demo photos from the site (`/images/…`). Categories saved before photos existed keep their starting photo until it's changed. Without a photo, the tile shows a photo of a product in it.
 - **Hidden:** out of the menu, and its page is gone. A hidden department hides all its categories. Products in a hidden category still show in Shop all, search and the department's page; to take them out of the shop, set them to Draft.
 - **Deleting:** only a category with no products (of any status), or a department with no categories; never the last department. Otherwise `409` with what to do, for example "1 product is in Shirts. Move it to another category first, or hide Shirts instead."
 - **Order:** a list that doesn't match (a category added or deleted meanwhile) gets `409`.
 
-**The shop:** `GET /store` returns the categories. The menu is New Arrivals, the visible departments with their visible categories, then Sale (`menuConfig` in `client/src/config/store.config.ts` adds the extras and a promo card per department). Public product lists also give each product its `departmentName`, for the filters. After each change the admin refreshes the shop's cache, so the menu changes straight away.
+**The shop:** `GET /store` returns the categories. The menu is New Arrivals, the visible departments with their visible categories, then Sale (`menuConfig` in `client/src/config/store.config.ts` adds the extras and a promo card per department). Public product lists also give each product its `departmentName`, for the filters. The homepage's **Shop by category** tiles are departments and categories chosen on the admin's Homepage screen (`{ category: "women" }` in the homepage's `category-tiles` section): each shows the category's current name and photo, and is left out while the category is hidden or has no products in the shop. Tiles saved before this (`{ label, href, image }`) still work; one pointing to a `/categories/…` page is shown as that category. After each change the admin refreshes the shop's cache, so the menu changes straight away.
 
-**Admin screen:** **Categories**: open a department to see its categories, with how many products are in each. Move up and down, hide or show with the eye, and edit or delete in a side panel. The product form lists hidden categories too, marked "(hidden in the shop)".
+**Admin screen:** **Categories**: open a department to see its categories, with how many products are in each. Move up and down, hide or show with the eye, and edit or delete in a side panel. The side panel also sets the photo: paste a link, or pick one of its products' photos. **Homepage › Shop by category** chooses the tiles and their order. The product form lists hidden categories too, marked "(hidden in the shop)".
 
 ## Admin collections
 
@@ -292,7 +332,7 @@ Content-Type: application/json
 
 - **Typing:** spaces and a leading `#` in the order number are ignored, and letters can be any case. The phone may have spaces, dashes or `+977`; the last 10 digits must match.
 - **Not found:** a wrong phone and an unknown order number get the same `404`, so the lookup doesn't reveal which order numbers exist.
-- **What it shows:** status, when each status was reached, the first name, the delivery area (municipality and district), the way to pay, the items and the totals. It leaves out the address, full name, phone and the notes the shop adds to status changes.
+- **What it shows:** status, when each status was reached, the first name, the delivery area (municipality and district), the way to pay, the items and the totals (with the discount, if the shop gave one). It leaves out the address, full name, phone and the notes the shop adds to status changes.
 - **Limit:** 10 failed lookups per 15 minutes per IP. Successful lookups don't count.
 - **POST, not GET:** so the phone number isn't kept in URLs or server logs.
 
@@ -326,7 +366,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
   - Each order also stores its customer details, payment method, totals, status (starting at `PENDING`) and status history.
 - **Counter:** the daily sequence used for order numbers.
 - **Collection** (`server/src/modules/collections/collection.model.ts`): slug (unique), title, description, visible, `source` (`kind` plus `flag`, `tag` or `productSlugs`), position.
-- **Category** (`server/src/modules/categories/category.model.ts`): slug (unique), name, `parent` (the department's slug, or null for a department), description, visible, position among its siblings. Products store `{ slug, name }` of their category.
+- **Category** (`server/src/modules/categories/category.model.ts`): slug (unique), name, `parent` (the department's slug, or null for a department), description, image (missing on rows saved before photos: they use the starting photo), visible, position among its siblings. Products store `{ slug, name }` of their category.
 
 ## Demo data
 
@@ -353,5 +393,5 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
 - delivery charges and ways to pay (saved fees charged on orders, free delivery off, a fee changed during checkout, a way to pay turned off, wrong values refused);
 - changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);
-- admin products (adding, editing without losing units sold meanwhile, quick stock changes);
-- admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, deleting only what's empty, reordering, products only in the shop's categories).
+- admin products (adding, editing without losing units sold meanwhile, quick stock changes, the category filter);
+- admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, photos and the starting ones, deleting only what's empty, reordering, products only in the shop's categories).

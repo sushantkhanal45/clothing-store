@@ -63,7 +63,13 @@ export type AdminSettings = {
   updatedBy?: string;
 };
 
-/** POST /api/v1/admin/auth/password body. Same length rules as the first admin's password. */
+/** A new admin password: the same length rules as the first admin's password. */
+const newPasswordSchema = z
+  .string()
+  .min(12, "Use at least 12 characters")
+  .max(128, "Keep it under 128 characters");
+
+/** POST /api/v1/admin/auth/password body. */
 export const changePasswordSchema = z
   .object({
     currentPassword: z
@@ -71,10 +77,7 @@ export const changePasswordSchema = z
       .min(1, "Enter your current password")
       .max(128, "That password is too long"),
 
-    newPassword: z
-      .string()
-      .min(12, "Use at least 12 characters")
-      .max(128, "Keep it under 128 characters"),
+    newPassword: newPasswordSchema,
   })
   .refine((value) => value.newPassword !== value.currentPassword, {
     path: ["newPassword"],
@@ -82,3 +85,26 @@ export const changePasswordSchema = z
   });
 
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
+
+/* ---------- Forgotten password ---------- */
+
+/** How long an emailed reset link works. */
+export const PASSWORD_RESET_MINUTES = 30;
+
+/** POST /api/v1/admin/auth/forgot-password body. */
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Enter a valid email address")
+    .max(254)
+    .transform((value) => value.toLowerCase()),
+});
+export type ForgotPasswordInput = z.input<typeof forgotPasswordSchema>;
+
+/** POST /api/v1/admin/auth/reset-password body: the token from the emailed link, and the new password. */
+export const resetPasswordSchema = z.object({
+  token: z.string().regex(/^[\w-]{43}$/, "This link isn't complete. Open it from the email again, or ask for a new one."),
+  newPassword: newPasswordSchema,
+});
+export type ResetPasswordInput = z.input<typeof resetPasswordSchema>;

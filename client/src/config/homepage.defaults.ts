@@ -91,13 +91,14 @@ export const homepageConfig: HomepageConfiguration = {
       enabled: true,
       heading: "Shop by category",
       viewAll: { label: "View all", href: ROUTES.shop },
+      // Departments and categories from admin › Categories: their names and photos are set there.
       tiles: [
-        { label: "Women", href: ROUTES.category("women"), image: IMAGES.products.pleatedWideLegTrousers },
-        { label: "Men", href: ROUTES.category("men"), image: IMAGES.products.glossPufferJacket },
-        { label: "Ethnic Wear", href: ROUTES.category("women-ethnic-wear"), image: IMAGES.lifestyle.bridalLehenga },
-        { label: "Kids", href: ROUTES.category("kids"), image: IMAGES.lifestyle.kidsYellowSundress },
-        { label: "Footwear", href: ROUTES.category("footwear"), image: IMAGES.products.suedeChelseaBoots },
-        { label: "Accessories", href: ROUTES.category("accessories"), image: IMAGES.products.leatherCrossbodyBag },
+        { category: "women" },
+        { category: "men" },
+        { category: "women-ethnic-wear" },
+        { category: "kids" },
+        { category: "footwear" },
+        { category: "accessories" },
       ],
     },
     {

@@ -28,3 +28,24 @@ export async function getCurrentAdmin(): Promise<AdminAccount | null> {
     throw error;
   }
 }
+
+/**
+ * POST /admin/auth/forgot-password: emails a reset link if the address is an admin's. The answer
+ * is the same either way. 501 when the shop can't send email yet (its message says so).
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await adminRequest("/auth/forgot-password", { method: "POST", body: { email }, allowUnauthorized: true });
+}
+
+/**
+ * POST /admin/auth/reset-password: sets the new password with the token from the emailed link and
+ * signs this browser in. A 400 with code RESET_LINK_INVALID means the link expired or was used.
+ */
+export async function resetPassword(token: string, newPassword: string): Promise<AdminAccount> {
+  const { admin } = await adminRequest<{ admin: AdminAccount }>("/auth/reset-password", {
+    method: "POST",
+    body: { token, newPassword },
+    allowUnauthorized: true,
+  });
+  return admin;
+}

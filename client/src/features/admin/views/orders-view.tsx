@@ -128,7 +128,7 @@ export function OrdersView() {
         description="Open an order to confirm, ship or deliver it."
         actions={
           <>
-            <Button onClick={() => router.push(`${ADMIN_ROUTES.orders}/new`)}>
+            <Button onClick={() => router.push(ADMIN_ROUTES.newOrder)}>
               <Plus />
               Create order
             </Button>

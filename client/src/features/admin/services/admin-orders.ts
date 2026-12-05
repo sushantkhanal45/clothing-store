@@ -1,4 +1,4 @@
-import type { AdminOrder, AdminOrderList, ListOrdersQuery, OrderStatus } from "@clothing-store/shared";
+import { IDEMPOTENCY_HEADER, type AdminOrder, type AdminOrderList, type CreateAdminOrderInput, type ListOrdersQuery, type OrderStatus } from "@clothing-store/shared";
 import { adminRequest } from "./admin-api";
 
 /** GET /admin/orders: newest first, 20 per page, with counts per status for the tabs. */
@@ -22,6 +22,20 @@ export async function changeOrderStatus(orderNumber: string, status: OrderStatus
   const { order } = await adminRequest<{ order: AdminOrder }>(`/orders/${encodeURIComponent(orderNumber)}/status`, {
     method: "PATCH",
     body: { status, note: note?.trim() || undefined },
+  });
+  return order;
+}
+
+/**
+ * POST /admin/orders: saves an order taken on WhatsApp, by phone, on social media or in the shop.
+ * Send the same `idempotencyKey` when retrying the same order, so it can't be saved twice.
+ * A 409 CART_CHANGED lists the products that changed; a 400 lists problems by field.
+ */
+export async function createOrder(idempotencyKey: string, input: CreateAdminOrderInput): Promise<AdminOrder> {
+  const { order } = await adminRequest<{ order: AdminOrder }>("/orders", {
+    method: "POST",
+    headers: { [IDEMPOTENCY_HEADER]: idempotencyKey },
+    body: input,
   });
   return order;
 }

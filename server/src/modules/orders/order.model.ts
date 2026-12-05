@@ -1,5 +1,5 @@
 
-import { ORDER_STATUSES, PAYMENT_METHODS } from "@clothing-store/shared";
+import { ORDER_SOURCES, ORDER_STATUSES, PAYMENT_METHODS } from "@clothing-store/shared";
 import {
   model,
   Schema,
@@ -100,6 +100,16 @@ const orderSchema = new Schema(
       index: true,
     },
 
+    /**
+     * The website, or where the admin says an order it entered came from.
+     * Orders saved before this field existed came from the website.
+     */
+    source: {
+      type: String,
+      enum: ORDER_SOURCES,
+      default: "WEBSITE",
+    },
+
     customer: {
       fullName: {
         type: String,
@@ -157,6 +167,14 @@ const orderSchema = new Schema(
       min: 0,
     },
 
+    /** Money off, given by the shop on an order it entered itself. */
+    discount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    /** subtotal + deliveryFee - discount */
     total: {
       type: Number,
       required: true,
