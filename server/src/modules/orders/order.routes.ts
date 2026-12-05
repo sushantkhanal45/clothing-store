@@ -1,6 +1,7 @@
 import { createOrderSchema, IDEMPOTENCY_HEADER, orderLookupSchema } from "@clothing-store/shared";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { MongoRateLimitStore } from "../../core/security/rate-limit-store.js";
 import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { validate } from "../../core/middleware/validate.js";
@@ -10,6 +11,7 @@ export const orderRouter = Router();
 
 /** Guest checkout is public, so creating orders gets its own, tighter limit per IP. */
 const orderLimiter = rateLimit({
+  store: new MongoRateLimitStore("order-create"),
   windowMs: 10 * 60_000,
   limit: process.env.NODE_ENV === "test" ? 1_000 : 20,
   standardHeaders: "draft-8",
@@ -32,6 +34,7 @@ orderRouter.post("/", orderLimiter, validate({ body: createOrderSchema }), async
  * their order as often as they like, but guessing order numbers and phones is slowed right down.
  */
 const lookupLimiter = rateLimit({
+  store: new MongoRateLimitStore("order-lookup"),
   windowMs: 15 * 60_000,
   limit: process.env.NODE_ENV === "test" ? 1_000 : 10,
   skipSuccessfulRequests: true,

@@ -36,6 +36,8 @@ export function createApp(config: AppConfig): Express {
   app.use((req, res, next) => (req.method === "POST" && req.path === PRODUCT_IMPORT_PATH ? next() : json(req, res, next)));
   app.use(cookieParser());
 
+  // A coarse flood limit, kept in each instance's memory (a database write per request would cost
+  // too much). The limits that guard passwords, reset links and orders are shared through MongoDB.
   app.use(
     "/api",
     rateLimit({

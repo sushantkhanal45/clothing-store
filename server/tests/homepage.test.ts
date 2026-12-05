@@ -167,6 +167,23 @@ describe("Homepage API", () => {
       expect(response.status).toBe(400);
     });
 
+    it("rejects links that would run code instead of opening a page", async () => {
+      const agent = await signIn();
+
+      for (const href of ["javascript:alert(document.cookie)", "//evil.example"]) {
+        const response = await agent.put("/api/v1/admin/homepage").send({
+          sections: [{ ...validConfiguration.sections[0], cta: { label: "Discover our story", href } }],
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.details[0].message).toBe(
+          "Use a page on this shop, like /shop, or a full link starting with https://",
+        );
+      }
+
+      expect(await HomepageConfigurationModel.findById("homepage")).toBeNull();
+    });
+
     it("rejects duplicate section IDs", async () => {
       const agent = await signIn();
 

@@ -20,20 +20,22 @@ const hashResetToken = (token: string) => createHash("sha256").update(token).dig
 /** Where links in emails point: SITE_URL, or the first allowed browser origin (the shop). */
 const siteUrl = () => (env.SITE_URL ?? env.CORS_ORIGINS[0] ?? "http://localhost:3000").replace(/\/+$/, "");
 
+/** A hash of a random password nobody knows: what login checks against when the email isn't an admin's. */
+let decoy: Promise<string> | undefined;
+const decoyHash = () => (decoy ??= hashPassword(randomBytes(32).toString("base64url")));
+
 export class AuthService {
   async login(input: LoginInput) {
     const admin = await adminRepository.findByEmail(input.email);
 
-    if (!admin || admin.status !== "ACTIVE") {
-      throw AppError.unauthorized("Invalid email or password");
-    }
-
+    // Always check a password, even for an email that isn't an admin's or a disabled account, so
+    // every wrong sign-in takes as long as the others and the timing can't tell who is an admin.
     const passwordMatches = await verifyPassword(
       input.password,
-      admin.passwordHash,
+      admin?.passwordHash ?? (await decoyHash()),
     );
 
-    if (!passwordMatches) {
+    if (!admin || admin.status !== "ACTIVE" || !passwordMatches) {
       throw AppError.unauthorized("Invalid email or password");
     }
 

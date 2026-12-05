@@ -1,6 +1,7 @@
 
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { MongoRateLimitStore } from "../../core/security/rate-limit-store.js";
 import { validate } from "../../core/middleware/validate.js";
 import { authenticateAdmin } from "../../core/middleware/authenticate-admin.js";
 import {
@@ -17,6 +18,7 @@ export const authRouter = Router();
 
 /** 10 failed sign-ins per 15 minutes from one address. Successful sign-ins don't count toward it. */
 const loginLimiter = rateLimit({
+  store: new MongoRateLimitStore("login"),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
@@ -34,6 +36,7 @@ const loginLimiter = rateLimit({
 
 /** Guessing the current password from a signed-in browser left open: same limit as signing in. */
 const passwordLimiter = rateLimit({
+  store: new MongoRateLimitStore("password-change"),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: "draft-8",
@@ -50,6 +53,7 @@ const passwordLimiter = rateLimit({
 
 /** Reset emails: 5 requests per 15 minutes from one address (each admin also gets one a minute at most). */
 const forgotLimiter = rateLimit({
+  store: new MongoRateLimitStore("password-forgot"),
   windowMs: 15 * 60 * 1000,
   limit: process.env.NODE_ENV === "test" ? 1_000 : 5,
   standardHeaders: "draft-8",
@@ -66,6 +70,7 @@ const forgotLimiter = rateLimit({
 
 /** Guessing reset links: 10 failed tries per 15 minutes from one address. */
 const resetLimiter = rateLimit({
+  store: new MongoRateLimitStore("password-reset"),
   windowMs: 15 * 60 * 1000,
   limit: process.env.NODE_ENV === "test" ? 1_000 : 10,
   skipSuccessfulRequests: true,

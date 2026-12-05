@@ -12,9 +12,11 @@ import {
   useState,
 } from "react";
 
-import type {
-  AdminSettings,
-  CustomAnnouncement,
+import {
+  isSafeLink,
+  LINK_RULE_MESSAGE,
+  type AdminSettings,
+  type CustomAnnouncement,
 } from "@clothing-store/shared";
 
 import {
@@ -99,6 +101,16 @@ export function AnnouncementBarManager({
     ) {
       setStatus("error");
       setError("Announcement messages cannot exceed 300 characters.");
+      return;
+    }
+
+    if (
+      normalized.some(
+        (announcement) => announcement.href && !isSafeLink(announcement.href),
+      )
+    ) {
+      setStatus("error");
+      setError(`Check the announcement links. ${LINK_RULE_MESSAGE}.`);
       return;
     }
 
