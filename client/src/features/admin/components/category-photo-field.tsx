@@ -6,8 +6,8 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { resizable } from "@/features/catalog/components/product-media";
 import { cn } from "@/lib/cn";
+import { resizable } from "@/lib/images";
 import { listProducts } from "../services/admin-products";
 
 /** A link the shop would show: https://…, or a photo on this site (/images/…). */

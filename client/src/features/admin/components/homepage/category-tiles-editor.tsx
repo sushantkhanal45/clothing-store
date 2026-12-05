@@ -9,7 +9,7 @@ import { Card, IconButton, StatusPill, Toggle } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ADMIN_ROUTES } from "@/constants/routes";
-import { resizable } from "@/features/catalog/components/product-media";
+import { resizable } from "@/lib/images";
 import { AdminApiError } from "../../services/admin-api";
 import { listCategories } from "../../services/admin-categories";
 
