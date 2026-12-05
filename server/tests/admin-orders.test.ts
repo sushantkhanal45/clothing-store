@@ -217,6 +217,8 @@ describe("admin orders API", () => {
 
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.order.status).toBe("CONFIRMED");
+    // Only a cancel puts stock back, so only a cancel can have lines it couldn't.
+    expect(confirmed.body.stockNotReturned).toEqual([]);
 
     expect(
       confirmed.body.order.statusHistory.at(-1),
@@ -300,6 +302,7 @@ describe("admin orders API", () => {
     ]);
 
     expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect([a, b].find((res) => res.status === 200)!.body.stockNotReturned).toEqual([]);
 
     // Stock must be restored only once.
     expect(await stock()).toBe(10);
@@ -326,78 +329,69 @@ describe("admin orders API", () => {
     expect(await stock()).toBe(10);
   });
 
-  it("does not cancel an order if its purchased variant no longer exists", async () => {
+  it("cancels an order whose size was removed, noting the stock that couldn't go back", async () => {
     const orderNumber = await placeOrder(customer.fullName, 2);
-
     expect(await stock()).toBe(8);
 
-    // Simulate a variant being removed after the order was placed.
-    await Product.updateOne(
-      { _id: productId },
-      {
-        $pull: {
-          variants: {
-            _id: variantId,
-          },
-        },
-      },
-    );
+    // The owner removes the size that was bought, after the order was placed.
+    await Product.updateOne({ _id: productId }, { $pull: { variants: { _id: variantId } } });
 
-    const agent = await signedIn();
-
-    const response = await agent
+    const res = await (await signedIn())
       .patch(`/api/v1/admin/orders/${orderNumber}/status`)
-      .send({
-        status: "CANCELLED",
-      });
+      .send({ status: "CANCELLED", note: "Customer changed their mind" });
 
-    expect(response.status).toBe(409);
-
-    const order = await Order.findOne({
-      orderNumber,
-    }).lean();
-
-    // The order update must have rolled back.
-    expect(order?.status).toBe("PENDING");
-
-    expect(
-      order?.statusHistory.filter(
-        (change) => change.status === "CANCELLED",
-      ),
-    ).toHaveLength(0);
+    expect(res.status).toBe(200);
+    expect(res.body.order.status).toBe("CANCELLED");
+    expect(res.body.stockNotReturned).toEqual([{ name: "Linen Shirt", size: "M", colour: "Navy", quantity: 2 }]);
+    // The admin's note stays, and the lines that couldn't go back follow on their own line.
+    expect(res.body.order.statusHistory.at(-1)).toMatchObject({
+      status: "CANCELLED",
+      by: "Store Owner",
+      note: "Customer changed their mind\nNot put back in stock, as the product or that size and colour was removed: Linen Shirt (M, Navy) × 2.",
+    });
+    expect((await Order.findOne({ orderNumber }).lean())?.status).toBe("CANCELLED");
   });
 
-  it("does not cancel an order if its purchased product no longer exists", async () => {
-    const orderNumber = await placeOrder(customer.fullName, 2);
-
-    expect(await stock()).toBe(8);
-
-    // Simulate a product being deleted after the order was placed.
-    await Product.deleteOne({
-      _id: productId,
+  it("cancels an order whose product was deleted, putting the rest back in stock", async () => {
+    const top = await Product.create({
+      name: "Silk Top",
+      slug: "silk-top",
+      sku: "T-2",
+      category: { slug: "women-tops", name: "Tops" },
+      sellingPrice: 500,
+      sizes: ["S"],
+      variants: [{ sku: "T-2-S", size: "S", colour: "Red", stock: 5 }],
+      availability: "ACTIVE",
     });
+    const topVariantId = top.variants[0]!._id.toString();
 
-    const agent = await signedIn();
-
-    const response = await agent
-      .patch(`/api/v1/admin/orders/${orderNumber}/status`)
+    const placed = await request(app)
+      .post("/api/v1/orders")
+      .set("Idempotency-Key", randomUUID())
       .send({
-        status: "CANCELLED",
+        customer,
+        items: [
+          { productId, variantId, quantity: 1, unitPrice: 1000 },
+          { productId: top.id, variantId: topVariantId, quantity: 2, unitPrice: 500 },
+        ],
       });
+    expect(placed.status).toBe(201);
+    const topStock = async () => (await Product.findById(top.id).lean())!.variants[0]!.stock;
+    expect(await topStock()).toBe(3);
 
-    expect(response.status).toBe(409);
+    // The shirt is deleted outright; the top is still in the shop.
+    await Product.deleteOne({ _id: productId });
 
-    const order = await Order.findOne({
-      orderNumber,
-    }).lean();
+    const res = await (await signedIn())
+      .patch(`/api/v1/admin/orders/${placed.body.order.orderNumber}/status`)
+      .send({ status: "CANCELLED" });
 
-    // Cancellation and status history must remain unchanged.
-    expect(order?.status).toBe("PENDING");
-
-    expect(
-      order?.statusHistory.filter(
-        (change) => change.status === "CANCELLED",
-      ),
-    ).toHaveLength(0);
+    expect(res.status).toBe(200);
+    expect(res.body.order.status).toBe("CANCELLED");
+    expect(res.body.stockNotReturned).toEqual([{ name: "Linen Shirt", size: "M", colour: "Navy", quantity: 1 }]);
+    expect(res.body.order.statusHistory.at(-1).note).toBe(
+      "Not put back in stock, as the product or that size and colour was removed: Linen Shirt (M, Navy) × 1.",
+    );
+    expect(await topStock()).toBe(5);
   });
 });

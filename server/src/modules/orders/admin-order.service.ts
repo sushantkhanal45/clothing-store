@@ -12,6 +12,8 @@ import {
   type AdminOrderSummary,
   type OrderConflictDetails,
   type OrderStatus,
+  type OrderStatusChangeResult,
+  type StockNotReturned,
 } from "@clothing-store/shared";
 import mongoose from "mongoose";
 import type { z } from "zod";
@@ -240,23 +242,52 @@ export async function getOrder(
   return toAdminOrder(record);
 }
 
+/** "Linen Shirt (M, Navy) × 2" */
+const describeLine = (line: StockNotReturned) => `${line.name} (${line.size}, ${line.colour}) × ${line.quantity}`;
+
+/**
+ * The history note for a change: the admin's own note and, for a cancel, the lines that couldn't
+ * go back into stock, on a line of its own. Shoppers never see these notes.
+ */
+function historyNote(note: string | undefined, notReturned: StockNotReturned[]): string | undefined {
+  if (notReturned.length === 0) return note;
+  const stock = `Not put back in stock, as the product or that size and colour was removed: ${notReturned.map(describeLine).join("; ")}.`;
+  return note ? `${note}\n${stock}` : stock;
+}
+
+/**
+ * Puts a cancelled order's items back in stock. A line whose product, or size and colour, was
+ * removed since the order was placed has nowhere to go back to: it's skipped and returned, so the
+ * order can still be cancelled and its history can say so.
+ */
+async function returnStock(items: OrderRecord["items"], session: mongoose.ClientSession): Promise<StockNotReturned[]> {
+  const notReturned: StockNotReturned[] = [];
+  for (const item of items) {
+    const result = await Product.updateOne(
+      { _id: item.product, variants: { $elemMatch: { _id: item.variantId } } },
+      { $inc: { "variants.$.stock": item.quantity } },
+      { session },
+    );
+    if (result.matchedCount !== 1) notReturned.push({ name: item.name, size: item.size, colour: item.colour, quantity: item.quantity });
+  }
+  return notReturned;
+}
+
 /**
  * Moves an order to its next allowed status.
  *
- * Cancellation restores stock inside the same transaction
- * as the order status update.
+ * Cancelling puts the items back in stock in the same transaction as the status change, so if the
+ * change fails, no stock moves. Items whose product or size was removed can't go back: the order is
+ * still cancelled, and its history and the answer (`stockNotReturned`) say which.
  *
- * The conditional status update prevents two admins from
- * cancelling the same order and restoring stock twice.
- *
- * If any product or variant cannot be found during stock
- * restoration, the transaction is rolled back.
+ * The change only applies if the order is still in the status read here, so two admins cancelling
+ * at once can't put the stock back twice.
  */
 export async function changeOrderStatus(
   orderNumber: string,
   { status, note }: z.output<typeof updateOrderStatusSchema>,
   admin: AuthenticatedAdmin,
-): Promise<AdminOrder> {
+): Promise<OrderStatusChangeResult> {
   const current = await Order.findOne({
     orderNumber,
   }).lean<OrderRecord>();
@@ -274,11 +305,15 @@ export async function changeOrderStatus(
   const session = await mongoose.startSession();
 
   try {
-    let updated: OrderRecord | null = null;
+    let result: OrderStatusChangeResult | null = null;
 
     await session.withTransaction(async () => {
+      // Stock first, so the history entry can say what couldn't go back. If the status change below
+      // doesn't apply, the transaction undoes these too.
+      const stockNotReturned = status === "CANCELLED" ? await returnStock(current.items, session) : [];
+
       // Only update if the order is still in its previously read status.
-      updated = await Order.findOneAndUpdate(
+      const updated = await Order.findOneAndUpdate(
         {
           _id: current._id,
           status: current.status,
@@ -290,7 +325,7 @@ export async function changeOrderStatus(
           $push: {
             statusHistory: {
               status,
-              note,
+              note: historyNote(note, stockNotReturned),
               by: {
                 id: admin.id,
                 name: admin.name,
@@ -310,40 +345,10 @@ export async function changeOrderStatus(
         );
       }
 
-      // Restore stock only when the order is being cancelled.
-      if (status === "CANCELLED") {
-        for (const item of current.items) {
-          const result = await Product.updateOne(
-            {
-              _id: item.product,
-              variants: {
-                $elemMatch: {
-                  _id: item.variantId,
-                },
-              },
-            },
-            {
-              $inc: {
-                "variants.$.stock": item.quantity,
-              },
-            },
-            {
-              session,
-            },
-          );
-
-          // Do not commit cancellation if the product or variant
-          // no longer exists. The transaction will roll back.
-          if (result.matchedCount !== 1) {
-            throw AppError.conflict(
-              `Unable to restore stock for "${item.name}". The product or variant could not be found. No cancellation changes were saved.`,
-            );
-          }
-        }
-      }
+      result = { order: toAdminOrder(updated), stockNotReturned };
     });
 
-    return toAdminOrder(updated!);
+    return result!;
   } finally {
     await session.endSession();
   }

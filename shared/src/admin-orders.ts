@@ -149,3 +149,15 @@ export type OrderStatusChange = { status: OrderStatus; at: string; note?: string
 
 /** Full order for the admin detail page. */
 export type AdminOrder = PlacedOrder & { source: OrderSource; statusHistory: OrderStatusChange[]; updatedAt: string };
+
+/**
+ * A line of a cancelled order whose stock couldn't be put back: its product, or that size and
+ * colour, was removed after the order was placed.
+ */
+export type StockNotReturned = { name: string; size: string; colour: string; quantity: number };
+
+/**
+ * PATCH /admin/orders/:orderNumber/status. `stockNotReturned` lists the lines a cancel couldn't put
+ * back in stock; it's empty when everything went back, and for every other change.
+ */
+export type OrderStatusChangeResult = { order: AdminOrder; stockNotReturned: StockNotReturned[] };

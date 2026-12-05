@@ -571,7 +571,7 @@ export function buildOpenApiDocument() {
           description: [
             "Steps: PENDING (shown as New) → CONFIRMED → SHIPPED → DELIVERED. Forward only, and steps may be skipped (e.g. PENDING straight to DELIVERED for a walk-in order). CANCELLED is allowed until the order is delivered. DELIVERED and CANCELLED are final.",
             "",
-            "- **Cancelling** puts every item back in stock, in the same transaction. If an item's product, or its size and colour, no longer exists, nothing is saved and you get `409` naming the item.",
+            "- **Cancelling** puts every item back in stock, in the same transaction. If an item's product, or its size and colour, was removed since the order was placed, its stock has nowhere to go back to: the order is still cancelled, the cancel's note in the history names the item, and `stockNotReturned` lists it.",
             "- Each change is saved in the order's history with the admin's name and the optional note.",
             "- If someone else changed the order a moment earlier, you get `409`: refresh and try again.",
           ].join("\n"),
@@ -579,11 +579,31 @@ export function buildOpenApiDocument() {
           parameters: [orderNumberParameter],
           requestBody: { required: true, content: json(fromZod(updateOrderStatusSchema), { status: "CONFIRMED", note: "Confirmed on the phone" }) },
           responses: {
-            "200": { description: "Updated order.", content: json({ type: "object", properties: { order: ref("AdminOrder") } }) },
+            "200": {
+              description: "Updated order, and the lines a cancel couldn't put back in stock (`[]` for every other change).",
+              content: json(
+                {
+                  type: "object",
+                  required: ["order", "stockNotReturned"],
+                  properties: {
+                    order: ref("AdminOrder"),
+                    stockNotReturned: {
+                      type: "array",
+                      description: "Lines whose product, or size and colour, was removed after the order was placed.",
+                      items: {
+                        type: "object",
+                        required: ["name", "size", "colour", "quantity"],
+                        properties: { name: { type: "string" }, size: { type: "string" }, colour: { type: "string" }, quantity: { type: "integer" } },
+                      },
+                    },
+                  },
+                },
+              ),
+            },
             "400": errorResponse("Invalid status or note."),
             "401": errorResponse("Not signed in."),
             "404": errorResponse("No order with this number."),
-            "409": errorResponse("Step not allowed, the order was just changed by someone else, or a cancelled item's stock has nowhere to go back to.", { code: "CONFLICT", message: "A delivered order can't be marked cancelled" }),
+            "409": errorResponse("Step not allowed, or the order was just changed by someone else.", { code: "CONFLICT", message: "A delivered order can't be marked cancelled" }),
           },
         },
       },

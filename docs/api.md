@@ -79,12 +79,12 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 | GET | `/admin/orders?status=&q=&page=` | Newest first, 20 per page. `q` matches the order number, customer name or phone digits. Returns `{ orders, page, pageSize, total, counts }`, where `counts` gives the number of orders per status (and ALL) for the tabs. |
 | GET | `/admin/orders/:orderNumber` | One order with its status history and `source`. `404` if not found. |
 | POST | `/admin/orders` | Saves an order the shop took itself (WhatsApp, phone, social media, walk-in). See [Entering an order in the admin](#entering-an-order-in-the-admin). |
-| PATCH | `/admin/orders/:orderNumber/status` | Body `{ status, note? }`. Moves the order on. |
+| PATCH | `/admin/orders/:orderNumber/status` | Body `{ status, note? }`. Moves the order on. Returns `{ order, stockNotReturned }`: the lines a cancel couldn't put back in stock (below), or `[]`. |
 
 **Order steps** (`ORDER_STATUS_FLOW` in `shared/src/admin-orders.ts`): **New → Confirmed → Shipped → Delivered**, or **Cancelled**.
 - **Stored value:** "New" is stored as `PENDING`.
 - **Forward only:** steps can be skipped, for example a walk-in order straight to Delivered. Going backwards gets `409`.
-- **Cancelling:** allowed until the order is delivered. It puts every item back in stock, in the same transaction. If an item's product, or its size and colour, no longer exists, its stock can't go back: nothing is saved, and the cancel gets `409` naming the item.
+- **Cancelling:** allowed until the order is delivered. It puts every item back in stock, in the same transaction. If an item's product, or its size and colour, was removed since the order was placed, that item's stock has nowhere to go back to: the order is still cancelled, the cancel's note in the history names the item ("Not put back in stock, as the product or that size and colour was removed: Linen Shirt (M, Navy) × 2."), and the answer lists it in `stockNotReturned`.
 - **Final:** Delivered and Cancelled can't be changed.
 - **Two admins at once:** a change only applies if the order is still in the status the admin was looking at. The second one gets `409`, so stock is never returned twice.
 - **History:** every change is recorded with the time, the admin's name and the optional note.
@@ -428,7 +428,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - order lookup (number and phone typed loosely, private details and shop notes left out, the same answer for a wrong phone and an unknown order);
 - delivery zones;
 - two shoppers buying the last item at the same moment;
-- admin orders (moving forward and skipping ahead, cancelling that puts stock back exactly once and is refused when an item's product or size is gone) and orders entered in the admin (delivery charge, discount, note, ways to pay, repeated requests);
+- admin orders (moving forward and skipping ahead, cancelling that puts stock back exactly once, and still cancels when an item's product or size is gone, naming it in the history) and orders entered in the admin (delivery charge, discount, note, ways to pay, repeated requests);
 - signing in (only wrong passwords count toward the limit, the cookie's lifetime), forgotten passwords (the same answer for anyone, one email a minute, links that work once) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
