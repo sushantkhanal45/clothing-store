@@ -60,6 +60,6 @@ adminOrderRouter.patch(
   async (_req, res) => {
     const { orderNumber } = res.locals.validated.params as z.output<typeof orderNumberParams>;
     const body = res.locals.validated.body as z.output<typeof updateOrderStatusSchema>;
-    res.json({ order: await changeOrderStatus(orderNumber, body, res.locals.admin!) });
+    res.json(await changeOrderStatus(orderNumber, body, res.locals.admin!));
   },
 );

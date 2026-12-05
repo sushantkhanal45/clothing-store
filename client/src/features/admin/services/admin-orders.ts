@@ -1,4 +1,12 @@
-import { IDEMPOTENCY_HEADER, type AdminOrder, type AdminOrderList, type CreateAdminOrderInput, type ListOrdersQuery, type OrderStatus } from "@clothing-store/shared";
+import {
+  IDEMPOTENCY_HEADER,
+  type AdminOrder,
+  type AdminOrderList,
+  type CreateAdminOrderInput,
+  type ListOrdersQuery,
+  type OrderStatus,
+  type OrderStatusChangeResult,
+} from "@clothing-store/shared";
 import { adminRequest } from "./admin-api";
 
 /** GET /admin/orders: newest first, 20 per page, with counts per status for the tabs. */
@@ -17,13 +25,15 @@ export async function getOrder(orderNumber: string, signal?: AbortSignal): Promi
   return order;
 }
 
-/** PATCH /admin/orders/:orderNumber/status. A 409 means the step isn't allowed or someone else just changed it. */
-export async function changeOrderStatus(orderNumber: string, status: OrderStatus, note?: string): Promise<AdminOrder> {
-  const { order } = await adminRequest<{ order: AdminOrder }>(`/orders/${encodeURIComponent(orderNumber)}/status`, {
+/**
+ * PATCH /admin/orders/:orderNumber/status. A 409 means the step isn't allowed or someone else just
+ * changed it. After a cancel, `stockNotReturned` lists the lines whose product or size was removed.
+ */
+export async function changeOrderStatus(orderNumber: string, status: OrderStatus, note?: string): Promise<OrderStatusChangeResult> {
+  return adminRequest<OrderStatusChangeResult>(`/orders/${encodeURIComponent(orderNumber)}/status`, {
     method: "PATCH",
     body: { status, note: note?.trim() || undefined },
   });
-  return order;
 }
 
 /**

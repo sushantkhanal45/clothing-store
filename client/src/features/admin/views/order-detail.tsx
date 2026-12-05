@@ -206,11 +206,11 @@ function NextStep({ order, onChange, onReload }: { order: AdminOrder; onChange: 
     setSaving(true);
     setError(null);
     try {
-      const updated = await changeOrderStatus(order.orderNumber, status, note);
+      const { order: updated, stockNotReturned } = await changeOrderStatus(order.orderNumber, status, note);
       onChange(updated);
       setNote("");
       setAsking(null);
-      toast(status === "CANCELLED" ? "Order cancelled. Items are back in stock." : `Order marked ${orderStatusLabel(status).toLowerCase()}`);
+      toast(status === "CANCELLED" ? cancelledMessage(stockNotReturned.length) : `Order marked ${orderStatusLabel(status).toLowerCase()}`);
       notifyOrdersChanged();
     } catch (err) {
       // The buttons only offer allowed steps, so a 409 means someone else changed the order first.
@@ -298,6 +298,16 @@ function NextStep({ order, onChange, onReload }: { order: AdminOrder; onChange: 
   );
 }
 
+/**
+ * The toast after a cancel. Lines whose product or size was removed had nowhere to go back to;
+ * the cancel's note in History names them.
+ */
+function cancelledMessage(notReturned: number): string {
+  if (notReturned === 0) return "Order cancelled. Items are back in stock.";
+  const lines = notReturned === 1 ? "1 item wasn't" : `${notReturned} items weren't`;
+  return `Order cancelled. ${lines} put back in stock: see History.`;
+}
+
 /** Every change, newest first, with who made it and their note. */
 function History({ order }: { order: AdminOrder }) {
   const changes = [...order.statusHistory].reverse();
@@ -315,7 +325,7 @@ function History({ order }: { order: AdminOrder }) {
                 {who && <span className="text-muted-foreground"> · {who}</span>}
               </p>
               <p className="text-xs text-muted-foreground">{formatOrderDate(change.at)}</p>
-              {change.note && <p className="mt-1 rounded-xs bg-surface px-3 py-2 text-sm">{change.note}</p>}
+              {change.note && <p className="mt-1 whitespace-pre-line rounded-xs bg-surface px-3 py-2 text-sm">{change.note}</p>}
             </div>
           </li>
           );

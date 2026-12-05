@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTestDatabase } from "./setup-db.js";
 
 // Admin sessions are signed with JWT_SECRET; set one before the app loads.
@@ -8,6 +8,7 @@ process.env.JWT_SECRET ??= "test-secret-test-secret-test-secret-test-secret";
 const { createApp } = await import("../src/app.js");
 const { Admin } = await import("../src/modules/admins/admin.model.js");
 const { hashPassword } = await import("../src/core/security/password.js");
+const { MongoRateLimitStore } = await import("../src/core/security/rate-limit-store.js");
 
 useTestDatabase();
 const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
@@ -31,18 +32,35 @@ const signIn = (from: string, password: string) =>
 
 const cookieOf = (res: request.Response) => String(res.headers["set-cookie"]?.[0] ?? "");
 
+/** The sign-in limit's count for an address, as kept in MongoDB. */
+const loginLimit = new MongoRateLimitStore("login");
+const triesCounted = async (from: string) => (await loginLimit.get(from))?.totalHits ?? 0;
+
+/**
+ * Signs in with the right password, and waits until the limit has taken that try back. The limit
+ * counts every try first and takes a successful one back only after the answer is sent, as a
+ * separate database write: without waiting, the next sign-in could be counted before that lands.
+ */
+async function signInCorrectly(from: string) {
+  const before = await triesCounted(from);
+  const res = await signIn(from, PASSWORD);
+  await vi.waitFor(async () => expect(await triesCounted(from)).toBe(before));
+  return res;
+}
+
 describe("admin sign-in: attempt limit", () => {
   it("doesn't count successful sign-ins", async () => {
     for (let i = 0; i < 12; i++) {
-      expect((await signIn("203.0.113.1", PASSWORD)).status).toBe(200);
+      expect((await signInCorrectly("203.0.113.1")).status).toBe(200);
     }
   });
 
   it("stops an address after 10 wrong passwords, counting only the wrong ones", async () => {
     const from = "203.0.113.2";
     for (let i = 0; i < 9; i++) expect((await signIn(from, "not the password")).status).toBe(401);
+    expect(await triesCounted(from)).toBe(9);
     // Signing in correctly in between doesn't use up attempts...
-    for (let i = 0; i < 3; i++) expect((await signIn(from, PASSWORD)).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await signInCorrectly(from)).status).toBe(200);
     // ...and it doesn't reset them either: this is the 10th wrong one.
     expect((await signIn(from, "not the password")).status).toBe(401);
 
