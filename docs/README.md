@@ -16,7 +16,7 @@
 - [2026-12-02](progress-log/2026-12-02.md): Admin sign-in connected and admin pages protected, Swagger API docs, admin orders, demo products switch, products and stock admin, store details and social links; homepage hero carousel, deals filter, GSAP and smooth scrolling, desktop search panel
 - [2026-12-03](progress-log/2026-12-03.md): Admin dashboard with real numbers: sales for 7 or 30 days in Nepal time, orders to handle, products running low, best sellers, recent orders; customers from orders, Running low filter, glass product cards, status report; bulk import and export of products, specifications and photos per colour; settings that save themselves, delivery charges, ways to pay, password change; Track your order page for shoppers; categories managed in the admin
 - [2026-12-04](progress-log/2026-12-04.md): Homepage saved from the admin and shown in the shop, custom announcement bar messages; Create order for WhatsApp, phone and in-shop orders; checkout key and cancel fixes; deployed to Vercel; Media library mock-up removed
-- [2026-12-05](progress-log/2026-12-05.md): Password reset by email; category photos and Shop by category tiles chosen on the Homepage screen
+- [2026-12-05](progress-log/2026-12-05.md): Password reset by email; category photos and Shop by category tiles chosen on the Homepage screen; Sujal's security fixes merged (shared limits, safe links, even sign-in timing); steadier server tests
 
 ## Writing a new entry
 
