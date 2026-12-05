@@ -8,7 +8,6 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  useEffect,
   useRef,
   useState,
 } from "react";
@@ -68,16 +67,12 @@ export function AnnouncementBarManager({
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
+  // The list starts from the loaded settings and is the one to follow from then on: it isn't
+  // replaced by what a save returns, so typing during a save isn't lost. A reload or a switch of
+  // tabs mounts this again, from the latest settings.
   const announcementsRef = useRef(announcements);
   const saveVersionRef = useRef(0);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
-
-  useEffect(() => {
-    const incoming = settings.announcements ?? [];
-
-    announcementsRef.current = incoming;
-    setAnnouncements(incoming);
-  }, [settings.announcements]);
 
   function updateLocal(next: CustomAnnouncement[]) {
     announcementsRef.current = next;
