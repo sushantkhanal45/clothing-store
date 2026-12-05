@@ -30,8 +30,9 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/health` | Server and database status |
 | GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
-| GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts` (see [Admin settings](#admin-settings)). |
+| GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], announcements: CustomAnnouncement[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts`. `announcements` are the announcement bar's own messages in order, turned-off ones included (`enabled: false`); see [Admin settings](#admin-settings). |
 | GET | `/collections` | The collections the shop shows (New Arrivals, Sale…): the visible ones in order, or the starting list (see [Admin collections](#admin-collections)). Response: `{ collections: Collection[] }`. Each has a `source` saying which products are in it; the shop works that out from `/products`. |
+| GET | `/homepage` | The homepage published from the admin: `{ configuration, updatedAt?, updatedBy? }`, where `configuration` is `{ sections }`, or `null` until the first publish (see [Homepage](#homepage)). |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 | POST | `/orders/lookup` | A shopper checks an order with its number and mobile number ([below](#looking-up-an-order)). |
 
@@ -41,6 +42,7 @@ The admin endpoints below are for signed-in admins only (`POST /admin/auth/login
 - Sets the `store_admin_token` cookie: HttpOnly, SameSite=Strict, path `/api/v1`.
 - The sign-in and the cookie both last `JWT_EXPIRES_IN` from `server/.env` (`1d` by default; `30m`, `12h` and so on also work). The value is checked when the server starts.
 - 10 wrong passwords per 15 minutes from one IP, then `429 TOO_MANY_REQUESTS` until the 15 minutes are up. Successful sign-ins don't count, so an admin signing in on several devices is never locked out.
+- A wrong email, a disabled account and a wrong password all get the same `401`, and take about as long: the password is always checked, against a stand-in when there's no account. So neither the answer nor its timing shows which emails belong to admins.
 - `POST /admin/auth/logout` clears the cookie; `GET /admin/auth/me` returns the signed-in admin.
 
 **Forgotten password** (the **Forgot your password?** link on the sign-in page):
@@ -82,7 +84,7 @@ Signed-in admins only: every request goes through `authenticateAdmin` (the `stor
 **Order steps** (`ORDER_STATUS_FLOW` in `shared/src/admin-orders.ts`): **New → Confirmed → Shipped → Delivered**, or **Cancelled**.
 - **Stored value:** "New" is stored as `PENDING`.
 - **Forward only:** steps can be skipped, for example a walk-in order straight to Delivered. Going backwards gets `409`.
-- **Cancelling:** allowed until the order is delivered. It puts every item back in stock, in the same transaction.
+- **Cancelling:** allowed until the order is delivered. It puts every item back in stock, in the same transaction. If an item's product, or its size and colour, no longer exists, its stock can't go back: nothing is saved, and the cancel gets `409` naming the item.
 - **Final:** Delivered and Cancelled can't be changed.
 - **Two admins at once:** a change only applies if the order is still in the status the admin was looking at. The second one gets `409`, so stock is never returned twice.
 - **History:** every change is recorded with the time, the admin's name and the optional note.
@@ -235,9 +237,29 @@ Every change answers with the whole list, as GET does.
 - **Deleting:** always allowed, but links to the collection elsewhere in the shop stop working. The admin warns about that and suggests hiding instead.
 - **Order:** a list that doesn't match (one added or deleted meanwhile) gets `409`.
 
-**The shop:** collection pages, the sitemap and the product form's "Also show in" tags follow `GET /collections`. After each change the admin refreshes the shop's cache, so pages change straight away. The home page rows still pick products by flag in `client/src/config/homepage.config.ts`. They'll follow collections once the home page has its own admin screen.
+**The shop:** collection pages, the sitemap and the product form's "Also show in" tags follow `GET /collections`. After each change the admin refreshes the shop's cache, so pages change straight away. The homepage's product rows pick their own products (see [Homepage](#homepage)); a row can't follow a collection yet.
 
 **Admin screen:** **Collections** lists each collection with how many products it has in the shop. Hide or show one with the eye, move it up or down, and edit or delete it in a side panel. A hand-picked collection has a product search for adding products, and its picks can be reordered or removed.
+
+## Homepage
+
+The homepage's sections, in order, as published from the admin's **Homepage** screen. The admin endpoints are for signed-in admins only.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET | `/homepage` | Public. `{ configuration, updatedAt?, updatedBy? }`: `configuration` is `{ sections }`, or `null` until the first publish; `updatedBy` is the name of the admin who published it. |
+| GET | `/admin/homepage` | The same, for the Homepage screen. |
+| PUT | `/admin/homepage` | Publish. The body is the whole configuration, `{ sections }`, and replaces the saved one. Returns it as `GET` does. |
+
+- **Sections** (`homepageConfigurationSchema` in `shared/src/homepage.ts`): 1 to 30, each with its own `id` (a repeated one gets `400` on `sections`), `enabled`, and a `type`: `hero`, `category-tiles`, `product-rail`, `featured-collection`, `campaign-banner`, `shop-the-look`, `instagram`, `brand-story` or `offer-carousel`.
+- **Links** in buttons, tiles and Instagram posts must be a page on this shop (`/shop`, `/categories/women?sort=new`) or a full `https://` (or `http://`) web address; see `isSafeLink` in `shared/src/links.ts`. Anything else gets `400` on that field, with "Use a page on this shop, like /shop, or a full link starting with https://". That rules out `javascript:` and `data:` links, which could run code; `//other.site` and `/\other.site`, which browsers open as another site; and links with spaces or line breaks. Announcement bar links follow the same rule.
+- **Products** in the hero and the product rows are picked by `source`: a flag (`newArrival`, `bestSeller`…), a tag, or hand-picked product slugs. A `collection` source is accepted but the shop doesn't follow it yet.
+- **Shop by category** tiles name a department or category (`{ category: "women" }`), and the shop shows its current name, page and photo (see [Admin categories](#admin-categories)).
+- **Errors:** `400` lists each problem with its place in the body (`details[].path`, such as `["sections", 0, "slides", 1, "primaryCta", "href"]`). The Homepage screen shows the first one. Nothing is saved.
+
+**The shop** reads `GET /homepage` (cache tag `homepage`). Until a homepage is published, or when the API can't be reached (as while a first deploy builds), it uses the built-in layout in `client/src/config/homepage.config.ts`. Publishing refreshes the shop's cache, so the change shows straight away.
+
+**Admin screen:** **Homepage** has tabs for the hero banner, Shop by category, campaign banners, the order and visibility of sections, and the announcement bar. **Publish** saves them together, except the announcement bar, which saves each change by itself to the settings ([below](#admin-settings)).
 
 ## Admin settings
 
@@ -245,8 +267,8 @@ Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, delivery, paymentMethods, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. `store` is the saved store details, or `null`. |
-| PATCH | `/admin/settings` | Body `{ showDemoProducts?, store?, delivery?, paymentMethods? }`, at least one. Only the parts sent are changed. Returns the settings. |
+| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, delivery, paymentMethods, announcements, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. `store` is the saved store details, or `null`. |
+| PATCH | `/admin/settings` | Body `{ showDemoProducts?, store?, delivery?, paymentMethods?, announcements? }`, at least one. Only the parts sent are changed. Returns the settings. |
 | POST | `/admin/auth/password` | Change the signed-in admin's password (below). |
 
 **No Save button.** The admin's Settings screen saves each part on its own as it's edited: typing saves once the admin pauses (under a second) or leaves the box, switches save at once, and a status by the tabs says "Saving…", "All changes saved" or "Not saved" with Try again. A box with a mistake is marked in red and keeps its saved value until it's fixed; the rest still saves. Leaving the page with a change not saved yet asks first. Only the password has a button.
@@ -278,6 +300,11 @@ In the admin, these are **Settings › General** (name, tagline, contact) and **
 
 In the admin, delivery and payment are **Settings › Delivery & payment**. Until they're saved, the starting values in `shared/src/store-settings.ts` are used.
 
+**Announcement bar messages** (`announcementsSchema` in `shared/src/announcements.ts`). `announcements` is always sent as a whole list, in display order, up to 20:
+- **Each message:** `{ id, text, href?, enabled }`. Each `id` appears once in the list, `text` is 1 to 300 characters, and `href` is an optional link with the same rule as the homepage's links: a page on this shop or a full web address (see [Homepage](#homepage)). Otherwise `400` names the field, and nothing is saved.
+- **The shop** shows the enabled messages first in its announcement bar, then its automatic delivery and payment messages. `GET /store` returns every message, turned-off ones included.
+- In the admin it's **Homepage › Announcement bar**. Each change saves by itself, without Publish, and refreshes the shop's store details (cache tag `store`).
+
 **Changing the password** (`POST /admin/auth/password`, body `{ currentPassword, newPassword }`, rules in `changePasswordSchema` in `shared/src/admin-settings.ts`):
 - The new password must be 12 to 128 characters and differ from the current one. A wrong current password is a `400` naming `currentPassword` (not a `401`, so the admin stays signed in).
 - **Other devices are signed out at once.** Each admin has a session version, carried in the sign-in cookie; changing the password raises it, so older sign-ins get `401 "Your password was changed. Please sign in again."` The device that changed it gets a renewed cookie and stays signed in.
@@ -302,7 +329,9 @@ Content-Type: application/json
 
 What the server does:
 
-1. **Repeated submits:** if an order with this `Idempotency-Key` already exists, the server returns it with status 200 instead of creating another.
+1. **Repeated submits:** if an order with this `Idempotency-Key` already exists for the same checkout, the server returns it with status 200 instead of creating another.
+   - Each order keeps a SHA-256 fingerprint of its checkout: the customer details with the way to pay, the delivery charge and the items. The same key with anything different gets `409 IDEMPOTENCY_KEY_REUSED`. Orders saved before fingerprints existed are returned as before.
+   - When two identical requests arrive at the same moment, one saves the order and the other returns it.
 2. **Checks:**
    - It validates the customer details with the same rules as the checkout form (`shared/src/checkout.ts`).
    - It loads each product and checks that it can be ordered and that enough stock is left.
@@ -351,9 +380,17 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | 409 | `CART_CHANGED` | Some lines can't be ordered as sent. `details.problems` lists each one: `{ variantId, name, reason, available?, unitPrice? }`, where `reason` is `OUT_OF_STOCK`, `PRICE_CHANGED` or `UNAVAILABLE`. The checkout page updates the cart and explains each change to the shopper. |
 | 409 | `DELIVERY_CHANGED` | The store changed its delivery charges while the shopper was checking out. `details.deliveryFee` is the charge now; the checkout shows it, with the old one, and the shopper places the order again. |
 | 409 | `PAYMENT_UNAVAILABLE` | The chosen way to pay was turned off. `details.paymentMethods` lists the ways still on; the checkout offers only those. |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` was already used for a different order. Start again with a new key. |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB (10 MB for the bulk import) |
-| 429 | `TOO_MANY_REQUESTS` | Rate limit reached |
+| 429 | `TOO_MANY_REQUESTS` | A limit was reached ([below](#limits)) |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are written to the server log only. |
+
+### Limits
+
+- **Per IP, for each risky action:** signing in, changing the password, reset emails and resets, placing orders and looking them up. Each endpoint above gives its limit.
+- **Shared by every copy of the API:** these counts are kept in MongoDB (`rate_limits`; see `server/src/core/security/rate-limit-store.ts`). On Vercel each request may reach a different copy of the API, so counts kept in memory made "10 tries" really 10 per copy.
+- **Successful tries taken back:** where only failures count (sign-in, resets, order lookup), each try is counted first and taken back once it succeeds, just after the answer is sent.
+- **All of `/api`:** 300 requests a minute per IP, counted in each copy's own memory. It only guards against floods, and a database write for every request would cost too much.
 
 ## Data
 
@@ -364,7 +401,11 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - **Order** (`server/src/modules/orders/order.model.ts`):
   - Each line is saved as a copy of what was bought at the price charged, so later product edits don't change past orders.
   - Each order also stores its customer details, payment method, totals, status (starting at `PENDING`) and status history.
+  - Its `idempotencyKey` is unique, and `idempotencyFingerprint` is the SHA-256 of its checkout (see [Placing an order](#placing-an-order)).
 - **Counter:** the daily sequence used for order numbers.
+- **Homepage** (`server/src/modules/homepage/homepage.model.ts`): one document (`_id: "homepage"`) with the published configuration and the admin who published it.
+- **Store settings** (`storesettings`, one document, `_id: "store"`): the demo switch, store details, delivery charges, ways to pay and announcement bar messages.
+- **Rate limits** (`rate_limits`): one record per limit and IP (`_id` like `login:203.0.113.7`) with its count and when its window ends. MongoDB deletes it soon after that, through an index the API creates the first time it counts something (production doesn't create indexes on its own).
 - **Collection** (`server/src/modules/collections/collection.model.ts`): slug (unique), title, description, visible, `source` (`kind` plus `flag`, `tag` or `productSlugs`), position.
 - **Category** (`server/src/modules/categories/category.model.ts`): slug (unique), name, `parent` (the department's slug, or null for a department), description, image (missing on rows saved before photos: they use the starting photo), visible, position among its siblings. Products store `{ slug, name }` of their category.
 
@@ -382,16 +423,20 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 `npm test --workspace server` runs the API tests (Vitest + Supertest) against an in-memory MongoDB replica set. The tests cover:
 - the product endpoints;
 - order totals and order numbers;
-- repeated submits;
+- repeated submits, including identical ones at the same moment, and a checkout key reused for a different order;
 - out-of-stock and changed-price refusals;
 - order lookup (number and phone typed loosely, private details and shop notes left out, the same answer for a wrong phone and an unknown order);
 - delivery zones;
 - two shoppers buying the last item at the same moment;
-- admin orders;
+- admin orders (moving forward and skipping ahead, cancelling that puts stock back exactly once and is refused when an item's product or size is gone) and orders entered in the admin (delivery charge, discount, note, ways to pay, repeated requests);
+- signing in (only wrong passwords count toward the limit, the cookie's lifetime), forgotten passwords (the same answer for anyone, one email a minute, links that work once) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
-- admin settings: the demo switch, and store details and social links (tidied links, refused links, nothing saved on errors);
+- admin settings: the demo switch, store details and social links (tidied links, refused links, nothing saved on errors), and announcement links (shop pages and web links saved, links that would run code refused);
 - delivery charges and ways to pay (saved fees charged on orders, free delivery off, a fee changed during checkout, a way to pay turned off, wrong values refused);
 - changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);
 - admin products (adding, editing without losing units sold meanwhile, quick stock changes, the category filter);
-- admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, photos and the starting ones, deleting only what's empty, reordering, products only in the shop's categories).
+- admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, photos and the starting ones, deleting only what's empty, reordering, products only in the shop's categories);
+- admin collections (the starting list, adding, hand-picked order, editing, hiding, deleting, reordering) and the bulk import and export (dry runs, saving, large files, colour photos, exports that read back);
+- the homepage API (nothing saved at first, admins only, saving, refusing repeated section IDs and links that would run code, keeping the saved homepage after a refused one);
+- the API docs (Swagger lists exactly the endpoints that exist).

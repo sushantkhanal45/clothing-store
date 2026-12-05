@@ -21,6 +21,7 @@ import {
   CUSTOMER_SORTS,
   DASHBOARD_RANGES,
   forgotPasswordSchema,
+  homepageConfigurationSchema,
   IDEMPOTENCY_HEADER,
   importProductsSchema,
   MAX_IMPORT_PRODUCTS,
@@ -63,6 +64,25 @@ const SLUG_PARAM = { name: "slug", in: "path", required: true, schema: { type: "
 const COLLECTION_LIST = { type: "object", properties: { collections: { type: "array", items: { $ref: "#/components/schemas/AdminCollection" } } } };
 const COLLECTION_SLUG_PARAM = { name: "slug", in: "path", required: true, schema: { type: "string" }, example: "festive" };
 const PAYMENT_METHODS_SCHEMA = { type: "array", items: { type: "string", enum: [...PAYMENT_METHOD_VALUES] }, description: "Ways customers may pay, in display order." };
+const ANNOUNCEMENT_EXAMPLE = { id: "announcement-festive", text: "Festive edit: new kurtas and sarees just in", href: "/collections/festive", enabled: true };
+
+/** Where a link set in the admin may lead (isSafeLink in shared/src/links.ts). */
+const LINK_RULE =
+  "a page on this shop (`/shop`, `/categories/women?sort=new`) or a full `https://` (or `http://`) web address. Anything else is refused with `400` on that field: `javascript:` and `data:` links, which could run code; `//other.site`, which browsers open as another site; and links with spaces or line breaks.";
+
+/** A small homepage: one Shop by category section. A PUT replaces the whole homepage with it. */
+const HOMEPAGE_EXAMPLE = {
+  sections: [
+    {
+      id: "categories",
+      type: "category-tiles",
+      enabled: true,
+      heading: "Shop by category",
+      viewAll: { label: "View all", href: "/shop" },
+      tiles: [{ category: "women" }, { category: "men" }, { category: "women-ethnic-wear" }],
+    },
+  ],
+};
 
 /** Sales, orders, average order and new customers for one period (dashboard). */
 const TOTALS = { type: "object", properties: { sales: { type: "integer" }, orders: { type: "integer" }, averageOrder: { type: "integer" }, newCustomers: { type: "integer" } } };
@@ -89,14 +109,17 @@ export function buildOpenApiDocument() {
         "**Admin endpoints** use the `store_admin_token` cookie set by **POST /admin/auth/login**. Sign in with *Try it out* first: the browser keeps the cookie and sends it with the next requests on this page.",
         "",
         "**Errors** always look like `{ \"error\": { \"code\", \"message\", \"details\"? } }`.",
+        "",
+        "**Limits** (`429 TOO_MANY_REQUESTS`) are per IP. Signing in, password changes and resets, and placing and looking up orders each have their own, counted in MongoDB so every copy of the API counts together (on Vercel each request may reach a different copy). All of `/api` also allows 300 requests a minute per IP, counted in each copy's memory.",
       ].join("\n"),
     },
     servers: [{ url: "/api/v1", description: "This server" }],
     tags: [
       { name: "Health", description: "Is the API up, and is the database connected?" },
       { name: "Products", description: "Public catalogue (published products only)." },
-      { name: "Store", description: "The store's name, contact details, social links, delivery charges, ways to pay and categories, as saved in the admin." },
+      { name: "Store", description: "The store's name, contact details, social links, delivery charges, ways to pay, announcement bar messages and categories, as saved in the admin." },
       { name: "Collections", description: "The collections the shop shows (New Arrivals, Sale…) and how each picks its products." },
+      { name: "Homepage", description: "The homepage's sections, in order, as published from the admin's Homepage screen." },
       { name: "Orders", description: "Guest checkout." },
       { name: "Admin auth", description: "Admin sign-in, sign-out, current admin and changing the password." },
       { name: "Admin dashboard", description: "Sales for the last 7 or 30 days, orders waiting and products running low (signed-in admins only)." },
@@ -105,7 +128,8 @@ export function buildOpenApiDocument() {
       { name: "Admin products", description: "Add and edit products, and update stock (signed-in admins only)." },
       { name: "Admin categories", description: "The shop's departments and the categories inside them: its menu, its category pages and where products go (signed-in admins only)." },
       { name: "Admin collections", description: "Collections such as New Arrivals, Sale and seasonal edits, each with its own page in the shop (signed-in admins only)." },
-      { name: "Admin settings", description: "Store details, social links, delivery charges, ways to pay and switches such as hiding the demo products (signed-in admins only)." },
+      { name: "Admin homepage", description: "Load and publish the homepage (signed-in admins only)." },
+      { name: "Admin settings", description: "Store details, social links, delivery charges, ways to pay, announcement bar messages and switches such as hiding the demo products (signed-in admins only)." },
     ],
     paths: {
       "/health": {
@@ -155,6 +179,7 @@ export function buildOpenApiDocument() {
             "- `delivery`: fees and times for Kathmandu Valley and the rest of Nepal. Valley orders at or above `freeInsideValleyOver` ship free; `null` means no free delivery. The starting values are used until the owner saves their own.",
             "- `paymentMethods`: the ways customers may pay, in display order. All of them until the owner chooses.",
             "- `categories`: the departments and their categories in menu order (admin › Categories), hidden ones included with `visible: false`. The shop leaves hidden ones out of its menu and has no page for them. The starting list is used until the owner changes it.",
+            "- `announcements`: the announcement bar's own messages, in order (admin › Homepage › Announcement bar), turned-off ones included with `enabled: false`. The shop shows the enabled ones before its automatic delivery and payment messages.",
           ].join("\n"),
           responses: {
             "200": {
@@ -163,6 +188,7 @@ export function buildOpenApiDocument() {
                 store: STORE_EXAMPLE,
                 delivery: DELIVERY_EXAMPLE,
                 paymentMethods: ["cod", "esewa"],
+                announcements: [ANNOUNCEMENT_EXAMPLE],
                 categories: DEFAULT_CATEGORIES.slice(0, 1).map((d) => ({ ...d, children: d.children.slice(0, 2) })),
               }),
             },
@@ -193,6 +219,23 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/homepage": {
+        get: {
+          tags: ["Homepage"],
+          summary: "The published homepage",
+          description: [
+            "The homepage's sections in order, as last published from the admin (Homepage).",
+            "",
+            "- `configuration` is `null` until the first publish. The shop then uses its built-in layout (`client/src/config/homepage.config.ts`), and does the same when this request fails.",
+            "- `updatedBy` is the name of the admin who published it.",
+          ].join("\n"),
+          responses: {
+            "200": { description: "The homepage, or `configuration: null`.", content: json(ref("HomepageResponse"), { configuration: HOMEPAGE_EXAMPLE, updatedAt: "2026-12-05T09:30:00.000Z", updatedBy: "Store Owner" }) },
+            "503": errorResponse("The database isn't connected."),
+          },
+        },
+      },
+
       "/orders": {
         post: {
           tags: ["Orders"],
@@ -203,7 +246,7 @@ export function buildOpenApiDocument() {
             "- `unitPrice` is the price the shopper saw. If it no longer matches, the order is refused with `409 CART_CHANGED`.",
             "- `deliveryFee` (optional) is the delivery charge the shopper saw. If the store has changed its charges since, the order is refused with `409 DELIVERY_CHANGED` and `details.deliveryFee` gives the current one. Without it, the current charge is used.",
             "- `paymentMethod` must be one the store currently offers (**GET /store**), or the order is refused with `409 PAYMENT_UNAVAILABLE`.",
-            "- Send a new UUID in the `Idempotency-Key` header for each checkout. Repeating the same key returns the first order (`200`) instead of creating another.",
+            "- Send a new UUID in the `Idempotency-Key` header for each checkout. Repeating the same key for the same checkout returns the first order (`200`) instead of creating another. The same key with different items, customer details, way to pay or delivery charge is refused with `409 IDEMPOTENCY_KEY_REUSED`.",
             "- Get real `productId` and `variantId` values from **GET /products**.",
             "- Limited to 20 orders per 10 minutes per IP.",
           ].join("\n"),
@@ -246,6 +289,7 @@ export function buildOpenApiDocument() {
                 "- `CART_CHANGED`: some lines can't be ordered as sent; `details.problems` lists each one.",
                 "- `DELIVERY_CHANGED`: the delivery charge is now `details.deliveryFee`.",
                 "- `PAYMENT_UNAVAILABLE`: that way to pay is off; `details.paymentMethods` lists the ones on.",
+                "- `IDEMPOTENCY_KEY_REUSED`: this `Idempotency-Key` was already used for a different order; start again with a new key.",
               ].join("\n"),
               content: {
                 "application/json": {
@@ -268,6 +312,15 @@ export function buildOpenApiDocument() {
                     paymentUnavailable: {
                       summary: "That way to pay was turned off",
                       value: { error: { code: "PAYMENT_UNAVAILABLE", message: "That way to pay isn't available any more", details: { paymentMethods: ["cod"] } } },
+                    },
+                    keyReused: {
+                      summary: "The checkout key was used for a different order",
+                      value: {
+                        error: {
+                          code: "IDEMPOTENCY_KEY_REUSED",
+                          message: "This checkout key has already been used for a different order. Please start a new checkout.",
+                        },
+                      },
                     },
                   },
                 },
@@ -303,7 +356,7 @@ export function buildOpenApiDocument() {
         post: {
           tags: ["Admin auth"],
           summary: "Sign in",
-          description: "On success, sets the `store_admin_token` cookie (HttpOnly, SameSite=Strict, path /api/v1). The sign-in and the cookie last `JWT_EXPIRES_IN` (1 day by default). Limited to 10 wrong passwords per 15 minutes per IP; successful sign-ins don't count.",
+          description: "On success, sets the `store_admin_token` cookie (HttpOnly, SameSite=Strict, path /api/v1). The sign-in and the cookie last `JWT_EXPIRES_IN` (1 day by default). Limited to 10 wrong passwords per 15 minutes per IP; successful sign-ins don't count. A wrong email, a disabled account and a wrong password get the same `401` and take about as long, so the answer doesn't show which emails are admins.",
           requestBody: { required: true, content: json(fromZod(loginSchema), { email: "admin@example.com", password: "your-password" }) },
           responses: {
             "200": {
@@ -518,7 +571,7 @@ export function buildOpenApiDocument() {
           description: [
             "Steps: PENDING (shown as New) → CONFIRMED → SHIPPED → DELIVERED. Forward only, and steps may be skipped (e.g. PENDING straight to DELIVERED for a walk-in order). CANCELLED is allowed until the order is delivered. DELIVERED and CANCELLED are final.",
             "",
-            "- **Cancelling** puts every item back in stock, in the same transaction.",
+            "- **Cancelling** puts every item back in stock, in the same transaction. If an item's product, or its size and colour, no longer exists, nothing is saved and you get `409` naming the item.",
             "- Each change is saved in the order's history with the admin's name and the optional note.",
             "- If someone else changed the order a moment earlier, you get `409`: refresh and try again.",
           ].join("\n"),
@@ -530,7 +583,7 @@ export function buildOpenApiDocument() {
             "400": errorResponse("Invalid status or note."),
             "401": errorResponse("Not signed in."),
             "404": errorResponse("No order with this number."),
-            "409": errorResponse("Step not allowed, or the order was just changed by someone else.", { code: "CONFLICT", message: "A delivered order can't be marked cancelled" }),
+            "409": errorResponse("Step not allowed, the order was just changed by someone else, or a cancelled item's stock has nowhere to go back to.", { code: "CONFLICT", message: "A delivered order can't be marked cancelled" }),
           },
         },
       },
@@ -871,6 +924,40 @@ export function buildOpenApiDocument() {
         },
       },
 
+      "/admin/homepage": {
+        get: {
+          tags: ["Admin homepage"],
+          summary: "The published homepage, for the Homepage screen",
+          description: "The same as **GET /homepage**. `configuration: null` until the first publish; the Homepage screen then starts from the built-in layout.",
+          security: [{ adminSession: [] }],
+          responses: {
+            "200": { description: "The homepage, or `configuration: null`.", content: json(ref("HomepageResponse")) },
+            "401": errorResponse("Not signed in."),
+          },
+        },
+        put: {
+          tags: ["Admin homepage"],
+          summary: "Publish the homepage",
+          description: [
+            "**Replaces the whole homepage** with the body: send every section, in order. The example has only one section, so publishing it as it is leaves the homepage with only that section.",
+            "",
+            "- 1 to 30 sections, each with its own `id` (a repeated one is refused), `enabled`, and a `type`: `hero`, `category-tiles`, `product-rail`, `featured-collection`, `campaign-banner`, `shop-the-look`, `instagram`, `brand-story` or `offer-carousel`.",
+            `- **Links** in buttons, tiles and Instagram posts: ${LINK_RULE}`,
+            "- **Products** in the hero and product rows are picked by `source`: a flag, a tag or hand-picked slugs. A `collection` source is accepted but the shop doesn't follow it yet.",
+            "- **Shop by category** tiles name a department or category (`{ category: \"women\" }`); the shop shows its current name, page and photo, and leaves it out while it's hidden or has no products.",
+            "",
+            "The admin refreshes the shop's homepage after publishing, so the change shows straight away.",
+          ].join("\n"),
+          security: [{ adminSession: [] }],
+          requestBody: { required: true, content: json(ref("HomepageConfiguration"), HOMEPAGE_EXAMPLE) },
+          responses: {
+            "200": { description: "Published. The homepage as saved.", content: json(ref("HomepageResponse")) },
+            "400": errorResponse("A section, field or link that isn't allowed, or a repeated section `id`. `details` lists each problem with its place, e.g. `path: [\"sections\", 0, \"tiles\", 2, \"category\"]`. Nothing is saved."),
+            "401": errorResponse("Not signed in."),
+          },
+        },
+      },
+
       "/admin/settings": {
         get: {
           tags: ["Admin settings"],
@@ -892,8 +979,9 @@ export function buildOpenApiDocument() {
             "- **store** saves the store's name, contact details and social links together (send every field; an empty string means \"don't show\"). Links may be sent without https://, and each social link must be on its own site (an Instagram link for `instagram`, and so on). The WhatsApp number must be a Nepali mobile number and is saved as 10 digits. The shop reads them from **GET /store**.",
             "- **delivery** saves the delivery fees and times together, in whole rupees (fees up to Rs. 5,000). `freeInsideValleyOver: null` stops free delivery. New orders are charged the new fees straight away.",
             "- **paymentMethods** saves the ways customers may pay (at least one). Orders paid any other way are refused.",
+            `- **announcements** saves the announcement bar's own messages as a whole list, in display order, up to 20. Each is \`{ id, text, href?, enabled }\`: every \`id\` appears once, \`text\` is 1 to 300 characters, and \`href\` is optional: ${LINK_RULE}`,
             "",
-            "The admin's Settings screen saves each part a moment after it's edited, so there's no Save button.",
+            "The admin's Settings screen saves each part a moment after it's edited, so there's no Save button. The announcement bar is edited on the Homepage screen, which also saves each change by itself, without Publish.",
           ].join("\n"),
           security: [{ adminSession: [] }],
           requestBody: {
@@ -905,6 +993,7 @@ export function buildOpenApiDocument() {
                   hideDemos: { summary: "Hide the demo products", value: { showDemoProducts: false } },
                   delivery: { summary: "Change the delivery charges", value: { delivery: DELIVERY_EXAMPLE } },
                   payment: { summary: "Only cash on delivery and eSewa", value: { paymentMethods: ["cod", "esewa"] } },
+                  announcements: { summary: "Set the announcement bar's messages", value: { announcements: [ANNOUNCEMENT_EXAMPLE, { id: "announcement-dashain", text: "Closed for Dashain from 10 to 14 October", enabled: false }] } },
                   storeDetails: { summary: "Save the store details and social links", value: { store: { ...{"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}}, social: { ...{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}, whatsapp: "+977 981-2345678", instagram: "instagram.com/himalthreads" } } } },
                 },
               },
@@ -912,7 +1001,7 @@ export function buildOpenApiDocument() {
           },
           responses: {
             "200": { description: "The settings after the change.", content: json({ type: "object", properties: { settings: ref("AdminSettings") } }) },
-            "400": errorResponse("Nothing to change, or an invalid value. `details` lists each problem with its field, e.g. `path: [\"store\", \"social\", \"instagram\"]`."),
+            "400": errorResponse("Nothing to change, or an invalid value, such as an announcement link that isn't allowed. `details` lists each problem with its field, e.g. `path: [\"store\", \"social\", \"instagram\"]` or `[\"announcements\", 0, \"href\"]`. Nothing is saved."),
             "401": errorResponse("Not signed in."),
           },
         },
@@ -1180,18 +1269,41 @@ export function buildOpenApiDocument() {
             store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
             delivery: ref("DeliverySettings"),
             paymentMethods: PAYMENT_METHODS_SCHEMA,
+            announcements: { type: "array", items: ref("Announcement"), description: "The announcement bar's own messages, in order." },
             updatedBy: { type: "string", description: "Admin who last changed a setting." },
           },
-          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0, store: null, delivery: storeSettings.delivery, paymentMethods: [...PAYMENT_METHOD_VALUES] },
+          example: { showDemoProducts: true, demoProductCount: 30, ownProductCount: 0, store: null, delivery: storeSettings.delivery, paymentMethods: [...PAYMENT_METHOD_VALUES], announcements: [] },
         },
         PublicStore: {
           type: "object",
-          required: ["store", "delivery", "paymentMethods", "categories"],
+          required: ["store", "delivery", "paymentMethods", "announcements", "categories"],
           properties: {
             store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
             delivery: ref("DeliverySettings"),
             paymentMethods: PAYMENT_METHODS_SCHEMA,
+            announcements: { type: "array", items: ref("Announcement"), description: "The announcement bar's own messages, in order, turned-off ones included." },
             categories: { type: "array", items: ref("Department"), description: "Departments and their categories in menu order, hidden ones included." },
+          },
+        },
+        Announcement: {
+          type: "object",
+          required: ["id", "text", "enabled"],
+          properties: {
+            id: { type: "string", maxLength: 80, description: "Appears once in the list." },
+            text: { type: "string", minLength: 1, maxLength: 300 },
+            href: { type: "string", description: "Optional: a page on this shop or a full web address." },
+            enabled: { type: "boolean", description: "false: saved, but not shown in the shop." },
+          },
+          example: ANNOUNCEMENT_EXAMPLE,
+        },
+        HomepageConfiguration: { ...fromZod(homepageConfigurationSchema), description: "The homepage's sections, in order (homepageConfigurationSchema in shared/src/homepage.ts)." },
+        HomepageResponse: {
+          type: "object",
+          required: ["configuration"],
+          properties: {
+            configuration: { anyOf: [ref("HomepageConfiguration"), { type: "null" }], description: "null until the homepage is first published." },
+            updatedAt: { type: "string", format: "date-time" },
+            updatedBy: { type: "string", description: "Name of the admin who published it." },
           },
         },
         Category: {
