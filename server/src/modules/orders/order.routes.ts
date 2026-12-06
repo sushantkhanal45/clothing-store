@@ -1,6 +1,8 @@
 import { createOrderSchema, IDEMPOTENCY_HEADER, orderLookupSchema } from "@clothing-store/shared";
+import { waitUntil } from "@vercel/functions";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { clearPublicCache } from "../../core/cache/public-cache.js";
 import { MongoRateLimitStore } from "../../core/security/rate-limit-store.js";
 import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
@@ -26,6 +28,8 @@ orderRouter.post("/", orderLimiter, validate({ body: createOrderSchema }), async
   if (!key.success) throw AppError.badRequest(`Send a UUID in the ${IDEMPOTENCY_HEADER} header`);
 
   const { order, created } = await createOrder(key.data, res.locals.validated.body as CreateOrderData);
+  // Stock went down, so the saved copies of the products go. In the background: the shopper doesn't wait.
+  if (created) waitUntil(clearPublicCache());
   res.status(created ? 201 : 200).json({ order });
 });
 

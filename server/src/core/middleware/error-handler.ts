@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ZodError } from "zod";
+import { stopPublicCaching } from "../cache/public-cache.js";
 import { AppError } from "../errors/app-error.js";
 
 export const notFoundHandler: RequestHandler = (req, _res, next) => {
@@ -7,6 +8,8 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  stopPublicCaching(res);
+
   // Name check too: zod can be loaded by more than one package (server and shared).
   if (error instanceof ZodError || (error as Error | null)?.name === "ZodError") {
     res.status(400).json({
