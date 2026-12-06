@@ -227,7 +227,8 @@ export function colourHexFor(name: string): string | undefined {
 
 /* ---------- Reading a sheet ---------- */
 
-export type ImportCategory = { slug: string; name: string };
+/** A category the import accepts. `department` (e.g. Women) is for the template's Lists sheet. */
+export type ImportCategory = { slug: string; name: string; department?: string };
 
 /** A problem with the file, a row or a cell. `row` is the spreadsheet row (the header is row 1). */
 export type ImportIssue = { row?: number; column?: ImportColumn; message: string };

@@ -7,9 +7,9 @@ export const metadata = { title: "Products" };
 export const instant = false;
 
 async function Products() {
-  // The shop's categories (server-only settings) are the codes the bulk import accepts.
+  // The shop's categories (server-only settings) are the codes the bulk import accepts, and its template lists.
   const { categories } = await getProductFormOptions();
-  return <ProductsView categories={categories.map(({ slug, name }) => ({ slug, name }))} />;
+  return <ProductsView categories={categories.map(({ slug, name, department }) => ({ slug, name, department }))} />;
 }
 
 export default function AdminProductsPage() {

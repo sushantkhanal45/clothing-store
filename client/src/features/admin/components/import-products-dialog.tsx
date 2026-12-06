@@ -2,15 +2,17 @@
 
 import { MAX_IMPORT_PRODUCTS, PRODUCT_STATUS_LABELS, locateIssue, readProductSheet, type ImportCategory, type ImportIssue, type ImportProduct, type ImportSheet } from "@clothing-store/shared";
 import { AlertCircle, CheckCircle2, Download, FileUp, X } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { rs } from "@/components/admin/ui";
 import { cn } from "@/lib/cn";
+import { templateWithCategories } from "../lib/import-template";
 import { refreshShop } from "../lib/refresh-shop";
 import { AdminApiError } from "../services/admin-api";
 import { importProducts } from "../services/admin-products";
 
 const TEMPLATE_URL = "/templates/product-import-template.xlsx";
+const TEMPLATE_NAME = "product-import-template.xlsx";
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 type Stage =
@@ -32,6 +34,25 @@ function decode(bytes: ArrayBuffer): string {
 const errorText = (error: unknown, fallback: string) => (error instanceof AdminApiError ? error.message : fallback);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 const rowsText = (rows: number[]) => (rows.length === 1 ? `row ${rows[0]}` : `rows ${rows[0]}–${rows[rows.length - 1]}`);
+
+/**
+ * Downloads the template with this store's categories in its Category drop-down. If that can't
+ * be made (an old browser, say), the plain template downloads instead, as the link would.
+ */
+async function downloadTemplate(event: MouseEvent<HTMLAnchorElement>, categories: ImportCategory[]) {
+  event.preventDefault();
+  let href = TEMPLATE_URL;
+  try {
+    const response = await fetch(TEMPLATE_URL);
+    if (!response.ok) throw new Error(`The template answered ${response.status}`);
+    href = URL.createObjectURL(await templateWithCategories(await response.arrayBuffer(), categories));
+  } catch (error) {
+    console.error("[import] couldn't add the store's categories to the template:", error);
+  }
+  const link = Object.assign(document.createElement("a"), { href, download: TEMPLATE_NAME });
+  link.click();
+  if (href !== TEMPLATE_URL) setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
 
 /**
  * Products per request. Hundreds in one request come near the host's limits on a request's size
@@ -164,10 +185,15 @@ export function ImportProductsDialog({ categories, onClose, onImported }: { cate
                   <Step n={1} />
                   <span>
                     Fill in the{" "}
-                    <a href={TEMPLATE_URL} download className="inline-flex items-center gap-1 font-semibold underline underline-offset-4 hover:text-accent">
+                    <a
+                      href={TEMPLATE_URL}
+                      download={TEMPLATE_NAME}
+                      onClick={(event) => void downloadTemplate(event, categories)}
+                      className="inline-flex items-center gap-1 font-semibold underline underline-offset-4 hover:text-accent"
+                    >
                       Excel template <Download className="size-3.5" />
                     </a>
-                    : one row for each colour and size. Its “How to fill” sheet explains every column.
+                    : one row for each colour and size. Its “How to fill” sheet explains every column, and its Category list has this store’s categories.
                   </span>
                 </li>
                 <li className="flex gap-3">
