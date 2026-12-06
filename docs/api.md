@@ -385,6 +385,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB (10 MB for the bulk import) |
 | 429 | `TOO_MANY_REQUESTS` | A limit was reached ([below](#limits)) |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are written to the server log only. |
+| 503 | `DATABASE_UNAVAILABLE` | The API can't reach MongoDB. A dropped connection gets up to 5 seconds to come back first (`requireDatabase`); on Vercel it often drops while the API sits idle. The admin shows "The server can't reach the database right now". |
 
 ### Limits
 
@@ -440,4 +441,5 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, photos and the starting ones, deleting only what's empty, reordering, products only in the shop's categories);
 - admin collections (the starting list, adding, hand-picked order, editing, hiding, deleting, reordering) and the bulk import and export (dry runs, saving, large files, colour photos, exports that read back);
 - the homepage API (nothing saved at first, admins only, saving, refusing repeated section IDs and links that would run code, keeping the saved homepage after a refused one);
+- the database connection (a dropped connection is picked up again by the next request, instead of a `503`);
 - the API docs (Swagger lists exactly the endpoints that exist).
