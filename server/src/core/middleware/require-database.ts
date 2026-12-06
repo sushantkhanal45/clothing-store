@@ -1,15 +1,23 @@
 import type { RequestHandler } from "express";
-import { isDatabaseConnected } from "../../config/database.js";
+import { waitForDatabase } from "../../config/database.js";
 import { AppError } from "../errors/app-error.js";
 
-/** Answers 503 straight away when MongoDB isn't connected, instead of hanging until a timeout. */
+/** How long a request waits for a dropped connection to come back before answering 503. */
+const RECONNECT_WAIT_MS = 5_000;
+
+/**
+ * Answers 503 when MongoDB isn't connected, instead of hanging until a timeout. A connection that
+ * dropped (as on Vercel after the API sat idle) gets a few seconds to come back first.
+ */
 export const requireDatabase: RequestHandler = (_req, _res, next) => {
-  if (isDatabaseConnected()) return next();
-  next(
-    new AppError(
-      503,
-      "The API is running but isn't connected to the database yet. Check the server log (for Atlas, allow this computer's IP under Network Access).",
-      "DATABASE_UNAVAILABLE",
-    ),
-  );
+  void waitForDatabase(RECONNECT_WAIT_MS).then((connected) => {
+    if (connected) return next();
+    next(
+      new AppError(
+        503,
+        "The API is running but isn't connected to the database yet. Check the server log (for Atlas, allow this computer's IP under Network Access).",
+        "DATABASE_UNAVAILABLE",
+      ),
+    );
+  });
 };
