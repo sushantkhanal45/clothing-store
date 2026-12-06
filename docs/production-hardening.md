@@ -1,6 +1,6 @@
 # System hardening: what was done and what's left
 
-Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), then `80c5f40` (Load more, one page at a time).
+Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), `80c5f40` (Load more, one page at a time, merged in pull request #37), then `204cbfa` (less JavaScript on phones, section 2).
 
 This covers the pass you asked for: smoothness, lazy loading, security, rate limiting and traffic, plus compressed photos. Each part says what changed and why. At the end is the list of what's still left.
 
@@ -10,7 +10,8 @@ This covers the pass you asked for: smoothness, lazy loading, security, rate lim
 - **Security:** every page now sends security headers. The admin can't sign in with the example secret on the live site. The shop's cache can't be emptied over and over by strangers. A few small leaks are closed.
 - **Traffic:** "Load more" now fetches only the next 24 products (about 15 KB), instead of redrawing the whole list each time (4 MB by the tenth time), so shoppers can go through every product. One link can no longer make the server draw the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress.
 - **Database:** the live API now builds the database indexes itself. Before, only a developer's computer did. Orders and product lists make fewer trips to the database.
-- **Checked:** all tests pass (server 134, shop 51, shared 47). A production build was checked in Chrome: no blocked content on 8 pages, and the headers are all there.
+- **Less JavaScript:** a shop page now starts with about a third less JavaScript (the shop and product pages: about 1,000 KB down to about 630 KB). The form-checking code loads only on the checkout, smooth scrolling's code only on computers with a mouse or trackpad, and the animation code just after the page is up. Every animation looks the same.
+- **Checked:** all tests pass (server 134, shop 59, shared 48). A production build was checked in Chrome: no blocked content on 8 pages, and the headers are all there.
 
 ## 1. Photos: smaller, still sharp
 
@@ -43,6 +44,59 @@ Big screens may download more than before, but they now show a sharp photo inste
 - **The second (hover) photo on each card isn't downloaded on phones.** Phones can't hover, so that photo was wasted data.
 - **Lazy loading** was already in place: photos below the first screen load only as you scroll to them. The new photo sizes work with it.
 - **Wishlist:** the page used to send every product in the shop to the browser and pick out the saved ones there. With 523 products that's a very heavy page. Now it asks only for the saved products (`/wishlist/items`, up to 100 at a time), and the browser keeps the answer for 30 seconds.
+
+### Less JavaScript on phones
+
+A phone has to download, read and run a page's JavaScript before the page answers taps. Every shop page started with about 1 MB of it (about 400 KB compressed). Three things were in it on every page without being needed there:
+
+- **The form-checking library (zod, 106 KB, plus 37 KB of shared rules).** It came along with one number, the most of one item a cart can hold (`MAX_LINE_QUANTITY`), which the cart takes from the shared package. Only the checkout's form and the admin use zod.
+- **GSAP and Lenis (133 KB),** for smooth wheel scrolling and for sections fading in as you scroll. Smooth scrolling is switched off on phones, but phones downloaded it anyway.
+- **motion (148 KB),** for the header's animations (the announcement bar, the category menu, the search panel) and the wishlist hearts.
+
+What changed:
+
+- **Shared package** (`shared/`): the values the shop's pages use in the browser (the cart limit, the ways to pay, the delivery charges) are in files without zod (`store-settings.ts`, `payment-methods.ts`, `delivery.ts`). The package is marked free of side effects (`"sideEffects": false`), so a page gets only the files it uses. A test (`browser-modules.test.ts`) fails if zod finds its way back into those files.
+- **Track order and order confirmation** read the last order from its own small file (`features/checkout/lib/last-order.ts`), so they no longer load the checkout's form rules.
+- **Smooth scrolling** loads Lenis and GSAP just after the page is up, and only on computers with a mouse or trackpad. Phones never download Lenis.
+- **Sections fading in as you scroll** are now drawn by the browser's own transitions (CSS in `globals.css`), with the same timing and curves as before. They no longer need GSAP, and browsers run them without holding up the page, which is smoother on cheap phones. Also fixed: a section you jump past (the End key, a link further down the page) used to stay hidden until you scrolled back up to it.
+- **motion** uses its light components, and its animation code (about 100 KB) loads just after the page is up (`components/motion/motion-features-provider.tsx`). The animations are the same.
+- **GSAP stays on the home page only,** for the hero slideshow, the offer strip and the photo that drifts behind it. The home page is the one page that animates from the first second.
+
+JavaScript each page loads before it's usable (before compression; compressed in brackets). Measured with `next analyze` on the same code before and after:
+
+| Page | Before | After | Smaller by |
+| --- | --- | --- | --- |
+| Home | 996 KB (396 KB) | 738 KB (297 KB) | 26% |
+| Shop, categories, collections, search | 1,005 KB (399 KB) | 633 KB (255 KB) | 37% |
+| Product | 993 KB (395 KB) | 621 KB (251 KB) | 37% |
+| Cart | 981 KB (389 KB) | 611 KB (245 KB) | 38% |
+| Checkout | 1,026 KB (405 KB) | 764 KB (297 KB) | 26% |
+| Order confirmation, track order | 981 to 985 KB | 608 to 612 KB | 38% |
+| Wishlist, about, contact, policies | 971 to 988 KB | 599 to 617 KB | 38% |
+
+Of what's left on a shop page, 457 KB is Next.js and React themselves.
+
+Downloaded by a phone in Chrome before the page is usable:
+
+| Page | Live site now | New build |
+| --- | --- | --- |
+| Home | 336 KB | 254 KB |
+| Shop | 337 KB | 211 KB |
+| Product | 334 KB | 208 KB |
+| Cart | 330 KB | 205 KB |
+
+The live site compresses with brotli and the local build used gzip, which compresses less, so once live the new numbers should come out a little lower still.
+
+After the page is up, every page fetches motion's animation code (about 40 KB compressed), and computers with a mouse also fetch Lenis and GSAP. Next.js also fetches, in the background, the pages that visible links point to, so a tap opens them at once. For the home page's link that includes GSAP, even though the page you're on doesn't use it.
+
+**Checked** on a production build in Chrome, as a phone and as a laptop (25 checks, all passing, no errors in the browser):
+
+- A phone never downloads Lenis. The shop, product and cart pages don't load GSAP for themselves.
+- Sections wait hidden below the screen, ease in when scrolled to, and end exactly as drawn. Jumping past them shows them.
+- The search panel opens on a phone and on a laptop (the pill grows into the panel). The category menu fades in on hover, the wishlist heart springs, and the announcement bar rotates.
+- On a laptop, the wheel glides, and the photo behind the offer strip drifts as the page scrolls.
+- With reduced motion turned on, nothing waits hidden and Lenis isn't loaded.
+- An order placed through the checkout reached the confirmation page, and track order filled itself in and found the order.
 
 ## 3. Security
 
@@ -107,7 +161,7 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 ## How it was checked
 
-- **Tests:** server 134, shop 51, shared 47, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, and each security fix above. Type checks and lint are clean.
+- **Tests:** server 134, shop 59, shared 48, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, each security fix above, Load more's `/shop/more`, and the shared files the shop's pages load in the browser. Type checks and lint are clean.
 - **A production build, run locally:**
   - Chrome loaded 8 pages (home, shop, a product, wishlist, cart, about, order tracking, a category) with no content blocked by the new security rules.
   - All the headers were present, and photos came in the expected sizes.
@@ -127,24 +181,24 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 1. **The shop's own server and the 300-a-minute limit.** When a page isn't cached, the shop's server asks the API for data. If all those requests arrive from the same Vercel address, a busy hour could hit the limit and pages would fail. After going live, check the addresses in the `rate_limits` collection. If they're shared, let the shop's own server through with a secret header.
 2. **Let Vercel's network cache public API answers** (products, store details, homepage), so repeated requests don't wake the API or the database at all.
-3. **Less JavaScript on phones.** The form-checking library (zod) reaches every shopper's browser because of one shared number (`MAX_LINE_QUANTITY` in `constants/app.ts`). The animation libraries (GSAP, Lenis, motion) load on every page, even where nothing animates. Loading them only where they're used makes pages start faster.
-4. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
-5. **Smoothness on cheap phones:**
+3. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
+4. **Smoothness on cheap phones:**
    - Pause the offer strip's animation while it's off screen.
    - Don't download hero slides before they're shown.
    - Replace Next's `priority` photo option, which this Next version marks as deprecated.
    - Make the cart and wishlist redraw less.
    - Lighten the frosted-glass (blur) effect, which is heavy for cheap phones.
-6. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
-7. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
-8. **Smaller security items:**
+   - The home page still starts with GSAP (111 KB) for its hero slideshow. It could load just after the first slide shows, if the home page feels slow on cheap phones.
+5. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
+6. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
+7. **Smaller security items:**
    - Signing out clears the cookie in that browser only. A stolen sign-in would keep working until it expires (1 day). Changing the password ends every sign-in.
    - "Forgot password" answers a little slower for real admin emails than for others, which hints at which emails are admins.
    - Exact stock counts are public. Showing "only a few left" would keep them private.
    - Check `API_URL` and the hosting settings when the server starts, so a typo fails clearly.
    - If you add outside scripts later (analytics, chat, eSewa or Khalti widgets), the security headers must be updated to allow them, or browsers will block them.
-9. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
-10. **The import time limit.** Each batch of 100 products should finish in seconds, but check the API's time limit in Vercel (`maxDuration`) before the first big import.
+8. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
+9. **The import time limit.** Each batch of 100 products should finish in seconds, but check the API's time limit in Vercel (`maxDuration`) before the first big import.
 
 ### Photo upload from the admin (your request)
 

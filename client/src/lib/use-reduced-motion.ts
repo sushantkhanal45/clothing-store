@@ -2,6 +2,9 @@ import { useSyncExternalStore } from "react";
 
 const QUERY = "(prefers-reduced-motion: reduce)";
 
+/** True when the visitor asked their device for less motion (read once, for effects and event handlers). */
+export const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia(QUERY).matches;
+
 function subscribe(onChange: () => void) {
   const media = window.matchMedia(QUERY);
   media.addEventListener("change", onChange);

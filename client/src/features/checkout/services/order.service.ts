@@ -6,8 +6,8 @@ import {
   type PaymentMethod,
   type PlacedOrder,
 } from "@clothing-store/shared";
-import { STORAGE_KEYS } from "@/constants/app";
 import type { CartItem } from "@/features/cart/models/cart.model";
+import { saveLastOrder } from "../lib/last-order";
 
 /** A store setting that changed while the shopper was checking out (Settings › Delivery & payment). */
 export type CheckoutChange = { code: "DELIVERY_CHANGED"; deliveryFee: number } | { code: "PAYMENT_UNAVAILABLE"; paymentMethods: PaymentMethod[] };
@@ -54,7 +54,7 @@ export async function placeOrder(idempotencyKey: string, customer: CheckoutDetai
   const body = (await response.json().catch(() => null)) as ({ order?: PlacedOrder } & ErrorBody) | null;
 
   if (response.ok && body?.order) {
-    sessionStorage.setItem(STORAGE_KEYS.lastOrder, JSON.stringify(body.order));
+    saveLastOrder(body.order);
     return body.order;
   }
   const code = body?.error?.code;
@@ -77,14 +77,4 @@ export async function placeOrder(idempotencyKey: string, customer: CheckoutDetai
   }
   if (response.status === 429) throw new PlaceOrderError(body?.error?.message ?? "Too many attempts. Please wait a few minutes.");
   throw new PlaceOrderError("Something went wrong placing your order. Please try again, or order on WhatsApp.");
-}
-
-/** The most recent order placed in this browser tab, if any. */
-export function getLastOrder(): PlacedOrder | null {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEYS.lastOrder);
-    return raw ? (JSON.parse(raw) as PlacedOrder) : null;
-  } catch {
-    return null;
-  }
 }

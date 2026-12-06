@@ -4,6 +4,7 @@
   "private": true,
   "description": "Rules and types shared by the storefront and the API (checkout, delivery, Nepal address data, product and order shapes)",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

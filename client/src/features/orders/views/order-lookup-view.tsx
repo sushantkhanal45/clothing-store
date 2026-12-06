@@ -8,7 +8,7 @@ import { WhatsAppIcon } from "@/components/icons/brand-icons";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProductMedia } from "@/features/catalog/components/product-media";
-import { getLastOrder } from "@/features/checkout/services/order.service";
+import { getLastOrder } from "@/features/checkout/lib/last-order";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
 import { whatsappLink } from "@/lib/social";

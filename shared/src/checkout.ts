@@ -1,24 +1,6 @@
 import { z } from "zod";
 import { MAX_WARD_NUMBER, NEPAL_MOBILE_PATTERN, NEPAL_PROVINCES } from "./nepal.js";
-
-/** Ways to pay the shop knows about. Which ones customers see is set in the admin (Settings › Delivery & payment). */
-export const PAYMENT_METHOD_VALUES = ["cod", "esewa", "khalti"] as const;
-export type PaymentMethod = (typeof PAYMENT_METHOD_VALUES)[number];
-
-export const PAYMENT_METHODS = [
-  { value: "cod", label: "Cash on delivery", note: "Pay in cash when your order arrives." },
-  { value: "esewa", label: "eSewa", note: "We'll send eSewa details when we confirm your order." },
-  { value: "khalti", label: "Khalti", note: "We'll send Khalti details when we confirm your order." },
-] as const satisfies readonly { value: PaymentMethod; label: string; note: string }[];
-
-/**
- * PATCH /api/v1/admin/settings `paymentMethods` field: the ways customers may pay.
- * At least one; saved once each, in the order above.
- */
-export const paymentMethodsSchema = z
-  .array(z.enum(PAYMENT_METHOD_VALUES, { error: "Choose cash on delivery, eSewa or Khalti" }))
-  .min(1, "Keep at least one way to pay")
-  .transform((methods) => PAYMENT_METHOD_VALUES.filter((method) => methods.includes(method)));
+import { PAYMENT_METHOD_VALUES } from "./payment-methods.js";
 
 const optionalText = (max: number) =>
   z

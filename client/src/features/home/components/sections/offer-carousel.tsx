@@ -1,5 +1,6 @@
 import Image from "next/image";
-import { Parallax, Reveal } from "@/components/motion/scroll-reveal";
+import { Parallax } from "@/components/motion/parallax";
+import { Reveal } from "@/components/motion/scroll-reveal";
 import { byDepartmentOrder, departmentLabel, departmentOf } from "@/features/catalog/lib/listing";
 import type { ProductSummary } from "@/features/catalog/models/product.model";
 import { resizable } from "@/lib/images";

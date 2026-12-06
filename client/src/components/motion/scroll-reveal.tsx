@@ -1,7 +1,7 @@
 "use client";
 
-import { type ElementType, type HTMLAttributes, type ReactNode, type RefObject, useRef } from "react";
-import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from "@/lib/gsap";
+import { type ElementType, type HTMLAttributes, type RefObject, useEffect, useRef } from "react";
+import { prefersReducedMotion } from "@/lib/use-reduced-motion";
 
 /**
  * How content comes into view the first time it's scrolled to:
@@ -11,8 +11,10 @@ import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from "@/lib/gsap";
  */
 export type RevealVariant = "rise" | "stagger" | "unveil";
 
-/** How far (px) content rises into place. */
-const RISE = 36;
+/** Time between one child and the next in a `stagger` (ms). */
+const STAGGER_MS = 70;
+/** How long each entrance takes (ms), as globals.css draws it ("Scroll reveal"). */
+const DURATION_MS: Record<RevealVariant, number> = { rise: 900, stagger: 800, unveil: 1600 };
 
 // One observer for every element waiting to be revealed.
 const waiting = new Map<Element, () => void>();
@@ -28,8 +30,9 @@ function onFirstSight(el: Element, show: () => void) {
         showIt?.();
       }
     },
-    // A little way onto the screen, so the motion is seen.
-    { rootMargin: "0px 0px -8% 0px" },
+    // A little way onto the screen, so the motion is seen. Everything above the screen counts too:
+    // content jumped past (the End key, a link to further down) shows instead of waiting hidden.
+    { rootMargin: "1000000px 0px -8% 0px" },
   );
   waiting.set(el, show);
   watcher.observe(el);
@@ -40,41 +43,44 @@ function forget(el: Element) {
   watcher?.unobserve(el);
 }
 
-/** The entrance, paused. Building it applies the hidden starting state. */
-function entrance(el: HTMLElement, variant: RevealVariant) {
-  const timeline = gsap.timeline({ paused: true });
-  if (variant === "unveil") {
-    timeline.fromTo(el, { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 1.15, ease: "power3.inOut", clearProps: "clipPath" });
-    if (el.firstElementChild) {
-      timeline.fromTo(el.firstElementChild, { scale: 1.18 }, { scale: 1, duration: 1.6, ease: "power2.out", clearProps: "transform" }, 0);
-    }
-    return timeline;
-  }
-  const shown = { autoAlpha: 1, y: 0, ease: "power3.out", clearProps: "opacity,visibility,transform" };
-  if (variant === "stagger") timeline.fromTo(el.children, { autoAlpha: 0, y: RISE }, { ...shown, duration: 0.8, stagger: 0.07 });
-  else timeline.fromTo(el, { autoAlpha: 0, y: RISE }, { ...shown, duration: 0.9 });
-  return timeline;
-}
-
 /**
- * Scroll-to-reveal (GSAP) for an element a client component renders; server components use
- * `<Reveal>`. Give the element `data-reveal={variant}` too, so it's easy to find.
+ * Scroll-to-reveal for an element a client component renders; server components use
+ * `<Reveal>`. Give the element `data-reveal={variant}` too: globals.css animates it by that.
  *
  * Only content still below the screen is hidden first, so nothing visible flashes; before
- * scripts run, and for anyone who asked for reduced motion, everything simply shows. It runs
- * once React has hydrated the element: styles added any earlier wouldn't match the server's HTML.
+ * scripts run, and for anyone who asked for reduced motion, everything simply shows. The
+ * animation itself is CSS transitions, which browsers run off the main thread; this only
+ * hides the element and says when to show it. It runs once React has hydrated the element:
+ * an attribute added any earlier wouldn't match the server's HTML.
  */
 export function useReveal(ref: RefObject<HTMLElement | null>, variant: RevealVariant = "rise") {
-  useGSAP(() => {
+  useEffect(() => {
     const el = ref.current;
     if (!el || prefersReducedMotion()) return;
     // Already on screen (or scrolled past): leave it be.
     if (el.getBoundingClientRect().top < window.innerHeight * 0.92) return;
-    if (variant === "stagger" && el.children.length === 0) return;
-    const show = entrance(el, variant);
-    onFirstSight(el, () => show.play());
-    return () => forget(el);
-  });
+    const children = Array.from(el.children) as HTMLElement[];
+    if (variant === "stagger" && children.length === 0) return;
+
+    if (variant === "stagger") children.forEach((child, index) => child.style.setProperty("--reveal-delay", `${index * STAGGER_MS}ms`));
+    el.dataset.revealState = "hidden";
+    // Back to the element's own styles (hover effects and the like) once it's in place.
+    const settle = () => {
+      delete el.dataset.revealState;
+      for (const child of children) child.style.removeProperty("--reveal-delay");
+    };
+    let timer = 0;
+    onFirstSight(el, () => {
+      el.dataset.revealState = "showing";
+      const lastStart = variant === "stagger" ? (children.length - 1) * STAGGER_MS : 0;
+      timer = window.setTimeout(settle, lastStart + DURATION_MS[variant]);
+    });
+    return () => {
+      forget(el);
+      window.clearTimeout(timer);
+      settle();
+    };
+  }, [ref, variant]);
 }
 
 type RevealProps = HTMLAttributes<HTMLElement> & {
@@ -90,40 +96,4 @@ export function Reveal({ as = "div", variant = "rise", ...props }: RevealProps) 
   // One ref type for the three tags.
   const Element = as as ElementType;
   return <Element ref={ref} data-reveal={variant} {...props} />;
-}
-
-/**
- * A decorative layer, such as a section's background photo, that drifts by up to `amount`% of
- * its height as its section crosses the screen. Mouse and trackpad devices only, and never with
- * reduced motion. Make it taller than its section (e.g. -inset-y-[8%]) so no edge shows.
- */
-export function Parallax({ amount = 10, className, children }: { amount?: number; className?: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useGSAP(() => {
-    const el = ref.current;
-    const section = el?.parentElement;
-    if (!el || !section || prefersReducedMotion() || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    gsap.fromTo(
-      el,
-      { yPercent: -amount / 2 },
-      { yPercent: amount / 2, ease: "none", scrollTrigger: { trigger: section, start: "top bottom", end: "bottom top", scrub: true } },
-    );
-    // Where the drift starts and ends depends on where the section sits, which moves as the
-    // page above it loads.
-    let timer = 0;
-    const page = new ResizeObserver(() => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => ScrollTrigger.refresh(), 200);
-    });
-    page.observe(document.body);
-    return () => {
-      page.disconnect();
-      window.clearTimeout(timer);
-    };
-  });
-  return (
-    <div ref={ref} aria-hidden="true" data-parallax={amount} className={className}>
-      {children}
-    </div>
-  );
 }

@@ -1,8 +1,35 @@
 import { z } from "zod";
 import { announcementsSchema, type CustomAnnouncement } from "./announcements.js";
-import { paymentMethodsSchema, type PaymentMethod } from "./checkout.js";
-import { deliverySettingsSchema, type DeliverySettings } from "./delivery.js";
+import { MAX_DELIVERY_FEE, type DeliverySettings } from "./delivery.js";
+import { PAYMENT_METHOD_VALUES, type PaymentMethod } from "./payment-methods.js";
 import { storeProfileSchema, type StoreProfile } from "./store-profile.js";
+
+const rupees = (max: number) =>
+  z
+    .number({ error: "Enter an amount in rupees, e.g. 150" })
+    .int("Use whole rupees, without paisa")
+    .min(0, "The amount can't be below 0")
+    .max(max, `Keep this at Rs. ${max.toLocaleString("en-IN")} or less`);
+
+const deliveryTime = z.string().trim().min(2, "Say how long delivery takes, e.g. 1 to 2 working days").max(40, "Keep this under 40 characters");
+
+/** PATCH /api/v1/admin/settings `delivery` field: the whole set of delivery settings. */
+export const deliverySettingsSchema = z.object({
+  insideValleyFee: rupees(MAX_DELIVERY_FEE),
+  outsideValleyFee: rupees(MAX_DELIVERY_FEE),
+  freeInsideValleyOver: rupees(1_000_000).min(1, "Enter the order amount for free delivery, e.g. 3000").nullable(),
+  insideValleyTime: deliveryTime,
+  outsideValleyTime: deliveryTime,
+}) satisfies z.ZodType<DeliverySettings>;
+
+/**
+ * PATCH /api/v1/admin/settings `paymentMethods` field: the ways customers may pay.
+ * At least one; saved once each, in the order of PAYMENT_METHOD_VALUES.
+ */
+export const paymentMethodsSchema = z
+  .array(z.enum(PAYMENT_METHOD_VALUES, { error: "Choose cash on delivery, eSewa or Khalti" }))
+  .min(1, "Keep at least one way to pay")
+  .transform((methods) => PAYMENT_METHOD_VALUES.filter((method) => methods.includes(method)));
 
 /**
  * PATCH /api/v1/admin/settings body. Only the fields sent are changed, so the admin can

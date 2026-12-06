@@ -11,7 +11,7 @@ import type { SocialChannels } from "@/features/store/models/store.model";
 import { formatNPR } from "@/lib/money";
 import { whatsappLink } from "@/lib/social";
 import { buildOrderMessage, formatAddress } from "../lib/order-message";
-import { getLastOrder } from "../services/order.service";
+import { getLastOrder } from "../lib/last-order";
 import { PAYMENT_METHODS } from "@clothing-store/shared";
 
 const noop = () => () => {};
