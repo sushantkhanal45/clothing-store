@@ -1,6 +1,6 @@
 # System hardening: what was done and what's left
 
-Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), `80c5f40` (Load more, one page at a time, merged in pull request #37), then `204cbfa` (less JavaScript on phones, section 2).
+Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), `80c5f40` (Load more, one page at a time, merged in pull request #37), `204cbfa` (less JavaScript on phones, section 2, merged in pull request #38), then Vercel keeping the API's public answers (section 4).
 
 This covers the pass you asked for: smoothness, lazy loading, security, rate limiting and traffic, plus compressed photos. Each part says what changed and why. At the end is the list of what's still left.
 
@@ -8,10 +8,10 @@ This covers the pass you asked for: smoothness, lazy loading, security, rate lim
 
 - **Photos:** the shop's own 40 photos are 46% smaller (6.2 MB down to 3.3 MB), with the same size in pixels. Photos from Unsplash (the 523 products you'll import) and Cloudinary now come in the right size for each screen, so phones download much less and big screens stay sharp.
 - **Security:** every page now sends security headers. The admin can't sign in with the example secret on the live site. The shop's cache can't be emptied over and over by strangers. A few small leaks are closed.
-- **Traffic:** "Load more" now fetches only the next 24 products (about 15 KB), instead of redrawing the whole list each time (4 MB by the tenth time), so shoppers can go through every product. One link can no longer make the server draw the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress.
+- **Traffic:** "Load more" now fetches only the next 24 products (about 15 KB), instead of redrawing the whole list each time (4 MB by the tenth time), so shoppers can go through every product. One link can no longer make the server draw the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress. Vercel's network now keeps the API's public answers for a minute, so most of the shop's requests never wake the API or the database; any change saved in the admin clears them at once.
 - **Database:** the live API now builds the database indexes itself. Before, only a developer's computer did. Orders and product lists make fewer trips to the database.
 - **Less JavaScript:** a shop page now starts with about a third less JavaScript (the shop and product pages: about 1,000 KB down to about 630 KB). The form-checking code loads only on the checkout, smooth scrolling's code only on computers with a mouse or trackpad, and the animation code just after the page is up. Every animation looks the same.
-- **Checked:** all tests pass (server 134, shop 59, shared 48). A production build was checked in Chrome: no blocked content on 8 pages, and the headers are all there.
+- **Checked:** all tests pass (server 142, shop 59, shared 48). A production build was checked in Chrome: no blocked content on 8 pages, and the headers are all there.
 
 ## 1. Photos: smaller, still sharp
 
@@ -76,16 +76,16 @@ JavaScript each page loads before it's usable (before compression; compressed in
 
 Of what's left on a shop page, 457 KB is Next.js and React themselves.
 
-Downloaded by a phone in Chrome before the page is usable:
+Downloaded by a phone in Chrome before the page is usable, on the live site before and after the change (pull request #38):
 
-| Page | Live site now | New build |
-| --- | --- | --- |
-| Home | 336 KB | 254 KB |
-| Shop | 337 KB | 211 KB |
-| Product | 334 KB | 208 KB |
-| Cart | 330 KB | 205 KB |
+| Page | Before | After | Smaller by |
+| --- | --- | --- | --- |
+| Home | 336 KB | 251 KB | 25% |
+| Shop | 337 KB | 242 KB | 28% |
+| Product | 334 KB | 203 KB | 39% |
+| Cart | 330 KB | 201 KB | 39% |
 
-The live site compresses with brotli and the local build used gzip, which compresses less, so once live the new numbers should come out a little lower still.
+The shop page comes out higher than the product and cart pages because its 24 photos hold back the moment the browser counts the page as loaded, so about 40 KB of code that arrives just after the page is up gets counted too. The page itself asks for about as much script as they do, with no GSAP and no Lenis.
 
 After the page is up, every page fetches motion's animation code (about 40 KB compressed), and computers with a mouse also fetch Lenis and GSAP. Next.js also fetches, in the background, the pages that visible links point to, so a tap opens them at once. For the home page's link that includes GSAP, even though the page you're on doesn't use it.
 
@@ -97,6 +97,8 @@ After the page is up, every page fetches motion's animation code (about 40 KB co
 - On a laptop, the wheel glides, and the photo behind the offer strip drifts as the page scrolls.
 - With reduced motion turned on, nothing waits hidden and Lenis isn't loaded.
 - An order placed through the checkout reached the confirmation page, and track order filled itself in and found the order.
+
+**On the live site,** after the merge, the same 25 checks ran again (without placing an order, which would be a real one there): 24 passed, with no errors in the browser. The one miss is the photo effect above: on a laptop, Lenis started downloading before the shop page's photos had finished, so the check counted it at the start. The page's HTML doesn't ask for Lenis or GSAP; they arrive after the page is up, as they should.
 
 ## 3. Security
 
@@ -150,6 +152,17 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 - **The cache refresh** is limited to once per 30 seconds for anyone but the admin (see Security).
 - **Big imports go in batches.** The admin's Import dialog sends 100 products at a time and shows "Importing… N of M products done". If the connection drops halfway, the products already saved stay saved. The rest are listed as not imported. Importing the same file again skips the saved ones, since their product codes are taken, and adds the rest.
 
+### Vercel keeps the public answers
+
+Every page the shop draws needs the products, the store details, the collections and the homepage from the API. Each of those requests woke the API in Washington, which then asked the database (about 0.2 seconds a trip). On the live site the product list took 1.4 seconds, and with your 523 products it's a much bigger answer. Now Vercel's network keeps a copy of those answers (`server/src/core/cache/public-cache.ts`):
+
+- **For a minute,** the time the shop keeps its own copy. The shop's server gets the answer in milliseconds, without waking the API or the database, and those requests don't count towards the 300-a-minute limit.
+- **Your changes still show at once.** Any change saved in the admin deletes every copy before the admin gets its answer, so the shop's refresh straight after finds the new data. A new order deletes them too, since stock went down, in the background so the shopper doesn't wait.
+- **If the API or the database fails,** Vercel serves the last good copy for up to a day instead of an error.
+- **Never kept:** errors, the health check, anything from the admin, and orders.
+
+Nothing is kept on a computer or in the tests, so 8 new tests check the headers and the clearing. The copies are cleared before an admin's answer goes out. A refused change or a sign-in clears nothing. A change still goes through if clearing fails, and it waits 3 seconds at most. An order sent twice clears once. Whether Vercel really keeps and clears the copies can only be seen on the live site (see What's left).
+
 ## 5. Database
 
 - **The live API now builds the database indexes.** It was set to build them only on a developer's computer. So the live database had only the indexes a developer's computer built while connected to it, and none for anything added since. Without an index, finding a product by its link or listing a category reads every product. Duplicate product links, product codes and checkout keys are then stopped only by the API's own checks, not by the database. The API now builds any missing index once it connects. If one can't be built (for example, two products already share a link), it's logged and the others are still built.
@@ -161,7 +174,7 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 ## How it was checked
 
-- **Tests:** server 134, shop 59, shared 48, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, each security fix above, Load more's `/shop/more`, and the shared files the shop's pages load in the browser. Type checks and lint are clean.
+- **Tests:** server 142, shop 59, shared 48, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, each security fix above, Load more's `/shop/more`, the shared files the shop's pages load in the browser, and Vercel's copies of the public answers. Type checks and lint are clean.
 - **A production build, run locally:**
   - Chrome loaded 8 pages (home, shop, a product, wishlist, cart, about, order tracking, a category) with no content blocked by the new security rules.
   - All the headers were present, and photos came in the expected sizes.
@@ -173,32 +186,31 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 1. **Sign out of the admin on the live site and sign in again.** That gives you the new cookie; until then, your own saves reach the shop within 30 seconds instead of at once. It also checks `JWT_SECRET`: if sign-in says it's off because the secret is the example, replace it in Vercel (the project's Settings, then Environment Variables) and redeploy. To make a new one, run:
    `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-2. **Watch the first deploy after importing your products.** Each deploy builds a page for every product (607 pages with your 523). Locally that took 84 seconds, but the first try had 16 product pages that took over a minute and had to be retried; two more builds were clean. If a deploy on Vercel fails or gets very slow, tell me: the fix is to build only some product pages ahead and the rest on their first visit.
+2. **Watch the first deploy after importing your products.** Each deploy builds a page for every product (607 pages with your 523). Locally that took 84 seconds, but the first try had 16 product pages that took over a minute and had to be retried; two more builds were clean. If a deploy on Vercel fails or gets very slow, tell me: the fix is to build only some product pages ahead and the rest on their first visit. The import itself is fine at 100 products a file: nothing in the code sets a time limit, so the API gets Vercel's default of 300 seconds a request, far more than a file needs.
 3. **Tell me where your MongoDB Atlas database is** (Atlas: your cluster's region, for example Mumbai or Singapore). The API runs in Washington, USA (Vercel's default), so every database trip takes about 0.2 seconds. Moving the API next to the database is the **biggest speed improvement left**, for the shop and the admin. It's a small setting once I know the region.
-4. **Remove `INITIAL_ADMIN_PASSWORD` from `server/.env` on your computer.** The admin account exists, so the password doesn't need to sit in a file.
+4. **Remove the `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` lines from `server/.env` on your computer.** The admin account exists, and only the create-admin script reads them, on a brand-new database. The password doesn't need to sit in a file.
+5. **Once Vercel keeps the public answers (after the merge), save one change in the admin and tell me.** Any change you'd make anyway will do. I'll check from outside that it cleared Vercel's copies. That's the one part the tests can't show, since nothing is kept on a computer.
 
 ### Code work left, most important first
 
-1. **The shop's own server and the 300-a-minute limit.** When a page isn't cached, the shop's server asks the API for data. If all those requests arrive from the same Vercel address, a busy hour could hit the limit and pages would fail. After going live, check the addresses in the `rate_limits` collection. If they're shared, let the shop's own server through with a secret header.
-2. **Let Vercel's network cache public API answers** (products, store details, homepage), so repeated requests don't wake the API or the database at all.
-3. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
-4. **Smoothness on cheap phones:**
+1. **The shop's own server and the 300-a-minute limit.** When a page isn't cached, the shop's server asks the API for data, and those requests can all come from the same Vercel address. Most are now answered by Vercel's copies (section 4) and never reach the API, so a busy hour is much less likely to hit the limit. If pages still fail in a busy hour after going live, let the shop's own server through with a secret header.
+2. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
+3. **Smoothness on cheap phones:**
    - Pause the offer strip's animation while it's off screen.
    - Don't download hero slides before they're shown.
    - Replace Next's `priority` photo option, which this Next version marks as deprecated.
    - Make the cart and wishlist redraw less.
    - Lighten the frosted-glass (blur) effect, which is heavy for cheap phones.
    - The home page still starts with GSAP (111 KB) for its hero slideshow. It could load just after the first slide shows, if the home page feels slow on cheap phones.
-5. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
-6. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
-7. **Smaller security items:**
+4. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
+5. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
+6. **Smaller security items:**
    - Signing out clears the cookie in that browser only. A stolen sign-in would keep working until it expires (1 day). Changing the password ends every sign-in.
    - "Forgot password" answers a little slower for real admin emails than for others, which hints at which emails are admins.
    - Exact stock counts are public. Showing "only a few left" would keep them private.
    - Check `API_URL` and the hosting settings when the server starts, so a typo fails clearly.
    - If you add outside scripts later (analytics, chat, eSewa or Khalti widgets), the security headers must be updated to allow them, or browsers will block them.
-8. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
-9. **The import time limit.** Each batch of 100 products should finish in seconds, but check the API's time limit in Vercel (`maxDuration`) before the first big import.
+7. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
 
 ### Photo upload from the admin (your request)
 
