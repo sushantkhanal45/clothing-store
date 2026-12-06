@@ -17,7 +17,7 @@
 - [2026-12-03](progress-log/2026-12-03.md): Admin dashboard with real numbers: sales for 7 or 30 days in Nepal time, orders to handle, products running low, best sellers, recent orders; customers from orders, Running low filter, glass product cards, status report; bulk import and export of products, specifications and photos per colour; settings that save themselves, delivery charges, ways to pay, password change; Track your order page for shoppers; categories managed in the admin
 - [2026-12-04](progress-log/2026-12-04.md): Homepage saved from the admin and shown in the shop, custom announcement bar messages; Create order for WhatsApp, phone and in-shop orders; checkout key and cancel fixes; deployed to Vercel; Media library mock-up removed
 - [2026-12-05](progress-log/2026-12-05.md): Password reset by email; category photos and Shop by category tiles chosen on the Homepage screen; Sujal's security fixes merged (shared limits, safe links, even sign-in timing); steadier server tests; cancelling orders whose size or product was removed; API docs caught up; homepage photos from other sites
-- [2026-12-06](progress-log/2026-12-06.md): Photos show on the live site: served as they are, as Vercel doesn't resize them in this setup; the admin's "can't reach the database" fixed (reconnects after the API sits idle)
+- [2026-12-06](progress-log/2026-12-06.md): Photos show on the live site: served as they are, as Vercel doesn't resize them in this setup; the admin's "can't reach the database" fixed (reconnects after the API sits idle); the demo switch shows the demo products or the store's own, never both
 
 ## Writing a new entry
 
