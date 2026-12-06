@@ -6,7 +6,7 @@
 | [Image credits](image-credits.md) | Source and licence of every demo photo in `client/public/images/`. |
 | [API](api.md) | The Express API's public endpoints (products, orders), how an order is created, and error codes. |
 | [Admin accounts plan](admin-accounts-plan.md) | For review: a super admin for support, temporary passwords instead of email resets, and the options for support access ("ghost login"). Nothing built yet. |
-| [Product import template](product-import-template.xlsx) | Excel template for adding products in bulk: 34 columns, one row per colour and size, with a filled-in example and a guide to every column. Saved as CSV, it's imported from Products › Import. A copy for download from the admin is in `client/public/templates/`: keep the two the same. |
+| [Product import template](product-import-template.xlsx) | Excel template for adding products in bulk: 34 columns, one row per colour and size, with a filled-in example and a guide to every column. Saved as CSV, it's imported from Products › Import. A copy for download from the admin is in `client/public/templates/`: keep the two the same. The admin's download fills its Category list with the store's own categories. |
 | [Status report, 3 December 2026](status-report-2026-12-03.docx) | Word file: how complete the frontend and backend are, what's left in priority order, open decisions and risks. |
 
 ## Progress log entries

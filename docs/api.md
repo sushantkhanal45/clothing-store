@@ -187,6 +187,8 @@ The admin screens are **Products** (list, search, status tabs, a quick **Stock**
 
 The file is a CSV with the columns of `docs/product-import-template.xlsx`: one row per colour and size, product details on each product's first row, rows with the same Product code making one product. The rules are in `shared/src/product-import.ts`.
 
+The Import dialog's **Excel template** link downloads that template with the store's own categories: the admin rewrites its Lists sheet from the store's categories (hidden ones too, as the import accepts them) and points the Products sheet's Category drop-down at them (`client/src/features/admin/lib/import-template.ts`). It's done in the browser with its built-in zip support, from the copy in `client/public/templates/`. If that fails, the plain template downloads, with the starting categories.
+
 - **Reading the file** happens in the browser (`readProductSheet`). Columns are matched by name, in any order; unknown columns are skipped. Each problem is reported with its row and column, using the product form's rules. A colour's swatch is filled in for common colour names; others need a Colour hex.
 - **Import** (`POST /admin/products/import`) adds new products only. Each product is checked on its own, so one with problems doesn't stop the others:
   - a Product code (`sku`) the shop already uses is refused, so an import never changes existing products; so is a variant `sku` that's taken;
