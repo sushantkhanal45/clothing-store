@@ -16,7 +16,8 @@ export function ProductGallery({ images, initialColour }: { images: ProductImage
       {photosFor(images, colour).map((image, index) => (
         <li key={`${image.url ?? image.art?.kind}-${index}`} className="w-full shrink-0 lg:w-auto">
           <div className="relative mx-auto aspect-[3/4] w-full overflow-hidden bg-surface lg:max-w-[42rem]">
-            <ProductMedia image={image} sizes="(min-width: 1024px) 50vw, 100vw" priority={index === 0} />
+            {/* On large screens the photo stops at 42rem (672px) wide, from about 1280px; below that it's 7 of 12 columns. */}
+            <ProductMedia image={image} sizes="(min-width: 1280px) 672px, (min-width: 1024px) 53vw, 100vw" priority={index === 0} />
           </div>
         </li>
       ))}

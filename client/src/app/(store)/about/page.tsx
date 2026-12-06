@@ -5,6 +5,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { aboutPage } from "@/config/pages.config";
 import { IMAGES } from "@/constants/images";
 import { ROUTES } from "@/constants/routes";
+import { resizable } from "@/lib/images";
 
 export const metadata: Metadata = { title: "About us", description: aboutPage.intro, alternates: { canonical: ROUTES.about } };
 
@@ -18,7 +19,7 @@ export default function AboutPage() {
           <p className="mt-5 max-w-lg text-[0.9375rem] leading-relaxed text-muted-foreground lg:text-base">{aboutPage.intro}</p>
         </div>
         <div className="relative aspect-[4/5] overflow-hidden bg-surface lg:col-span-6">
-          <Image src={IMAGES.campaigns.festiveEdit} alt="Festive wear from the collection" fill sizes="(min-width: 1024px) 45vw, 100vw" className="object-cover" priority />
+          <Image src={IMAGES.campaigns.festiveEdit} alt="Festive wear from the collection" fill sizes="(min-width: 1024px) 45vw, 100vw" unoptimized={!resizable(IMAGES.campaigns.festiveEdit)} className="object-cover" priority />
         </div>
       </section>
 
