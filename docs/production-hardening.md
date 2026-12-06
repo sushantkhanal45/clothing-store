@@ -221,7 +221,9 @@ The product list sends every detail of each product, and the question was whethe
    - Make the cart and wishlist redraw less.
    - Lighten the frosted-glass (blur) effect, which is heavy for cheap phones.
    - The home page still starts with GSAP (111 KB) for its hero slideshow. It could load just after the first slide shows, if the home page feels slow on cheap phones.
-3. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
+3. **Monitoring.**
+   - **Is the site up:** `/api/v1/health` now asks the database itself and answers `503` when it doesn't answer, so an uptime check only needs the status. UptimeRobot (free) can open it and the home page every 5 minutes and email you when either fails. Ready for later: it needs only your account, no more code.
+   - **What broke:** nothing tells you yet when a page or the API fails for one shopper while the site is up. Error tracking (Sentry has a free plan) would; put off for now.
 4. **Smaller security items:**
    - Signing out clears the cookie in that browser only. A stolen sign-in would keep working until it expires (1 day). Changing the password ends every sign-in.
    - "Forgot password" answers a little slower for real admin emails than for others, which hints at which emails are admins.

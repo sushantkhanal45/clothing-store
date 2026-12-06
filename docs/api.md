@@ -27,7 +27,7 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/health` | Server and database status |
+| GET | `/health` | Server and database status, for uptime monitors. It pings MongoDB (reconnecting first if needed) and answers `200` when MongoDB answers, `503` when it doesn't within 5 seconds. Never cached. |
 | GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`) of the catalogue the shop shows, newest first: the demo products while the demo switch is on, otherwise the store's own, never both (see [Admin settings](#admin-settings)). Drafts and archived products are never returned. Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One product that `GET /products` would return, or 404. Response: `{ product: ProductSummary }` |
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], announcements: CustomAnnouncement[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts`. `announcements` are the announcement bar's own messages in order, turned-off ones included (`enabled: false`); see [Admin settings](#admin-settings). |
