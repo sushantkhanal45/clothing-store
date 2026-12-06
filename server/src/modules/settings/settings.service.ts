@@ -148,14 +148,12 @@ export async function getPublicStore(): Promise<PublicStore> {
  * the store's own, so the shop isn't left empty.
  */
 export async function shopShowsDemoProducts(): Promise<boolean> {
-  const { showDemoProducts } = await getStoreSettings();
-  if (!showDemoProducts) return false;
-
-  const demo = await Product.exists({
-    source: "DEMO",
-    availability: { $in: PUBLIC_AVAILABILITY },
-  });
-  return demo !== null;
+  // Both at once: every product list and order waits for this, and each is a trip to the database.
+  const [{ showDemoProducts }, demo] = await Promise.all([
+    getStoreSettings(),
+    Product.exists({ source: "DEMO", availability: { $in: PUBLIC_AVAILABILITY } }),
+  ]);
+  return showDemoProducts && demo !== null;
 }
 
 /**

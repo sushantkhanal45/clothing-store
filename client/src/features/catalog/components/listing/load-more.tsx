@@ -4,7 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { useEffect, useRef } from "react";
 import { buttonClasses } from "@/components/ui/button";
-import { PAGE_SIZE } from "../../models/listing.model";
+import { MAX_PAGE, PAGE_SIZE } from "../../models/listing.model";
 import { useListing } from "./listing-provider";
 
 /**
@@ -25,12 +25,18 @@ export function LoadMore({ shown, total }: { shown: number; total: number }) {
   }, [shown]);
 
   if (total <= PAGE_SIZE) return null;
-  const more = shown < total;
+  const more = shown < total && query.page < MAX_PAGE;
 
   return (
     <div className="mt-10 flex flex-col items-center gap-4 lg:mt-14">
-      <p role="status" className="text-sm text-muted-foreground">
-        {more ? `Showing ${shown} of ${total} products` : `Showing all ${total} products`}
+      <p role="status" className="text-center text-sm text-muted-foreground">
+        {shown >= total ? `Showing all ${total} products` : `Showing ${shown} of ${total} products`}
+        {!more && shown < total && (
+          <>
+            <br />
+            Use the filters or sort to find the rest.
+          </>
+        )}
       </p>
       <div aria-hidden="true" className="h-0.5 w-48 bg-border">
         <div className="h-full bg-foreground transition-[width] duration-300" style={{ width: `${(shown / total) * 100}%` }} />

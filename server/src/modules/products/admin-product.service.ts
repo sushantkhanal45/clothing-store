@@ -123,14 +123,22 @@ const newProductSku = () => `${storeSettings.orderPrefix}-${Math.random().toStri
 /** A new size/colour's stock code: the one given (bulk import), or the product's SKU + colour + size. */
 const variantSku = (productSku: string, v: ProductInput["variants"][number]) => v.sku ?? `${productSku}-${skuPart(v.colour)}-${skuPart(v.size)}`;
 
-/** A slug not used by another product: "linen-shirt", then "linen-shirt-2", … */
-async function uniqueSlug(name: string): Promise<string> {
-  const base = slugify(name) || "product";
+/**
+ * Slugs not used by another product, one per name, in order, from one lookup: "linen-shirt",
+ * then "linen-shirt-2", … A name that repeats in the list gets the next number each time.
+ */
+async function uniqueSlugs(names: string[]): Promise<string[]> {
+  const bases = names.map((name) => slugify(name) || "product");
+  const patterns = [...new Set(bases)].map((base) => new RegExp(`^${escapeRegex(base)}(-\\d+)?$`));
   const taken = new Set(
-    (await Product.find({ slug: new RegExp(`^${escapeRegex(base)}(-\\d+)?$`) }, { slug: 1 }).lean<{ slug: string }[]>()).map((p) => p.slug),
+    patterns.length ? (await Product.find({ slug: { $in: patterns } }, { slug: 1 }).lean<{ slug: string }[]>()).map((p) => p.slug) : [],
   );
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+  return bases.map((base) => {
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    taken.add(slug);
+    return slug;
+  });
 }
 
 /** The form's fields as they're stored. Stock and variant ids are handled separately. */
@@ -176,13 +184,13 @@ export async function createProduct(input: ProductInput): Promise<AdminProduct> 
   return saveNewProduct(await inShopCategory(input));
 }
 
-/** Creates a product whose category has been checked. */
-async function saveNewProduct(input: ProductInput): Promise<AdminProduct> {
+/** Creates a product whose category has been checked, at `slug` when the caller has worked it out. */
+async function saveNewProduct(input: ProductInput, slug?: string): Promise<AdminProduct> {
   const sku = input.sku ?? newProductSku();
   try {
     const created = await Product.create({
       ...editableFields(input),
-      slug: await uniqueSlug(input.name),
+      slug: slug ?? (await uniqueSlugs([input.name]))[0],
       sku,
       source: "CLIENT",
       publishedAt: new Date(),
@@ -263,7 +271,8 @@ const toIssue = (issue: { path: PropertyKey[]; message: string }): ImportResultI
  * Bulk import: each product is checked with the product form's rules and must have a Product
  * code (`sku`) the shop doesn't use yet; existing products are never changed. Variant SKUs given
  * in the file must be free too. With `dryRun` nothing is saved. Otherwise the products without
- * problems are created one by one (in order, so names that repeat get "-2", "-3" addresses).
+ * problems are created, several at once; their addresses are worked out first, in the file's
+ * order, so names that repeat get "-2", "-3" addresses in that order.
  */
 export async function importProducts({ dryRun, products }: z.output<typeof importProductsSchema>): Promise<ImportProductsResult> {
   const checked = products.map((raw): { input?: ProductInput; issues: ImportResultIssue[] } => {
@@ -308,25 +317,51 @@ export async function importProducts({ dryRun, products }: z.output<typeof impor
     });
   }
 
-  const results: ImportProductsResult["results"] = [];
-  let created = 0;
-  for (const product of checked) {
-    if (product.issues.length || !product.input) {
-      results.push({ status: "failed", issues: product.issues });
-    } else if (dryRun) {
-      results.push({ status: "ready", issues: [] });
-    } else {
+  // The products to save, with their slugs worked out in one lookup, in the file's order.
+  const toSave = dryRun ? [] : checked.filter((product) => !product.issues.length && product.input);
+  const slugs = await uniqueSlugs(toSave.map((product) => product.input!.name));
+  const saved = new Map<(typeof checked)[number], ImportResult>();
+  await inParallel(toSave, SAVES_AT_ONCE, async (product, i) => {
+    try {
+      saved.set(product, { status: "created", id: (await saveNewProduct(product.input!, slugs[i])).id, issues: [] });
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      saved.set(product, { status: "failed", issues: [{ path: ["sku"], message: error.message }] });
+    }
+  });
+
+  const results = checked.map((product): ImportResult => {
+    if (product.issues.length || !product.input) return { status: "failed", issues: product.issues };
+    return dryRun ? { status: "ready", issues: [] } : saved.get(product)!;
+  });
+  return { dryRun, results, created: results.filter((result) => result.status === "created").length };
+}
+
+type ImportResult = ImportProductsResult["results"][number];
+
+/**
+ * How many products an import saves at once. Each save is one call to the database, so saving
+ * them one by one took minutes for a few hundred with the database far away; eight at a time is
+ * quick, and leaves the database's connections for the shop.
+ */
+const SAVES_AT_ONCE = 8;
+
+/** Runs `task` for every item, at most `limit` at a time. After an error no more are started, and it's thrown. */
+async function inParallel<T>(items: T[], limit: number, task: (item: T, index: number) => Promise<void>): Promise<void> {
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      const index = next++;
       try {
-        const saved = await saveNewProduct(product.input);
-        results.push({ status: "created", id: saved.id, issues: [] });
-        created++;
+        await task(items[index]!, index);
       } catch (error) {
-        if (!(error instanceof AppError)) throw error;
-        results.push({ status: "failed", issues: [{ path: ["sku"], message: error.message }] });
+        failed = true;
+        throw error;
       }
     }
-  }
-  return { dryRun, results, created };
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
 /** CSV of the products the list shows (same search, status and Running low filter), every page, newest first. */

@@ -17,7 +17,7 @@ type Stage =
   | { step: "choose"; error?: string }
   | { step: "checking"; fileName: string }
   | { step: "review"; fileName: string; sheet: ImportSheet; ready: ImportProduct[]; failed: ImportProduct[]; error?: string }
-  | { step: "importing"; fileName: string; count: number }
+  | { step: "importing"; fileName: string; count: number; done: number }
   | { step: "done"; created: ImportProduct[]; failed: ImportProduct[] };
 
 /** CSV bytes → text. Excel's "CSV UTF-8" is UTF-8; its plain "CSV" on Windows is Windows-1252. */
@@ -32,6 +32,23 @@ function decode(bytes: ArrayBuffer): string {
 const errorText = (error: unknown, fallback: string) => (error instanceof AdminApiError ? error.message : fallback);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 const rowsText = (rows: number[]) => (rows.length === 1 ? `row ${rows[0]}` : `rows ${rows[0]}–${rows[rows.length - 1]}`);
+
+/**
+ * Products per request. Hundreds in one request come near the host's limits on a request's size
+ * and time (Vercel: 4.5 MB); in batches each request stays small and quick, and the dialog can
+ * show how far the import has got.
+ */
+const IMPORT_BATCH = 100;
+
+type ImportResults = Awaited<ReturnType<typeof importProducts>>["results"];
+
+/** Sends the products a batch at a time, in order, and hands each batch's results to `onBatch`. */
+async function inBatches(products: ImportProduct[], dryRun: boolean, onBatch: (results: ImportResults) => void) {
+  for (let start = 0; start < products.length; start += IMPORT_BATCH) {
+    const batch = products.slice(start, start + IMPORT_BATCH);
+    onBatch((await importProducts({ dryRun, products: batch.map((p) => p.input) })).results);
+  }
+}
 
 /** Adds the server's answer for each product (by position) to that product's own issues. */
 function withServerIssues(products: ImportProduct[], results: { issues: { path: (string | number)[]; message: string }[] }[]) {
@@ -69,7 +86,9 @@ export function ImportProductsDialog({ categories, onClose, onImported }: { cate
       const sheet = readProductSheet(decode(await file.arrayBuffer()), categories);
       // Only products that passed the checks here go to the server, which checks their codes.
       const clean = sheet.products.filter((p) => !p.issues.length);
-      if (clean.length) withServerIssues(clean, (await importProducts({ dryRun: true, products: clean.map((p) => p.input) })).results);
+      const checked: ImportResults = [];
+      await inBatches(clean, true, (results) => checked.push(...results));
+      withServerIssues(clean, checked);
       const ready = sheet.products.filter((p) => !p.issues.length);
       const failed = sheet.products.filter((p) => p.issues.length);
       setStage({ step: "review", fileName: file.name, sheet, ready, failed });
@@ -79,20 +98,28 @@ export function ImportProductsDialog({ categories, onClose, onImported }: { cate
   }
 
   async function runImport(review: Extract<Stage, { step: "review" }>) {
-    setStage({ step: "importing", fileName: review.fileName, count: review.ready.length });
+    const { fileName, ready } = review;
+    setStage({ step: "importing", fileName, count: ready.length, done: 0 });
+    const results: ImportResults = [];
     try {
-      const result = await importProducts({ products: review.ready.map((p) => p.input) });
-      withServerIssues(review.ready, result.results);
-      const created = review.ready.filter((_, i) => result.results[i]?.status === "created");
-      const failed = review.ready.filter((_, i) => result.results[i]?.status !== "created");
-      if (created.length) {
-        await refreshShop();
-        onImported();
-      }
-      setStage({ step: "done", created, failed });
+      await inBatches(ready, false, (batch) => {
+        results.push(...batch);
+        setStage({ step: "importing", fileName, count: ready.length, done: results.length });
+      });
     } catch (error) {
-      setStage({ ...review, error: errorText(error, "Couldn't import. Please try again.") });
+      if (!results.length) return setStage({ ...review, error: errorText(error, "Couldn't import. Please try again.") });
+      // A batch failed after others were saved: those are listed as imported, and the rest as not.
+      const message = `Not imported: ${errorText(error, "the connection failed")}. Import the same file again to add these; the products already imported will show as already in your shop.`;
+      while (results.length < ready.length) results.push({ status: "failed", issues: [{ path: [], message }] });
     }
+    withServerIssues(ready, results);
+    const created = ready.filter((_, i) => results[i]?.status === "created");
+    const failed = ready.filter((_, i) => results[i]?.status !== "created");
+    if (created.length) {
+      await refreshShop();
+      onImported();
+    }
+    setStage({ step: "done", created, failed });
   }
 
   function pick(files: FileList | null) {
@@ -177,7 +204,11 @@ export function ImportProductsDialog({ categories, onClose, onImported }: { cate
           {(stage.step === "checking" || stage.step === "importing") && (
             <div className="grid place-items-center gap-3 py-16 text-center" role="status">
               <span className="size-8 animate-spin rounded-full border-2 border-border-strong border-t-foreground" />
-              <p className="text-sm font-semibold">{stage.step === "checking" ? "Checking the file…" : `Importing ${plural(stage.count, "product")}…`}</p>
+              <p className="text-sm font-semibold">{stage.step === "checking"
+                  ? "Checking the file…"
+                  : stage.done
+                    ? `Importing… ${stage.done.toLocaleString("en-IN")} of ${plural(stage.count, "product")} done`
+                    : `Importing ${plural(stage.count, "product")}…`}</p>
               {stage.step === "importing" && <p className="text-xs text-muted-foreground">Keep this window open until it&apos;s done.</p>}
             </div>
           )}

@@ -143,24 +143,25 @@ export async function createOrder(
     items: data.items,
   });
 
-  // Return the existing order only if the checkout payload matches.
-  const existing = await findOrderWithKey(idempotencyKey, fingerprint);
+  const lines = mergeLines(data.items);
 
+  // All at once, as each is a trip to the database; the order already placed with this key is
+  // looked up alongside what a new one needs.
+  const [existing, products, { delivery, paymentMethods }, showsDemoProducts] =
+    await Promise.all([
+      findOrderWithKey(idempotencyKey, fingerprint),
+      findProducts(lines),
+      getStoreSettings(),
+      shopShowsDemoProducts(),
+    ]);
+
+  // Return the existing order only if the checkout payload matches.
   if (existing) {
     return {
       order: toPlacedOrder(existing),
       created: false,
     };
   }
-
-  const lines = mergeLines(data.items);
-
-  const [products, { delivery, paymentMethods }, showsDemoProducts] =
-    await Promise.all([
-      findProducts(lines),
-      getStoreSettings(),
-      shopShowsDemoProducts(),
-    ]);
 
   // The payment method may have been disabled since checkout loaded.
   if (!paymentMethods.includes(data.customer.paymentMethod)) {
