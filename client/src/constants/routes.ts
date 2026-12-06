@@ -22,6 +22,8 @@ export const ROUTES = {
   searchFor: (query: string) => `/search?q=${encodeURIComponent(query)}`,
   /** Header search suggestions as the shopper types (JSON, not a page). */
   searchSuggestions: (query: string) => `/search/suggestions?q=${encodeURIComponent(query)}`,
+  /** The next page of a product list, for Load more (JSON, not a page). See lib/more-products.ts. */
+  moreProducts: "/shop/more",
 } as const;
 
 /** Admin area (own layout, not indexed by search engines). */

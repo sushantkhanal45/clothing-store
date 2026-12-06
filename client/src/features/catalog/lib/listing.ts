@@ -1,5 +1,5 @@
 import {
-  MAX_PAGE,
+  MAX_PAGE_ON_LOAD,
   PRICE_RANGES,
   SORT_OPTIONS,
   type FacetOption,
@@ -107,10 +107,16 @@ export function parseListingQuery(params: SearchParams): ListingQuery {
   };
 }
 
-/** "3" → 3. Anything else (missing, 0, "abc", "2.5") → 1; very large numbers stop at MAX_PAGE. */
+/** "3" → 3. Anything else (missing, 0, "abc", "2.5") → 1; very large numbers stop at MAX_PAGE_ON_LOAD. */
 function parsePage(value: string | undefined) {
-  if (!value || !/^\d{1,6}$/.test(value)) return 1;
-  return Math.min(Math.max(Number(value), 1), MAX_PAGE);
+  return Math.min(pageNumber(value) ?? 1, MAX_PAGE_ON_LOAD);
+}
+
+/** A page number from a URL ("3" → 3), or null for anything else (missing, 0, "abc", "2.5"). */
+export function pageNumber(value: string | null | undefined): number | null {
+  if (!value || !/^\d{1,6}$/.test(value)) return null;
+  const page = Number(value);
+  return page >= 1 ? page : null;
 }
 
 /** Builds the query string for a listing state. Defaults are omitted to keep URLs short. */
