@@ -31,3 +31,12 @@ export const optionalLinkSchema = z
   .trim()
   .max(2048)
   .refine((link) => link === "" || isSafeLink(link), LINK_RULE_MESSAGE);
+
+/** A photo on this site, as the starting categories and homepage have: "/images/campaigns/x.jpg". */
+const SITE_PHOTO = /^\/images(?:\/[\w-]+)+\.(?:jpe?g|png|webp|avif)$/i;
+
+/** True for a link the admin can paste as a photo: a full https:// address. */
+export const isPhotoLink = (link: string) => /^https:\/\/[^/\s]+\.[^/\s]+\S*$/i.test(link);
+
+/** True for a photo the admin can set: a full https:// link, or a photo on this site. */
+export const isPhotoUrl = (link: string) => isPhotoLink(link) || SITE_PHOTO.test(link);

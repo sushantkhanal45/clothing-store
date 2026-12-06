@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { slugify } from "./admin-products.js";
+import { isPhotoUrl } from "./links.js";
 
 /* ---------- Categories: departments (Women, Men…) and the categories inside them ---------- */
 
@@ -127,18 +128,12 @@ export const productCategoriesOf = (departments: Department[]) =>
 
 /* ---------- Admin input ---------- */
 
-/** A photo on this site, as the starting categories have: "/images/products/x.jpg". */
-const SITE_PHOTO = /^\/images(?:\/[\w-]+)+\.(?:jpe?g|png|webp|avif)$/i;
-
-/** True for a link the admin can paste as a photo: a full https:// address. */
-export const isPhotoLink = (link: string) => /^https:\/\/[^/\s]+\.[^/\s]+\S*$/i.test(link);
-
 /** A department's or category's photo: a link, a photo on this site, or "" for none. */
 export const categoryPhotoSchema = z
   .string()
   .trim()
   .max(500, "That link is too long")
-  .refine((image) => image === "" || isPhotoLink(image) || SITE_PHOTO.test(image), "Use a full link starting with https://");
+  .refine((image) => image === "" || isPhotoUrl(image), "Use a full link starting with https://");
 
 const categoryFields = z.object({
   name: z.string().trim().min(1, "Enter a name").max(40, "Keep the name to 40 characters"),

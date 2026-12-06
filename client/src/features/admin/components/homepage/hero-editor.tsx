@@ -5,6 +5,7 @@ import type { HomepageConfiguration } from "@clothing-store/shared";
 
 import { Button } from "@/components/ui/button";
 import { Card, Toggle } from "@/components/admin/ui";
+import { PhotoLinkField } from "./photo-link-field";
 
 type HeroSection = Extract<
   HomepageConfiguration["sections"][number],
@@ -356,59 +357,43 @@ export function HeroEditor({ hero, onChange }: Props) {
                   </p>
 
                   <div className="grid gap-3">
-                    <label className="grid gap-1.5">
-                      <span className="text-sm">
-                        Desktop image URL
-                      </span>
-
-                      <input
-                        className="h-10 rounded-md border border-border bg-background px-3 text-sm"
-                        value={photoVisual.media.desktopUrl ?? ""}
-                        placeholder="https://example.com/hero-desktop.jpg"
-                        maxLength={2048}
-                        onChange={(event) =>
-                          onChange(
-                            updateSlide(hero, index, {
-                              visual: {
-                                kind: "photo",
-                                media: {
-                                  ...photoVisual.media,
-                                  desktopUrl:
-                                    event.target.value || undefined,
-                                },
+                    <PhotoLinkField
+                      label="Desktop image URL"
+                      value={photoVisual.media.desktopUrl ?? ""}
+                      placeholder="https://example.com/hero-desktop.jpg"
+                      onChange={(link) =>
+                        onChange(
+                          updateSlide(hero, index, {
+                            visual: {
+                              kind: "photo",
+                              media: {
+                                ...photoVisual.media,
+                                desktopUrl: link || undefined,
                               },
-                            }),
-                          )
-                        }
-                      />
-                    </label>
+                            },
+                          }),
+                        )
+                      }
+                    />
 
-                    <label className="grid gap-1.5">
-                      <span className="text-sm">
-                        Mobile image URL
-                      </span>
-
-                      <input
-                        className="h-10 rounded-md border border-border bg-background px-3 text-sm"
-                        value={photoVisual.media.mobileUrl ?? ""}
-                        placeholder="https://example.com/hero-mobile.jpg"
-                        maxLength={2048}
-                        onChange={(event) =>
-                          onChange(
-                            updateSlide(hero, index, {
-                              visual: {
-                                kind: "photo",
-                                media: {
-                                  ...photoVisual.media,
-                                  mobileUrl:
-                                    event.target.value || undefined,
-                                },
+                    <PhotoLinkField
+                      label="Mobile image URL"
+                      value={photoVisual.media.mobileUrl ?? ""}
+                      placeholder="https://example.com/hero-mobile.jpg"
+                      onChange={(link) =>
+                        onChange(
+                          updateSlide(hero, index, {
+                            visual: {
+                              kind: "photo",
+                              media: {
+                                ...photoVisual.media,
+                                mobileUrl: link || undefined,
                               },
-                            }),
-                          )
-                        }
-                      />
-                    </label>
+                            },
+                          }),
+                        )
+                      }
+                    />
 
                     <label className="grid gap-1.5">
                       <span className="text-sm">

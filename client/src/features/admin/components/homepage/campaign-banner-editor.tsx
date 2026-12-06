@@ -4,6 +4,7 @@
 import type { HomepageConfiguration } from "@clothing-store/shared";
 
 import { Card, Toggle } from "@/components/admin/ui";
+import { PhotoLinkField } from "./photo-link-field";
 
 type CampaignBannerSection = Extract<
   HomepageConfiguration["sections"][number],
@@ -159,37 +160,29 @@ export function CampaignBannerEditor({ banner, onChange }: Props) {
         description="Use separate image URLs for desktop and mobile layouts."
       >
         <div className="grid gap-4">
-          <label className="grid gap-1.5">
-            <span className="text-sm font-medium">Desktop image URL</span>
-            <input
-              type="url"
-              className="h-10 rounded-md border border-border bg-background px-3 text-sm"
-              value={banner.media.desktopUrl ?? ""}
-              placeholder="https://example.com/campaign-desktop.jpg"
-              maxLength={2048}
-              onChange={(event) =>
-                updateMedia({
-                  desktopUrl: event.target.value || undefined,
-                })
-              }
-            />
-          </label>
+          <PhotoLinkField
+            label="Desktop image URL"
+            labelClassName="text-sm font-medium"
+            value={banner.media.desktopUrl ?? ""}
+            placeholder="https://example.com/campaign-desktop.jpg"
+            onChange={(link) =>
+              updateMedia({
+                desktopUrl: link || undefined,
+              })
+            }
+          />
 
-          <label className="grid gap-1.5">
-            <span className="text-sm font-medium">Mobile image URL</span>
-            <input
-              type="url"
-              className="h-10 rounded-md border border-border bg-background px-3 text-sm"
-              value={banner.media.mobileUrl ?? ""}
-              placeholder="https://example.com/campaign-mobile.jpg"
-              maxLength={2048}
-              onChange={(event) =>
-                updateMedia({
-                  mobileUrl: event.target.value || undefined,
-                })
-              }
-            />
-          </label>
+          <PhotoLinkField
+            label="Mobile image URL"
+            labelClassName="text-sm font-medium"
+            value={banner.media.mobileUrl ?? ""}
+            placeholder="https://example.com/campaign-mobile.jpg"
+            onChange={(link) =>
+              updateMedia({
+                mobileUrl: link || undefined,
+              })
+            }
+          />
 
           <label className="grid gap-1.5">
             <span className="text-sm font-medium">Image alt text</span>

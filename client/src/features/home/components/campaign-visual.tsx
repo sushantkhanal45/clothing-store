@@ -2,6 +2,7 @@ import Image, { getImageProps } from "next/image";
 import type { ReactNode } from "react";
 import { GarmentComposition } from "@/features/catalog/components/garment-art";
 import { cn } from "@/lib/cn";
+import { resizable } from "@/lib/images";
 import type { CampaignMedia } from "../models/homepage.model";
 
 type CampaignVisualProps = {
@@ -28,10 +29,11 @@ type CampaignVisualProps = {
 export function CampaignVisual({ media, sizes, priority, artScale, artClassName, desktopFrom = "(min-width: 1024px)", children, className }: CampaignVisualProps) {
   const desktop = media.desktopUrl;
   const mobile = media.mobileUrl;
+  const src = desktop || mobile;
   // Which part of the photo survives the crop (centre by default).
   const focus = media.focus ? { objectPosition: media.focus } : undefined;
 
-  if (!desktop && !mobile) {
+  if (!src) {
     return (
       <div role="img" aria-label={media.alt} className={cn("absolute inset-0", artClassName, className)}>
         <GarmentComposition items={media.art ?? []} scale={artScale}>
@@ -45,7 +47,7 @@ export function CampaignVisual({ media, sizes, priority, artScale, artClassName,
     desktop && mobile ? (
       <ArtDirectedPhoto desktop={desktop} mobile={mobile} desktopFrom={desktopFrom} alt={media.alt} sizes={sizes} priority={priority} focus={media.focus} />
     ) : (
-      <Image src={(desktop ?? mobile)!} alt={media.alt} fill sizes={sizes} priority={priority} className="object-cover" style={focus} />
+      <Image src={src} alt={media.alt} fill sizes={sizes} priority={priority} unoptimized={!resizable(src)} className="object-cover" style={focus} />
     );
 
   return (
@@ -58,14 +60,16 @@ export function CampaignVisual({ media, sizes, priority, artScale, artClassName,
 
 function ArtDirectedPhoto({ desktop, mobile, desktopFrom, alt, sizes, priority, focus }: { desktop: string; mobile: string; desktopFrom: string; alt: string; sizes: string; priority?: boolean; focus?: string }) {
   const common = { alt, sizes, fill: true, priority };
-  const { props: { srcSet: desktopSrcSet } } = getImageProps({ ...common, src: desktop });
-  const { props: mobileProps } = getImageProps({ ...common, src: mobile });
+  const { props: desktopProps } = getImageProps({ ...common, src: desktop, unoptimized: !resizable(desktop) });
+  const { props: mobileProps } = getImageProps({ ...common, src: mobile, unoptimized: !resizable(mobile) });
   const { srcSet: mobileSrcSet, style, ...rest } = mobileProps;
 
+  // A photo shown as it is has no srcSet (one size only), so its <source> offers the photo itself.
+  // Each <source> needs `sizes` to pick the right width: without it the browser assumes the full screen.
   return (
     <picture>
-      <source media={desktopFrom} srcSet={desktopSrcSet} />
-      <source srcSet={mobileSrcSet} />
+      <source media={desktopFrom} srcSet={desktopProps.srcSet ?? desktopProps.src} sizes={sizes} />
+      <source srcSet={mobileSrcSet ?? rest.src} sizes={sizes} />
       {/* Art direction needs a plain <img> inside <picture> (Next.js docs: getImageProps). alt is in the spread props. */}
       {/* eslint-disable-next-line jsx-a11y/alt-text */}
       <img {...rest} style={focus ? { ...style, objectPosition: focus } : style} className="object-cover" />

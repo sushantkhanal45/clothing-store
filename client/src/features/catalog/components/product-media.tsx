@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { cn } from "@/lib/cn";
+import { resizable } from "@/lib/images";
 import type { ProductImage } from "../models/product.model";
 import { ProductArt } from "./garment-art";
 
@@ -9,12 +10,6 @@ type ProductMediaProps = {
   priority?: boolean;
   className?: string;
 };
-
-/**
- * next/image resizes photos only from this site and the hosts in next.config.ts (Cloudinary).
- * Links from elsewhere (bulk import, until photo upload is switched on) are shown as they are.
- */
-export const resizable = (url: string) => url.startsWith("/") || url.startsWith("https://res.cloudinary.com/");
 
 /**
  * Renders a product image into a positioned parent (the parent owns the 3:4 ratio).

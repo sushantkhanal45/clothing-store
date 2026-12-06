@@ -2,6 +2,7 @@ import Image from "next/image";
 import { InstagramIcon } from "@/components/icons/brand-icons";
 import { Reveal } from "@/components/motion/scroll-reveal";
 import { ProductArt } from "@/features/catalog/components/garment-art";
+import { resizable } from "@/lib/images";
 import type { InstagramSection } from "../../models/homepage.model";
 
 export function InstagramGallery({ section }: { section: InstagramSection }) {
@@ -33,6 +34,7 @@ export function InstagramGallery({ section }: { section: InstagramSection }) {
                   alt=""
                   fill
                   sizes="(min-width: 1024px) 16vw, 33vw"
+                  unoptimized={!resizable(post.image)}
                   className="object-cover transition-transform duration-700 group-hover:scale-105"
                 />
               ) : (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSafeLink, linkSchema, optionalLinkSchema } from "./links.js";
+import { isPhotoUrl, isSafeLink, linkSchema, optionalLinkSchema } from "./links.js";
 
 describe("links the admin can set", () => {
   it("allow pages on this shop and web links", () => {
@@ -36,5 +36,31 @@ describe("links the admin can set", () => {
     expect(linkSchema.safeParse("").success).toBe(false);
     expect(optionalLinkSchema.parse("")).toBe("");
     expect(optionalLinkSchema.safeParse(" javascript:alert(1)").success).toBe(false);
+  });
+});
+
+describe("photo links the admin can set", () => {
+  it("allow full https:// links and photos on this site", () => {
+    for (const link of [
+      "https://res.cloudinary.com/demo/image/upload/v1/hero.jpg",
+      "https://images.example.com/photo-1?w=1600",
+      "/images/campaigns/hero-desktop.jpg",
+    ]) {
+      expect(isPhotoUrl(link), link).toBe(true);
+    }
+  });
+
+  it("turn down anything else", () => {
+    for (const link of [
+      "",
+      "http://example.com/hero.jpg",
+      "example.com/hero.jpg",
+      "/campaigns/hero.jpg",
+      "/images/../hero.jpg",
+      "//example.com/hero.jpg",
+      "javascript:alert(1)",
+    ]) {
+      expect(isPhotoUrl(link), link).toBe(false);
+    }
   });
 });

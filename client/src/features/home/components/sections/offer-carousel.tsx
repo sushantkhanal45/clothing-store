@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Parallax, Reveal } from "@/components/motion/scroll-reveal";
 import { byDepartmentOrder, departmentLabel, departmentOf } from "@/features/catalog/lib/listing";
 import type { ProductSummary } from "@/features/catalog/models/product.model";
+import { resizable } from "@/lib/images";
 import { discountPercent } from "@/lib/money";
 import type { OfferCarouselSection } from "../../models/homepage.model";
 import { OfferDeals, type DealFilter } from "./offer-deals";
@@ -39,7 +40,7 @@ export function OfferCarousel({ section, products }: { section: OfferCarouselSec
     <section aria-labelledby={`${section.id}-title`} className="relative isolate my-10 overflow-hidden text-white lg:my-16">
       {/* Taller than the section so it can drift a little as the page scrolls (desktop). */}
       <Parallax amount={10} className="absolute inset-x-0 -inset-y-[8%] -z-20">
-        <Image src={section.background.url} alt="" fill sizes="100vw" className="object-cover" />
+        <Image src={section.background.url} alt="" fill sizes="100vw" unoptimized={!resizable(section.background.url)} className="object-cover" />
       </Parallax>
       {/* Light at the top so the scenery shows, darker at the bottom so names and prices stay readable. */}
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/70" />

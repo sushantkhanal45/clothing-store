@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Reveal } from "@/components/motion/scroll-reveal";
 import { ProductArt } from "@/features/catalog/components/garment-art";
-import { resizable } from "@/features/catalog/components/product-media";
+import { resizable } from "@/lib/images";
 import type { CategoryTile, CategoryTilesSection } from "../../models/homepage.model";
 import { SectionHeader } from "../section-header";
 
