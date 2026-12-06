@@ -1,6 +1,20 @@
 import { z } from "zod";
 import { EXAMPLE_JWT_SECRET, JWT_DURATION } from "../core/security/admin-token.js";
 
+/**
+ * A site's address as browsers send it in the Origin header: "https://myshop.com", with no path
+ * and no trailing slash. Null when `value` isn't a site's address.
+ */
+export function toOrigin(value: string): string | null {
+  try {
+    const url = new URL(value);
+    const addressOnly = url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password;
+    return (url.protocol === "https:" || url.protocol === "http:") && addressOnly ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /** An optional setting; an empty value counts as not set. */
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
 
@@ -12,15 +26,24 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1).optional(),
+  /**
+   * Sites whose pages may call the API from another address, separated by commas. Each is kept the
+   * way browsers send it: a trailing slash would never match, so it's dropped. An entry that isn't
+   * a site's address is left out, and the log says so at startup. (Not fatal: the shop calls the
+   * API on its own address, so this list rarely matters, and a typo here mustn't stop the API.)
+   */
   CORS_ORIGINS: z
     .string()
     .default("http://localhost:3000")
-    .transform((value) =>
-      value
-        .split(",")
-        .map((origin) => origin.trim())
-        .filter(Boolean),
-    ),
+    .transform((value) => {
+      const origins: string[] = [];
+      for (const entry of value.split(",").map((origin) => origin.trim()).filter(Boolean)) {
+        const origin = toOrigin(entry);
+        if (origin) origins.push(origin);
+        else console.error(`[env] CORS_ORIGINS: "${entry}" isn't a site's address, so it's left out. Use the full address only, such as https://myshop.com, and separate several with commas.`);
+      }
+      return origins;
+    }),
   JWT_SECRET: z.string().min(32).optional(),
   /** How long an admin stays signed in: 30s, 15m, 12h, 1d… The cookie lasts the same. */
   JWT_EXPIRES_IN: z
@@ -60,6 +83,10 @@ function loadEnv(): Env {
     if (!env.JWT_SECRET) throw new Error("JWT_SECRET is required in production");
     // Admin sign-in refuses it (core/security/admin-token.ts); this says why in the logs.
     if (EXAMPLE_JWT_SECRET.test(env.JWT_SECRET)) console.error("[env] JWT_SECRET is still the example from .env.example: admin sign-in stays off until it's changed.");
+    // Password reset emails link to SITE_URL, or else to the first of CORS_ORIGINS.
+    if (env.SMTP_HOST && !env.SITE_URL && new URL(env.CORS_ORIGINS[0] ?? "http://localhost").hostname === "localhost") {
+      console.error("[env] SITE_URL isn't set, so links in password reset emails would point to localhost. Set SITE_URL to the shop's address.");
+    }
   }
   return env;
 }

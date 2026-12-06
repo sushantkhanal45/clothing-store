@@ -3,7 +3,7 @@
 Express API in `server/`, base path `/api/v1`. One API serves one client store.
 
 The storefront calls it in two ways:
-- **Server side:** directly at `API_URL` (default `http://localhost:4000`).
+- **Server side:** directly at `API_URL` (default `http://localhost:4000`). It's the address only, such as `https://myshop.vercel.app`; a trailing slash is dropped. `client/next.config.ts` checks it first (`client/src/lib/api-url.ts`): if it's mistyped, or not set on Vercel, `next build` and `next dev` stop with what to fix, and on Vercel the last good deployment stays live.
 - **From the browser:** at `/api/v1/...` on the storefront's own address. `client/next.config.ts` forwards these requests to the API, so the browser never talks to the API host directly.
 
 Request and response types come from `shared/` (`@clothing-store/shared`), the same package the storefront uses.
@@ -27,8 +27,8 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/health` | Server and database status |
-| GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`) of the catalogue the shop shows, newest first: the demo products while the demo switch is on, otherwise the store's own, never both (see [Admin settings](#admin-settings)). Drafts and archived products are never returned. Response: `{ products: ProductSummary[] }` |
+| GET | `/health` | Server and database status, for uptime monitors. It pings MongoDB (reconnecting first if needed) and answers `200` when MongoDB answers, `503` when it doesn't within 5 seconds. Never cached. |
+| GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`) of the catalogue the shop shows, newest first: the demo products while the demo switch is on, otherwise the store's own, never both (see [Admin settings](#admin-settings)). Drafts and archived products are never returned. A variant's `stock` is exact up to 10 and reads 10 above that (`PUBLIC_STOCK_LIMIT`, the most one order line may hold), so the store's real counts stay private; the admin endpoints give them exactly. Response: `{ products: ProductSummary[] }` |
 | GET | `/products/:slug` | One product that `GET /products` would return, or 404. Response: `{ product: ProductSummary }` |
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], announcements: CustomAnnouncement[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts`. `announcements` are the announcement bar's own messages in order, turned-off ones included (`enabled: false`); see [Admin settings](#admin-settings). |
 | GET | `/collections` | The collections the shop shows (New Arrivals, Sale…): the visible ones in order, or the starting list (see [Admin collections](#admin-collections)). Response: `{ collections: Collection[] }`. Each has a `source` saying which products are in it; the shop works that out from `/products`. |
@@ -55,11 +55,12 @@ The admin endpoints below are for signed-in admins only (`POST /admin/auth/login
 - Tokens signed up to a minute "in the future" are accepted, for servers whose clocks are slightly apart.
 - 10 wrong passwords per 15 minutes from one IP, then `429 TOO_MANY_REQUESTS` until the 15 minutes are up. Successful sign-ins don't count, so an admin signing in on several devices is never locked out.
 - A wrong email, a disabled account and a wrong password all get the same `401`, and take about as long: the password is always checked, against a stand-in when there's no account. So neither the answer nor its timing shows which emails belong to admins.
-- `POST /admin/auth/logout` clears the cookie; `GET /admin/auth/me` returns the signed-in admin.
+- `POST /admin/auth/logout` ends this sign-in on the server and clears the cookie. Each sign-in has its own id (`sid` in the token); signing out records it in `ended_sessions` until the sign-in would have run out, so a copy of the cookie gets `401` ("You signed out. Please sign in again.") while the admin's other sign-ins carry on. If the record can't be saved, the cookie is still cleared and the server log says so. Sign-ins made before this was added have no id: signing out only clears their cookie, and they run out within a day.
+- `GET /admin/auth/me` returns the signed-in admin.
 
 **Forgotten password** (the **Forgot your password?** link on the sign-in page):
-- `POST /admin/auth/forgot-password`, body `{ email }`: if the email belongs to an active admin, it emails them a link to `/admin/reset-password#token=…`. The answer is always the same `200`, so the form doesn't reveal who is an admin.
-- **The link:** works once, for 30 minutes (`PASSWORD_RESET_MINUTES`). Asking again replaces it, and each admin gets at most one email a minute. The token is in the link's `#` part, which browsers never send to a server. The database keeps only its SHA-256.
+- `POST /admin/auth/forgot-password`, body `{ email }`: if the email belongs to an active admin, it emails them a link to `/admin/reset-password#token=…`. The answer is always the same `200`, and it goes out before the email is even looked up: looking up, saving the link and sending the email happen after it (kept running on Vercel with `waitUntil`). So neither the answer nor its timing shows who is an admin. A failed email is only logged.
+- **The link:** works once, for 30 minutes (`PASSWORD_RESET_MINUTES`). Asking again replaces it, and each admin gets at most one email a minute, even when asked several times at the same moment (checked and saved in one step). The token is in the link's `#` part, which browsers never send to a server. The database keeps only its SHA-256.
 - `POST /admin/auth/reset-password`, body `{ token, newPassword }` (12 to 128 characters): sets the password, signs this browser in (the session cookie, as for signing in) and every other device out. A wrong, used or expired link gets `400 RESET_LINK_INVALID`.
 - **Limits per IP:** 5 reset emails per 15 minutes, and 10 failed resets per 15 minutes.
 - **Email:** sent over SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` in `server/.env`; see `server/.env.example`). Links use `SITE_URL`, or the first of `CORS_ORIGINS`. Without SMTP, development prints the email in the server log. Production answers `501 MAIL_NOT_SET_UP` to every request, so the sign-in page can say to ask the developer.
@@ -445,7 +446,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 ## Tests
 
 `npm test --workspace server` runs the API tests (Vitest + Supertest) against an in-memory MongoDB replica set. The tests cover:
-- the product endpoints;
+- the product endpoints, and the stock they show (exact up to 10; exact for the admin; orders of 10 still accepted);
 - order totals and order numbers;
 - repeated submits, including identical ones at the same moment, and a checkout key reused for a different order;
 - out-of-stock and changed-price refusals;
@@ -453,7 +454,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - delivery zones;
 - two shoppers buying the last item at the same moment;
 - admin orders (moving forward and skipping ahead, cancelling that puts stock back exactly once, and still cancels when an item's product or size is gone, naming it in the history) and orders entered in the admin (delivery charge, discount, note, ways to pay, repeated requests);
-- signing in (only wrong passwords count toward the limit, the cookie's lifetime and path, the old `/api/v1` copy cleared, the example secret refused in production, a minute's clock allowance), forgotten passwords (the same answer for anyone, one email a minute, links that work once, links cancelled by a password change) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
+- signing in (only wrong passwords count toward the limit, the cookie's lifetime and path, the old `/api/v1` copy cleared, the example secret refused in production, a minute's clock allowance), signing out (a copy of the cookie refused, other sign-ins kept, the record kept until the sign-in runs out, older and made-up cookies, a record that can't be saved), forgotten passwords (the same answer for anyone, answered before the lookup, one email a minute even when asked at once, links that work once, links cancelled by a password change) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin customers (one per phone, latest name and delivery area, cancelled orders, search, sorting, paging) and the products' Running low filter;
 - orders placed before 7 Dec 2026, with the address in parts and eSewa or Khalti: shown with one address, the area from the district and online payment, and their status still changes;
@@ -465,4 +466,5 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - admin collections (the starting list, adding, hand-picked order, editing, hiding, deleting, reordering) and the bulk import and export (dry runs, saving, large files, colour photos, exports that read back, 30 products with one name saved together with slugs in file order);
 - the homepage API (nothing saved at first, the admin's name kept out of the public answer, admins only, saving, refusing repeated section IDs, links that would run code and photo focus values that would add other CSS, keeping the saved homepage after a refused one);
 - the database connection (a dropped connection is picked up again by the next request, instead of a `503`; a plain `503` message in production) and its indexes (built at start, one that can't be built logged without stopping the others);
-- the API docs (Swagger lists exactly the endpoints that exist).
+- the API docs (Swagger lists exactly the endpoints that exist);
+- the settings check (`CORS_ORIGINS` entries kept the way browsers send them, and ones that aren't a site's address left out).

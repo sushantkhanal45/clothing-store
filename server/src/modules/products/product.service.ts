@@ -2,7 +2,7 @@ import type { ProductSummary } from "@clothing-store/shared";
 import { AppError } from "../../core/errors/app-error.js";
 import { departmentNames } from "../categories/category.service.js";
 import { publicProductFilter } from "../settings/settings.service.js";
-import { toProductSummary } from "./product.mapper.js";
+import { toPublicProduct } from "./product.mapper.js";
 import { Product, type ProductRecord } from "./product.model.js";
 
 /**
@@ -15,7 +15,7 @@ export async function listPublicProducts(): Promise<ProductSummary[]> {
     publicProductFilter().then((filter) => Product.find(filter).sort({ publishedAt: -1, _id: 1 }).lean<ProductRecord[]>()),
     departmentNames(),
   ]);
-  return records.map((record) => toProductSummary(record, departments));
+  return records.map((record) => toPublicProduct(record, departments));
 }
 
 export async function getPublicProduct(slug: string): Promise<ProductSummary> {
@@ -24,5 +24,5 @@ export async function getPublicProduct(slug: string): Promise<ProductSummary> {
     departmentNames(),
   ]);
   if (!record) throw AppError.notFound("Product not found");
-  return toProductSummary(record, departments);
+  return toPublicProduct(record, departments);
 }

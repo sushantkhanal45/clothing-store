@@ -1,5 +1,5 @@
 import request from "supertest";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTestDatabase } from "./setup-db.js";
 
 // Admin sessions are signed with JWT_SECRET; set one before the app loads.
@@ -9,6 +9,8 @@ const { createApp } = await import("../src/app.js");
 const { Admin } = await import("../src/modules/admins/admin.model.js");
 const { hashPassword } = await import("../src/core/security/password.js");
 const { testOutbox } = await import("../src/core/mail/mailer.js");
+const { adminRepository } = await import("../src/modules/admins/admin.repository.js");
+const { resetRequestsSettled } = await import("../src/modules/auth/auth.service.js");
 
 useTestDatabase();
 const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
@@ -28,7 +30,13 @@ beforeEach(async () => {
   await Admin.create({ name: "Store Owner", email, passwordHash, status: "ACTIVE" });
 });
 
-const forgot = (address: string) => request(app).post("/api/v1/admin/auth/forgot-password").send({ email: address });
+const askForLink = (address: string) => request(app).post("/api/v1/admin/auth/forgot-password").send({ email: address });
+/** "Forgot password", then waits for what happens after the answer (looking up, the email). */
+async function forgot(address: string) {
+  const res = await askForLink(address);
+  await resetRequestsSettled();
+  return res;
+}
 const reset = (token: string, newPassword = NEW_PASSWORD) =>
   request(app).post("/api/v1/admin/auth/reset-password").send({ token, newPassword });
 const signIn = (password: string) => request(app).post("/api/v1/admin/auth/login").send({ email, password });
@@ -68,6 +76,33 @@ describe("admin: forgotten password", () => {
 
     await Admin.updateOne({ email }, { status: "DISABLED", passwordReset: null });
     expect((await forgot(email)).status).toBe(200);
+    expect(testOutbox).toHaveLength(1);
+  });
+
+  it("answers before looking the email up, so an admin's email takes no longer than anyone else's", async () => {
+    let finishLookUp!: () => void;
+    const held = new Promise<void>((resolve) => (finishLookUp = resolve));
+    const lookUp = adminRepository.findByEmailForReset.bind(adminRepository);
+    const lookUps = vi.spyOn(adminRepository, "findByEmailForReset").mockImplementation(async (address) => {
+      await held;
+      return lookUp(address);
+    });
+
+    const res = await askForLink(email);
+    expect(res.status).toBe(200);
+    expect(lookUps).toHaveBeenCalledWith(email);
+    expect(testOutbox).toHaveLength(0);
+
+    finishLookUp();
+    await resetRequestsSettled();
+    expect(testOutbox).toHaveLength(1);
+    lookUps.mockRestore();
+  });
+
+  it("sends one email when asked twice at the same moment", async () => {
+    const answers = await Promise.all([askForLink(email), askForLink(email), askForLink(email)]);
+    expect(answers.map((res) => res.status)).toEqual([200, 200, 200]);
+    await resetRequestsSettled();
     expect(testOutbox).toHaveLength(1);
   });
 

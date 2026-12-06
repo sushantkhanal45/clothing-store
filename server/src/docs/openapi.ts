@@ -137,10 +137,16 @@ export function buildOpenApiDocument() {
         get: {
           tags: ["Health"],
           summary: "Server and database status",
+          description:
+            "For uptime monitors such as UptimeRobot. The API pings MongoDB (reconnecting first if the connection dropped while it sat idle) and waits up to 5 seconds for an answer, so a monitor only needs the status code. Never cached.",
           responses: {
             "200": {
-              description: "The API is running.",
+              description: "The API is running and MongoDB answers.",
               content: json(ref("Health"), { status: "ok", database: "connected", timestamp: "2026-12-02T08:00:00.000Z" }),
+            },
+            "503": {
+              description: "The API is running, but MongoDB didn't answer within 5 seconds.",
+              content: json(ref("Health"), { status: "error", database: "disconnected", timestamp: "2026-12-02T08:00:00.000Z" }),
             },
           },
         },
@@ -152,7 +158,8 @@ export function buildOpenApiDocument() {
           summary: "List published products",
           description:
             "Products with availability ACTIVE, OUT_OF_STOCK or COMING_SOON, newest first. Drafts and archived products are never returned. " +
-            "The shop shows one catalogue, never both: the demo products (source DEMO) while the demo switch in the settings is on, otherwise the store's own. With the switch on but no published demo products, it shows the store's own.",
+            "The shop shows one catalogue, never both: the demo products (source DEMO) while the demo switch in the settings is on, otherwise the store's own. With the switch on but no published demo products, it shows the store's own. " +
+            "A variant's `stock` is exact up to 10 and reads 10 above that (the most one order line may hold), so the store's real counts stay private; the admin endpoints give them exactly.",
           responses: {
             "200": { description: "The catalogue.", content: json({ type: "object", properties: { products: { type: "array", items: ref("Product") } } }) },
             "503": errorResponse("The database isn't connected.", { code: "DATABASE_UNAVAILABLE", message: "The API is running but isn't connected to the database yet." }),
@@ -404,7 +411,8 @@ export function buildOpenApiDocument() {
         post: {
           tags: ["Admin auth"],
           summary: "Sign out",
-          description: "Clears the session cookie. Works whether or not you're signed in.",
+          description:
+            "Ends this sign-in on the server, so a copy of its cookie stops working too (`401` \"You signed out\"), and clears the cookie. The admin's other sign-ins carry on. Works whether or not you're signed in.",
           responses: { "200": { description: "Signed out.", content: json({ type: "object", properties: { message: { type: "string" } } }, { message: "Logout successful" }) } },
         },
       },
@@ -450,7 +458,7 @@ export function buildOpenApiDocument() {
           tags: ["Admin auth"],
           summary: "Email a link to choose a new password",
           description: [
-            "If the email belongs to an active admin, emails them a link to `/admin/reset-password#token=…`. The answer is the same either way, so it doesn't reveal who is an admin.",
+            "If the email belongs to an active admin, emails them a link to `/admin/reset-password#token=…`. The answer is the same either way, and goes out before the email is looked up (the email is sent after it), so neither the answer nor its timing reveals who is an admin.",
             "",
             `- The link works once, for ${PASSWORD_RESET_MINUTES} minutes. Asking again replaces it; each admin gets at most one email a minute.`,
             "- Emails go out over SMTP (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`). Without them, development prints the email in the server log and production answers `501`.",
@@ -1088,7 +1096,7 @@ export function buildOpenApiDocument() {
         Health: {
           type: "object",
           properties: {
-            status: { type: "string", enum: ["ok"] },
+            status: { type: "string", enum: ["ok", "error"] },
             database: { type: "string", enum: ["connected", "disconnected"] },
             timestamp: { type: "string", format: "date-time" },
           },

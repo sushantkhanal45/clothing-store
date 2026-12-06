@@ -1,4 +1,4 @@
-import { departmentSlugOf, type ProductImage, type ProductSummary } from "@clothing-store/shared";
+import { departmentSlugOf, MAX_LINE_QUANTITY, type ProductImage, type ProductSummary } from "@clothing-store/shared";
 import type { ProductRecord } from "./product.model.js";
 
 /**
@@ -44,6 +44,21 @@ export function toProductSummary(record: ProductRecord, departments?: Map<string
     details: [...record.details],
     createdAt: (record.publishedAt ?? record.createdAt).toISOString(),
   };
+}
+
+/**
+ * The most stock the shop is told about for a size and colour: what one order line may hold, so
+ * the shop can still offer every quantity a shopper may choose. Above it, the shop only needs to
+ * know there's enough; the exact count is the store's business, not its competitors'. Low counts
+ * ("Only 2 left") stay exact.
+ */
+export const PUBLIC_STOCK_LIMIT = MAX_LINE_QUANTITY;
+
+/** The product as shoppers get it (GET /products): stock above PUBLIC_STOCK_LIMIT reads as that limit. The admin gets toProductSummary. */
+export function toPublicProduct(record: ProductRecord, departments?: Map<string, string>): ProductSummary {
+  const product = toProductSummary(record, departments);
+  for (const variant of product.variants) variant.stock = Math.min(variant.stock, PUBLIC_STOCK_LIMIT);
+  return product;
 }
 
 /** Drops null/undefined fields and empty nested objects (Mongo returns `art: {}` when unset). */

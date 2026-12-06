@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
+import { apiUrlFrom } from "./src/lib/api-url";
 
 const isDev = process.env.NODE_ENV === "development";
+
+/** Checked here, before anything is built: a missing or mistyped API_URL stops the build with the reason. */
+const API_URL = apiUrlFrom(process.env);
 
 /**
  * What the shop's and the admin's pages may load (the API sends its own headers). Scripts and
@@ -51,7 +55,7 @@ const nextConfig: NextConfig = {
   },
   // Browsers call /api/v1/... on this site; Next.js forwards it to the Express API (no CORS, API host stays private).
   async rewrites() {
-    return [{ source: "/api/v1/:path*", destination: `${process.env.API_URL ?? "http://localhost:4000"}/api/v1/:path*` }];
+    return [{ source: "/api/v1/:path*", destination: `${API_URL}/api/v1/:path*` }];
   },
   images: {
     // Photos are resized by the service that stores them, not by Next's resizer: on Vercel, where the

@@ -1,13 +1,13 @@
 # System hardening: what was done and what's left
 
-Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), `80c5f40` (Load more, one page at a time, merged in pull request #37), `204cbfa` (less JavaScript on phones, section 2, merged in pull request #38), then Vercel keeping the API's public answers (`d84596d`, section 4, merged in pull request #39), and at most 3 website orders a day per mobile number (`0fccd53`, section 4).
+Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), `80c5f40` (Load more, one page at a time, merged in pull request #37), `204cbfa` (less JavaScript on phones, section 2, merged in pull request #38), then Vercel keeping the API's public answers (`d84596d`, section 4, merged in pull request #39), and at most 3 website orders a day per mobile number (`0fccd53`, section 4), then four smaller security fixes (`dac1f0d`, section 3).
 
 This covers the pass you asked for: smoothness, lazy loading, security, rate limiting and traffic, plus compressed photos. Each part says what changed and why. At the end is the list of what's still left.
 
 ## In short
 
 - **Photos:** the shop's own 40 photos are 46% smaller (6.2 MB down to 3.3 MB), with the same size in pixels. Photos from Unsplash (the 523 products you'll import) and Cloudinary now come in the right size for each screen, so phones download much less and big screens stay sharp.
-- **Security:** every page now sends security headers. The admin can't sign in with the example secret on the live site. The shop's cache can't be emptied over and over by strangers. A few small leaks are closed.
+- **Security:** every page now sends security headers. The admin can't sign in with the example secret on the live site. The shop's cache can't be emptied over and over by strangers. A few small leaks are closed. Later: signing out ends that sign-in everywhere, "Forgot password" no longer hints at which emails are admins, stock counts above 10 are private, and a mistyped API address stops the build with the reason.
 - **Traffic:** "Load more" now fetches only the next 24 products (about 15 KB), instead of redrawing the whole list each time (4 MB by the tenth time), so shoppers can go through every product. One link can no longer make the server draw the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress. Vercel's network now keeps the API's public answers for a minute, so most of the shop's requests never wake the API or the database; any change saved in the admin clears them at once. A mobile number can place at most 3 website orders in 24 hours, so fake cash-on-delivery orders can't pile up from one number.
 - **Database:** the live API now builds the database indexes itself. Before, only a developer's computer did. Orders and product lists make fewer trips to the database.
 - **Less JavaScript:** a shop page now starts with about a third less JavaScript (the shop and product pages: about 1,000 KB down to about 630 KB). The form-checking code loads only on the checkout, smooth scrolling's code only on computers with a mouse or trackpad, and the animation code just after the page is up. Every animation looks the same.
@@ -127,6 +127,16 @@ The `X-Powered-By: Next.js` header is gone too, so the site doesn't advertise wh
 - **The admin's sign-in cookie now covers the whole site** (it was limited to `/api/v1`). That's what lets the shop's server recognise your cache refreshes. The old cookie is cleared when you sign in.
 - **Personal details:** two home IP addresses were removed from the 1 December progress log.
 
+### Four smaller fixes, later the same day
+
+- **Signing out ends that sign-in everywhere.** It used to clear the cookie in that browser only, so a copy of it (taken from a shared computer, say) kept working for up to a day. Now each sign-in has its own id, and signing out records it, so the API refuses that sign-in from anywhere. Your other sign-ins (your phone, say) carry on; changing the password still ends them all. The record is deleted by the database once the sign-in would have run out anyway. Sign-ins made before this was added run out within a day, as before.
+- **"Forgot password" takes the same time for every email.** It answered a little slower for an admin's email, since it saved the link and sent the email first, which hinted at which emails are admins. Now it answers before looking the email up, and does the rest just after (Vercel keeps it running until the email is sent). Asking twice at the same moment still sends one email.
+- **Stock counts above 10 are private.** The shop was told the exact count of every size and colour, so anyone could read your stock. Now it's told the exact count up to 10, and "10" above that. Nothing changes for shoppers: 10 is the most one order line can hold, and "Only 2 left" still shows. The admin still sees the real counts.
+- **Mistyped addresses in the settings fail clearly.**
+  - The shop's `API_URL` is checked before the build. If it's missing on Vercel, isn't a web address, or ends in `/api/v1`, the build stops and says what to fix, and the last good deployment stays live. Before, the build went on and every page failed with "Couldn't reach the API".
+  - The API's `CORS_ORIGINS`: a trailing slash is dropped (with it, the entry never matched), and an entry that isn't a site's address is left out with a message in the log. It doesn't stop the API, since the shop calls the API on its own address and rarely needs this list.
+  - If email is set up but `SITE_URL` isn't, the log says the reset links would point to localhost.
+
 ## 4. Traffic and rate limiting
 
 **Already in place before this pass:**
@@ -194,7 +204,7 @@ The product list sends every detail of each product, and the question was whethe
 
 ## How it was checked
 
-- **Tests:** server 149, shop 59, shared 54, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, each security fix above, Load more's `/shop/more`, the shared files the shop's pages load in the browser, Vercel's copies of the public answers, and the limit per mobile number. Type checks and lint are clean.
+- **Tests:** server 149, shop 59, shared 54, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, each security fix above, Load more's `/shop/more`, the shared files the shop's pages load in the browser, Vercel's copies of the public answers, and the limit per mobile number, signing out, "Forgot password" answering before its lookup, the stock shoppers see, and the settings checks. Type checks and lint are clean.
 - **A production build, run locally:**
   - Chrome loaded 8 pages (home, shop, a product, wishlist, cart, about, order tracking, a category) with no content blocked by the new security rules.
   - All the headers were present, and photos came in the expected sizes.
@@ -221,13 +231,10 @@ The product list sends every detail of each product, and the question was whethe
    - Make the cart and wishlist redraw less.
    - Lighten the frosted-glass (blur) effect, which is heavy for cheap phones.
    - The home page still starts with GSAP (111 KB) for its hero slideshow. It could load just after the first slide shows, if the home page feels slow on cheap phones.
-3. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
-4. **Smaller security items:**
-   - Signing out clears the cookie in that browser only. A stolen sign-in would keep working until it expires (1 day). Changing the password ends every sign-in.
-   - "Forgot password" answers a little slower for real admin emails than for others, which hints at which emails are admins.
-   - Exact stock counts are public. Showing "only a few left" would keep them private.
-   - Check `API_URL` and the hosting settings when the server starts, so a typo fails clearly.
-   - If you add outside scripts later (analytics, chat, eSewa or Khalti widgets), the security headers must be updated to allow them, or browsers will block them.
+3. **Monitoring.**
+   - **Is the site up:** `/api/v1/health` now asks the database itself and answers `503` when it doesn't answer, so an uptime check only needs the status. UptimeRobot (free) can open it and the home page every 5 minutes and email you when either fails. Ready for later: it needs only your account, no more code.
+   - **What broke:** nothing tells you yet when a page or the API fails for one shopper while the site is up. Error tracking (Sentry has a free plan) would; put off for now.
+4. **Outside scripts:** if you add any later (analytics, chat, eSewa or Khalti widgets), the security headers must be updated to allow them, or browsers will block them.
 5. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
 
 ### Photo upload from the admin (your request)
