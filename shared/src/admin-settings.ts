@@ -27,7 +27,7 @@ export const deliverySettingsSchema = z.object({
  * At least one; saved once each, in the order of PAYMENT_METHOD_VALUES.
  */
 export const paymentMethodsSchema = z
-  .array(z.enum(PAYMENT_METHOD_VALUES, { error: "Choose cash on delivery, eSewa or Khalti" }))
+  .array(z.enum(PAYMENT_METHOD_VALUES, { error: "Choose cash on delivery or online payment" }))
   .min(1, "Keep at least one way to pay")
   .transform((methods) => PAYMENT_METHOD_VALUES.filter((method) => methods.includes(method)));
 

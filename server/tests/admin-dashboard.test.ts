@@ -71,7 +71,7 @@ function storedOrder(at: string, phone: string, lines: Line[], status = "PENDING
     orderNumber: `CS-261203-${String(sequence).padStart(4, "0")}`,
     idempotencyKey: randomUUID(),
     status,
-    customer: { fullName: `Customer ${phone.slice(-2)}`, phone, province: "Bagmati", district: "Kathmandu", municipality: "Kathmandu", ward: 1, tole: "Thamel" },
+    customer: { fullName: `Customer ${phone.slice(-2)}`, phone, zone: "INSIDE_VALLEY", address: "Thamel, Kathmandu-26" },
     paymentMethod: "cod",
     items: lines.map(({ item, quantity, price }) => ({
       product: new mongoose.Types.ObjectId(item.id),
@@ -121,7 +121,7 @@ describe("admin dashboard API", () => {
       .post("/api/v1/orders")
       .set("Idempotency-Key", randomUUID())
       .send({
-        customer: { fullName: "Sita Sharma", phone: "9841234567", province: "Bagmati", district: "Kathmandu", municipality: "Kathmandu Metropolitan City", ward: 3, tole: "Thamel Marg", paymentMethod: "cod" },
+        customer: { fullName: "Sita Sharma", phone: "9841234567", zone: "INSIDE_VALLEY", address: "Thamel Marg, Kathmandu-26", paymentMethod: "cod" },
         items: [{ productId: shirt.id, variantId: shirt.variantId, quantity: 2, unitPrice: 1000 }],
       });
     expect(placed.status).toBe(201);
@@ -130,7 +130,7 @@ describe("admin dashboard API", () => {
     expect(body.days.at(-1)).toEqual({ date: body.today, sales: placed.body.order.total, orders: 1 });
     expect(body.totals).toEqual({ sales: placed.body.order.total, orders: 1, averageOrder: placed.body.order.total, newCustomers: 1 });
     expect(body.waiting.PENDING).toBe(1);
-    expect(body.recentOrders[0]).toMatchObject({ orderNumber: placed.body.order.orderNumber, customerName: "Sita Sharma", itemCount: 2 });
+    expect(body.recentOrders[0]).toMatchObject({ orderNumber: placed.body.order.orderNumber, customerName: "Sita Sharma", zone: "INSIDE_VALLEY", itemCount: 2 });
     expect(body.topProducts[0]).toMatchObject({ id: shirt.id, name: "Linen Shirt", unitsSold: 2, sales: 2000 });
   });
 });

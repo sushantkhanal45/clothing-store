@@ -18,14 +18,11 @@ useTestDatabase();
 const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
 const PASSWORD = "correct horse battery staple";
 
-const customer = (district: string, paymentMethod = "cod") => ({
+const customer = (zone: string, paymentMethod = "cod") => ({
   fullName: "Sita Sharma",
   phone: "9841234567",
-  province: district === "Kaski" ? "Gandaki" : "Bagmati",
-  district,
-  municipality: "Metropolitan City",
-  ward: 3,
-  tole: "Main Road",
+  zone,
+  address: "Main Road, Metropolitan City-3",
   paymentMethod,
 });
 
@@ -68,12 +65,12 @@ async function signedIn() {
 }
 
 /** Places an order for `quantity` shirts at Rs. 1,000 each. */
-const order = (body: { district: string; quantity?: number; paymentMethod?: string; deliveryFee?: number }) =>
+const order = (body: { zone: string; quantity?: number; paymentMethod?: string; deliveryFee?: number }) =>
   request(app)
     .post("/api/v1/orders")
     .set("Idempotency-Key", randomUUID())
     .send({
-      customer: customer(body.district, body.paymentMethod),
+      customer: customer(body.zone, body.paymentMethod),
       items: [{ ...shirt, quantity: body.quantity ?? 1, unitPrice: 1000 }],
       ...(body.deliveryFee === undefined ? {} : { deliveryFee: body.deliveryFee }),
     });
@@ -83,9 +80,9 @@ const stockLeft = async () => (await Product.findById(shirt.productId).lean())!.
 describe("settings: delivery charges", () => {
   it("uses the starting fees and every way to pay until the owner saves their own", async () => {
     const shop = await request(app).get("/api/v1/store");
-    expect(shop.body).toEqual({ store: null, delivery: storeSettings.delivery, paymentMethods: ["cod", "esewa", "khalti"], announcements: [], categories: DEFAULT_CATEGORIES });
+    expect(shop.body).toEqual({ store: null, delivery: storeSettings.delivery, paymentMethods: ["cod", "online"], announcements: [], categories: DEFAULT_CATEGORIES });
     const admin = (await (await signedIn()).get("/api/v1/admin/settings")).body.settings;
-    expect(admin).toMatchObject({ delivery: storeSettings.delivery, paymentMethods: ["cod", "esewa", "khalti"] });
+    expect(admin).toMatchObject({ delivery: storeSettings.delivery, paymentMethods: ["cod", "online"] });
   });
 
   it("saves new fees, shows them to the shop and charges them on orders", async () => {
@@ -95,19 +92,19 @@ describe("settings: delivery charges", () => {
     expect(saved.body.settings).toMatchObject({ delivery, updatedBy: "Store Owner" });
     expect((await request(app).get("/api/v1/store")).body.delivery).toEqual(delivery);
 
-    const valley = await order({ district: "Lalitpur", deliveryFee: 150 });
+    const valley = await order({ zone: "INSIDE_VALLEY", deliveryFee: 150 });
     expect(valley.status).toBe(201);
     expect(valley.body.order).toMatchObject({ subtotal: 1000, deliveryFee: 150, total: 1150 });
-    expect((await order({ district: "Kaski", deliveryFee: 250 })).body.order).toMatchObject({ deliveryFee: 250, total: 1250 });
+    expect((await order({ zone: "OUTSIDE_VALLEY", deliveryFee: 250 })).body.order).toMatchObject({ deliveryFee: 250, total: 1250 });
     // Rs. 5,000 reaches the new free-delivery amount.
-    expect((await order({ district: "Kathmandu", quantity: 5, deliveryFee: 0 })).body.order).toMatchObject({ deliveryFee: 0, total: 5000 });
+    expect((await order({ zone: "INSIDE_VALLEY", quantity: 5, deliveryFee: 0 })).body.order).toMatchObject({ deliveryFee: 0, total: 5000 });
   });
 
   it("can stop offering free delivery", async () => {
     const agent = await signedIn();
     await agent.patch("/api/v1/admin/settings").send({ delivery: { ...delivery, freeInsideValleyOver: null } });
     expect((await request(app).get("/api/v1/store")).body.delivery.freeInsideValleyOver).toBeNull();
-    const big = await order({ district: "Kathmandu", quantity: 6, deliveryFee: 150 });
+    const big = await order({ zone: "INSIDE_VALLEY", quantity: 6, deliveryFee: 150 });
     expect(big.body.order).toMatchObject({ subtotal: 6000, deliveryFee: 150, total: 6150 });
   });
 
@@ -116,33 +113,49 @@ describe("settings: delivery charges", () => {
     await agent.patch("/api/v1/admin/settings").send({ delivery });
 
     // The shopper's checkout still showed the old Rs. 100.
-    const stale = await order({ district: "Bhaktapur", deliveryFee: 100 });
+    const stale = await order({ zone: "INSIDE_VALLEY", deliveryFee: 100 });
     expect(stale.status).toBe(409);
     expect(stale.body.error).toMatchObject({ code: "DELIVERY_CHANGED", details: { deliveryFee: 150 } });
     expect(await Order.countDocuments()).toBe(0);
     expect(await stockLeft()).toBe(10);
 
-    expect((await order({ district: "Bhaktapur", deliveryFee: 150 })).status).toBe(201);
+    expect((await order({ zone: "INSIDE_VALLEY", deliveryFee: 150 })).status).toBe(201);
     // Older checkout pages that don't send a charge are still charged the current one.
-    expect((await order({ district: "Bhaktapur" })).body.order.deliveryFee).toBe(150);
+    expect((await order({ zone: "INSIDE_VALLEY" })).body.order.deliveryFee).toBe(150);
   });
 });
 
 describe("settings: ways to pay", () => {
   it("turns ways to pay off, and refuses orders paid a way that's off", async () => {
     const agent = await signedIn();
-    const saved = await agent.patch("/api/v1/admin/settings").send({ paymentMethods: ["khalti", "cod", "khalti"] });
-    expect(saved.status).toBe(200);
+    const both = await agent.patch("/api/v1/admin/settings").send({ paymentMethods: ["online", "cod", "online"] });
+    expect(both.status).toBe(200);
     // Once each, in the shop's order.
-    expect(saved.body.settings.paymentMethods).toEqual(["cod", "khalti"]);
-    expect((await request(app).get("/api/v1/store")).body.paymentMethods).toEqual(["cod", "khalti"]);
+    expect(both.body.settings.paymentMethods).toEqual(["cod", "online"]);
 
-    const esewa = await order({ district: "Kathmandu", paymentMethod: "esewa", deliveryFee: 100 });
-    expect(esewa.status).toBe(409);
-    expect(esewa.body.error).toMatchObject({ code: "PAYMENT_UNAVAILABLE", details: { paymentMethods: ["cod", "khalti"] } });
+    expect((await agent.patch("/api/v1/admin/settings").send({ paymentMethods: ["online"] })).body.settings.paymentMethods).toEqual(["online"]);
+    expect((await request(app).get("/api/v1/store")).body.paymentMethods).toEqual(["online"]);
+
+    const cash = await order({ zone: "INSIDE_VALLEY", paymentMethod: "cod", deliveryFee: 100 });
+    expect(cash.status).toBe(409);
+    expect(cash.body.error).toMatchObject({ code: "PAYMENT_UNAVAILABLE", details: { paymentMethods: ["online"] } });
     expect(await stockLeft()).toBe(10);
 
-    expect((await order({ district: "Kathmandu", paymentMethod: "khalti", deliveryFee: 100 })).status).toBe(201);
+    expect((await order({ zone: "INSIDE_VALLEY", paymentMethod: "online", deliveryFee: 100 })).status).toBe(201);
+  });
+
+  it("reads ways to pay saved before 7 Dec 2026: eSewa and Khalti are online payment", async () => {
+    await StoreSetting.collection.insertOne({ _id: "store" as never, paymentMethods: ["cod", "esewa", "khalti"] });
+    expect((await request(app).get("/api/v1/store")).body.paymentMethods).toEqual(["cod", "online"]);
+
+    await StoreSetting.collection.updateOne({ _id: "store" as never }, { $set: { paymentMethods: ["khalti"] } });
+    expect((await request(app).get("/api/v1/store")).body.paymentMethods).toEqual(["online"]);
+    expect((await order({ zone: "INSIDE_VALLEY", paymentMethod: "online", deliveryFee: 100 })).status).toBe(201);
+
+    // They can't be chosen any more.
+    const agent = await signedIn();
+    expect((await agent.patch("/api/v1/admin/settings").send({ paymentMethods: ["esewa"] })).status).toBe(400);
+    expect((await order({ zone: "INSIDE_VALLEY", paymentMethod: "esewa", deliveryFee: 100 })).status).toBe(400);
   });
 
   it("keeps the fees and ways to pay apart from the other settings", async () => {
@@ -166,7 +179,7 @@ describe("settings: ways to pay", () => {
     expect((await agent.patch("/api/v1/admin/settings").send({ paymentMethods: ["paypal"] })).status).toBe(400);
     expect((await agent.patch("/api/v1/admin/settings").send({ delivery: { ...delivery, insideValleyFee: "150" } })).status).toBe(400);
 
-    expect((await request(app).get("/api/v1/store")).body).toMatchObject({ delivery: storeSettings.delivery, paymentMethods: ["cod", "esewa", "khalti"] });
+    expect((await request(app).get("/api/v1/store")).body).toMatchObject({ delivery: storeSettings.delivery, paymentMethods: ["cod", "online"] });
     expect((await request(app).patch("/api/v1/admin/settings").send({ delivery })).status).toBe(401);
   });
 });

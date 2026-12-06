@@ -9,7 +9,7 @@ import { Card, EmptyState, PageHeader, StatusPill, rs } from "@/components/admin
 import { Button } from "@/components/ui/button";
 import { ADMIN_ROUTES } from "@/constants/routes";
 import { cn } from "@/lib/cn";
-import { customerWhatsApp } from "../lib/order-display";
+import { customerWhatsApp, zoneLabel } from "../lib/order-display";
 import { AdminApiError } from "../services/admin-api";
 import { listCustomers } from "../services/admin-customers";
 
@@ -170,7 +170,7 @@ export function CustomersView() {
                       {c.orders >= 2 && <StatusPill tone="violet">Returning</StatusPill>}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {formatPhone(c.phone)} · {c.district}
+                      {formatPhone(c.phone)} · {zoneLabel(c.zone)}
                     </span>
                     <span className="tabular mt-0.5 block text-xs">
                       {orderCount(c)} · {rs(c.spent)} · last {formatDay(c.lastOrderAt)}
@@ -187,7 +187,7 @@ export function CustomersView() {
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className="px-5 py-3 font-semibold">Customer</th>
-                    <th className="py-3 font-semibold">District</th>
+                    <th className="py-3 font-semibold">Delivery area</th>
                     <th className="py-3 font-semibold">Orders</th>
                     <th className="py-3 font-semibold">Spent</th>
                     <th className="py-3 font-semibold">Last order</th>
@@ -213,7 +213,7 @@ export function CustomersView() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-3 text-muted-foreground">{c.district}</td>
+                      <td className="py-3 text-muted-foreground">{zoneLabel(c.zone)}</td>
                       <td className="py-3">
                         <span className="tabular">{c.orders}</span>
                         {c.cancelled > 0 && <span className="block text-xs text-muted-foreground">{c.cancelled} cancelled</span>}

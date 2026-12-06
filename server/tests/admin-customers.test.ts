@@ -31,15 +31,20 @@ async function signedIn() {
 }
 
 let sequence = 0;
-/** An order stored as if placed on `day` of December, straight into the database. */
-function order(day: number, phone: string, fullName: string, total: number, extra: { status?: string; district?: string } = {}) {
+/**
+ * An order stored as if placed on `day` of December, straight into the database. With a
+ * `district`, it's stored the way orders were before 7 Dec 2026: the address in parts, no zone.
+ */
+function order(day: number, phone: string, fullName: string, total: number, extra: { status?: string; zone?: string; district?: string } = {}) {
   sequence += 1;
   const at = new Date(`2026-12-${String(day).padStart(2, "0")}T06:00:00Z`);
   return {
     orderNumber: `CS-2612${String(day).padStart(2, "0")}-${String(sequence).padStart(4, "0")}`,
     idempotencyKey: randomUUID(),
     status: extra.status ?? "DELIVERED",
-    customer: { fullName, phone, province: "Bagmati", district: extra.district ?? "Kathmandu", municipality: "Kathmandu", ward: 1, tole: "Thamel" },
+    customer: extra.district
+      ? { fullName, phone, province: "Bagmati", district: extra.district, municipality: "Kathmandu", ward: 1, tole: "Thamel" }
+      : { fullName, phone, zone: extra.zone ?? "INSIDE_VALLEY", address: "Thamel, Kathmandu-26" },
     paymentMethod: "cod",
     items: [],
     subtotal: total,
@@ -63,9 +68,10 @@ describe("admin customers API", () => {
     await Order.collection.insertMany([
       order(1, "9841000001", "Sita Sharma", 2000),
       // Same phone, a different spelling and a move: the latest order wins.
-      order(5, "9841000001", "Sita Sharma Thapa", 3000, { district: "Lalitpur" }),
-      order(6, "9841000001", "Sita Sharma Thapa", 9999, { status: "CANCELLED", district: "Lalitpur" }),
-      order(3, "9841000002", "Ram Thapa", 7000),
+      order(5, "9841000001", "Sita Sharma Thapa", 3000, { zone: "OUTSIDE_VALLEY" }),
+      order(6, "9841000001", "Sita Sharma Thapa", 9999, { status: "CANCELLED", zone: "OUTSIDE_VALLEY" }),
+      // Placed before checkout asked for the zone: it comes from the district.
+      order(3, "9841000002", "Ram Thapa", 7000, { district: "Lalitpur" }),
       // Only a cancelled order: still listed, with nothing spent.
       order(2, "9841000003", "Gita Karki", 1500, { status: "CANCELLED" }),
     ]);
@@ -78,7 +84,7 @@ describe("admin customers API", () => {
     expect(body.customers[0]).toEqual({
       phone: "9841000001",
       name: "Sita Sharma Thapa",
-      district: "Lalitpur",
+      zone: "OUTSIDE_VALLEY",
       orders: 2,
       cancelled: 1,
       spent: 5000,
@@ -86,7 +92,8 @@ describe("admin customers API", () => {
       lastOrderAt: "2026-12-06T06:00:00.000Z",
       lastOrderNumber: "CS-261206-0003",
     });
-    expect(body.customers[2]).toMatchObject({ name: "Gita Karki", orders: 0, cancelled: 1, spent: 0 });
+    expect(body.customers[1]).toMatchObject({ name: "Ram Thapa", zone: "INSIDE_VALLEY" });
+    expect(body.customers[2]).toMatchObject({ name: "Gita Karki", zone: "INSIDE_VALLEY", orders: 0, cancelled: 1, spent: 0 });
   });
 
   it("sorts by spending or orders, searches any name used or the phone, and pages", async () => {

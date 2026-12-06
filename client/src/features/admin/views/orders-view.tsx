@@ -31,6 +31,7 @@ import {
   orderStatusLabel,
   orderStatusTone,
   paymentLabel,
+  zoneLabel,
 } from "../lib/order-display";
 import { AdminApiError } from "../services/admin-api";
 import { listOrders } from "../services/admin-orders";
@@ -220,7 +221,7 @@ export function OrdersView() {
                         </StatusPill>
                       </div>
                       <p className="mt-1 truncate text-sm">
-                        {o.customerName} · {o.district}
+                        {o.customerName} · {zoneLabel(o.zone)}
                       </p>
                       <p className="tabular mt-0.5 text-xs text-muted-foreground">
                         {rs(o.total)} · {o.itemCount}{" "}
@@ -269,7 +270,7 @@ export function OrdersView() {
                       <td className="py-3.5">
                         <p className="font-semibold">{o.customerName}</p>
                         <p className="text-xs text-muted-foreground">
-                          {o.phone} · {o.district}
+                          {o.phone} · {zoneLabel(o.zone)}
                         </p>
                       </td>
                       <td className="py-3.5 text-muted-foreground">

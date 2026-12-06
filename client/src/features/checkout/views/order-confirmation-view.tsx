@@ -10,9 +10,9 @@ import { ProductMedia } from "@/features/catalog/components/product-media";
 import type { SocialChannels } from "@/features/store/models/store.model";
 import { formatNPR } from "@/lib/money";
 import { whatsappLink } from "@/lib/social";
-import { buildOrderMessage, formatAddress } from "../lib/order-message";
+import { buildOrderMessage } from "../lib/order-message";
 import { getLastOrder } from "../lib/last-order";
-import { PAYMENT_METHODS } from "@clothing-store/shared";
+import { DELIVERY_ZONE_LABELS, PAYMENT_METHODS } from "@clothing-store/shared";
 
 const noop = () => () => {};
 
@@ -128,7 +128,8 @@ export function OrderConfirmationView({ storeName, social }: { storeName: string
             <p className="eyebrow text-muted-foreground">Deliver to</p>
             <p className="mt-1.5 font-semibold">{order.customer.fullName}</p>
             <p className="text-muted-foreground">{order.customer.phone}</p>
-            <p className="mt-1 text-muted-foreground">{formatAddress(order)}</p>
+            <p className="mt-1 whitespace-pre-line break-words text-muted-foreground">{order.customer.address}</p>
+            <p className="text-muted-foreground">{DELIVERY_ZONE_LABELS[order.customer.zone]}</p>
           </div>
           <div>
             <p className="eyebrow text-muted-foreground">Payment</p>

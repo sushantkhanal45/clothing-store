@@ -13,21 +13,33 @@ export type DeliverySettings = {
   outsideValleyTime: string;
 };
 
+/** Where an order goes: the shopper picks one at checkout, and it sets the delivery charge. */
+export const DELIVERY_ZONES = ["INSIDE_VALLEY", "OUTSIDE_VALLEY"] as const;
+export type DeliveryZone = (typeof DELIVERY_ZONES)[number];
+
+export const DELIVERY_ZONE_LABELS: Record<DeliveryZone, string> = {
+  INSIDE_VALLEY: "Inside Kathmandu Valley",
+  OUTSIDE_VALLEY: "Outside Kathmandu Valley",
+};
+
 /** Highest delivery fee the admin can set: a typo guard, not a business rule. */
 export const MAX_DELIVERY_FEE = 5_000;
 
-export function isInsideValley(district: string | undefined): boolean {
-  return Boolean(district && (KATHMANDU_VALLEY_DISTRICTS as readonly string[]).includes(district));
+/** The zone of a district, for orders placed before checkout asked for the zone (they have a district). */
+export function zoneOfDistrict(district: string | undefined): DeliveryZone {
+  return district && (KATHMANDU_VALLEY_DISTRICTS as readonly string[]).includes(district) ? "INSIDE_VALLEY" : "OUTSIDE_VALLEY";
 }
 
 /**
  * Delivery fee for an order. Inside Kathmandu Valley it's free above the threshold, if there is one.
- * Returns null until a district is chosen. Used by the storefront for display and by the
+ * Returns null until a zone is chosen. Used by the storefront for display and by the
  * server when it creates the order (the server result is the one that counts).
  */
-export function deliveryFee(subtotal: number, district: string | undefined, settings: DeliverySettings): number | null {
-  if (!district) return null;
-  if (isInsideValley(district)) {
+export function deliveryFee(subtotal: number, zone: DeliveryZone, settings: DeliverySettings): number;
+export function deliveryFee(subtotal: number, zone: DeliveryZone | undefined, settings: DeliverySettings): number | null;
+export function deliveryFee(subtotal: number, zone: DeliveryZone | undefined, settings: DeliverySettings): number | null {
+  if (!zone) return null;
+  if (zone === "INSIDE_VALLEY") {
     const freeOver = settings.freeInsideValleyOver;
     return freeOver !== null && subtotal >= freeOver ? 0 : settings.insideValleyFee;
   }

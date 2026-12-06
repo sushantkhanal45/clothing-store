@@ -30,6 +30,7 @@ import {
   ORDER_STATUSES,
   PASSWORD_RESET_MINUTES,
   PAYMENT_METHOD_VALUES,
+  DELIVERY_ZONES,
   PRODUCT_AVAILABILITIES,
   reorderCategoriesSchema,
   reorderCollectionsSchema,
@@ -189,7 +190,7 @@ export function buildOpenApiDocument() {
               content: json(ref("PublicStore"), {
                 store: STORE_EXAMPLE,
                 delivery: DELIVERY_EXAMPLE,
-                paymentMethods: ["cod", "esewa"],
+                paymentMethods: ["cod", "online"],
                 announcements: [ANNOUNCEMENT_EXAMPLE],
                 categories: DEFAULT_CATEGORIES.slice(0, 1).map((d) => ({ ...d, children: d.children.slice(0, 2) })),
               }),
@@ -247,6 +248,8 @@ export function buildOpenApiDocument() {
             "",
             "- `unitPrice` is the price the shopper saw. If it no longer matches, the order is refused with `409 CART_CHANGED`.",
             "- `deliveryFee` (optional) is the delivery charge the shopper saw. If the store has changed its charges since, the order is refused with `409 DELIVERY_CHANGED` and `details.deliveryFee` gives the current one. Without it, the current charge is used.",
+            "- `customer.zone` (inside or outside Kathmandu Valley) sets the delivery charge; `customer.address` is the whole address as the shopper wrote it.",
+            "- `customer.phone` is exactly 10 digits starting 96, 97 or 98, with nothing else (no +977, spaces or dashes).",
             "- `paymentMethod` must be one the store currently offers (**GET /store**), or the order is refused with `409 PAYMENT_UNAVAILABLE`.",
             "- Send a new UUID in the `Idempotency-Key` header for each checkout. Repeating the same key for the same checkout returns the first order (`200`) instead of creating another. The same key with different items, customer details, way to pay or delivery charge is refused with `409 IDEMPOTENCY_KEY_REUSED`.",
             "- Get real `productId` and `variantId` values from **GET /products**.",
@@ -268,12 +271,8 @@ export function buildOpenApiDocument() {
               customer: {
                 fullName: "Sita Sharma",
                 phone: "9841234567",
-                province: "Bagmati",
-                district: "Kathmandu",
-                municipality: "Kathmandu Metropolitan City",
-                ward: 3,
-                tole: "Thamel Marg",
-                landmark: "near the temple",
+                zone: "INSIDE_VALLEY",
+                address: "Thamel Marg, Kathmandu-26, near the temple",
                 paymentMethod: "cod",
               },
               items: [{ productId: "PASTE_PRODUCT_ID", variantId: "PASTE_VARIANT_ID", quantity: 1, unitPrice: 2450 }],
@@ -528,17 +527,14 @@ export function buildOpenApiDocument() {
               customer: {
                 fullName: "Gita Rai",
                 phone: "9812345678",
-                province: "Lumbini",
-                district: "Dang",
-                municipality: "Ghorahi Sub-Metropolitan City",
-                ward: 5,
-                tole: "Bus Park Road",
+                zone: "OUTSIDE_VALLEY",
+                address: "Bus Park Road, Ghorahi-5, Dang",
                 paymentMethod: "cod",
               },
               items: [{ productId: "PASTE_PRODUCT_ID", variantId: "PASTE_VARIANT_ID", quantity: 1, unitPrice: 2450 }],
               deliveryFee: 150,
               discount: 100,
-              note: "Paid Rs. 500 in advance by eSewa",
+              note: "Paid Rs. 500 in advance online",
             }),
           },
           responses: {
@@ -616,7 +612,7 @@ export function buildOpenApiDocument() {
           tags: ["Admin customers"],
           summary: "List customers",
           description:
-            "Checkout has no accounts, so a customer is everyone who ordered with the same phone number. Name and district are from their latest order. " +
+            "Checkout has no accounts, so a customer is everyone who ordered with the same phone number. Name and delivery zone are from their latest order. " +
             "`orders` and `spent` leave out cancelled orders (`cancelled` counts those). 20 per page. `summary` covers all customers, ignoring `q`.",
           security: [{ adminSession: [] }],
           parameters: [
@@ -1024,7 +1020,7 @@ export function buildOpenApiDocument() {
                 examples: {
                   hideDemos: { summary: "Show the store's own products instead of the demos", value: { showDemoProducts: false } },
                   delivery: { summary: "Change the delivery charges", value: { delivery: DELIVERY_EXAMPLE } },
-                  payment: { summary: "Only cash on delivery and eSewa", value: { paymentMethods: ["cod", "esewa"] } },
+                  payment: { summary: "Only cash on delivery", value: { paymentMethods: ["cod"] } },
                   announcements: { summary: "Set the announcement bar's messages", value: { announcements: [ANNOUNCEMENT_EXAMPLE, { id: "announcement-dashain", text: "Closed for Dashain from 10 to 14 October", enabled: false }] } },
                   storeDetails: { summary: "Save the store details and social links", value: { store: { ...{"name":"Himal Threads","tagline":"Everyday fashion, made for Kathmandu.","contact":{"phone":"+977 1-4400000","email":"hello@himalthreads.com","address":"Thamel, Kathmandu","hours":"Sunday to Friday, 10 am to 7 pm","mapUrl":"https://maps.app.goo.gl/abc123"},"social":{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}}, social: { ...{"whatsapp":"9812345678","instagram":"https://instagram.com/himalthreads","facebook":"https://facebook.com/himalthreads","tiktok":"https://tiktok.com/@himalthreads","youtube":""}, whatsapp: "+977 981-2345678", instagram: "instagram.com/himalthreads" } } } },
                 },
@@ -1190,7 +1186,7 @@ export function buildOpenApiDocument() {
             placedAt: { type: "string", format: "date-time" },
             customerName: { type: "string" },
             phone: { type: "string" },
-            district: { type: "string" },
+            zone: { type: "string", enum: [...DELIVERY_ZONES] },
             itemCount: { type: "integer" },
             total: { type: "number" },
             paymentMethod: { type: "string", enum: [...PAYMENT_METHOD_VALUES] },
@@ -1236,7 +1232,7 @@ export function buildOpenApiDocument() {
                 properties: {
                   phone: { type: "string", example: "9841234567" },
                   name: { type: "string", description: "From their latest order." },
-                  district: { type: "string", description: "From their latest order." },
+                  zone: { type: "string", enum: [...DELIVERY_ZONES], description: "From their latest order." },
                   orders: { type: "integer", description: "Orders that weren't cancelled." },
                   cancelled: { type: "integer" },
                   spent: { type: "integer", description: "Totals of the orders that weren't cancelled, delivery included." },
@@ -1472,7 +1468,10 @@ export function buildOpenApiDocument() {
             status: { type: "string", enum: [...ORDER_STATUSES] },
             placedAt: { type: "string", format: "date-time" },
             idempotencyKey: { type: "string", format: "uuid" },
-            customer: { type: "object", description: "The validated customer details (phone normalised)." },
+            customer: {
+              type: "object",
+              description: "The validated customer details. Orders placed before 7 Dec 2026 had the address in parts: it's joined into `address`, and the zone comes from its district.",
+            },
             items: { type: "array", items: ref("OrderLine") },
             subtotal: { type: "number" },
             deliveryFee: { type: "number" },
@@ -1493,7 +1492,7 @@ export function buildOpenApiDocument() {
               items: { type: "object", properties: { status: { type: "string", enum: [...ORDER_STATUSES] }, at: { type: "string", format: "date-time" } } },
             },
             firstName: { type: "string", example: "Sita" },
-            deliveryArea: { type: "string", example: "Lalitpur Metropolitan City, Lalitpur" },
+            deliveryArea: { type: "string", description: "The delivery zone only, never the address.", example: "Inside Kathmandu Valley" },
             paymentMethod: { type: "string", enum: [...PAYMENT_METHOD_VALUES] },
             items: {
               type: "array",

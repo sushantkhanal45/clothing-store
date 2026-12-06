@@ -198,11 +198,8 @@ describe("Vercel's copies of the public answers", () => {
           customer: {
             fullName: "Sita Sharma",
             phone: "9841234567",
-            province: "Bagmati",
-            district: "Kathmandu",
-            municipality: "Kathmandu Metropolitan City",
-            ward: 3,
-            tole: "Thamel Marg",
+            zone: "INSIDE_VALLEY",
+            address: "Thamel Marg, Kathmandu-26",
             paymentMethod: "cod",
           },
           items: [{ productId: shirt.id, variantId: shirt.variantId, quantity: 1, unitPrice: 1000 }],

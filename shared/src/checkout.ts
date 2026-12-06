@@ -1,45 +1,34 @@
 import { z } from "zod";
-import { MAX_WARD_NUMBER, NEPAL_MOBILE_PATTERN, NEPAL_PROVINCES } from "./nepal.js";
+import { DELIVERY_ZONES } from "./delivery.js";
+import { NEPAL_MOBILE_DIGITS, NEPAL_MOBILE_LENGTH } from "./nepal.js";
 import { PAYMENT_METHOD_VALUES } from "./payment-methods.js";
 
-const optionalText = (max: number) =>
-  z
+/**
+ * Checkout form rules: who the order is for, where it goes and how they'll pay. The server
+ * runs the same rules when it creates the order (it never trusts the browser).
+ */
+export const checkoutSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your full name").max(80, "Name is too long"),
+  /** 10 digits and nothing else; the form keeps only digits as they're typed (see mobileInput). */
+  phone: z
     .string()
     .trim()
-    .max(max, `Keep this under ${max} characters`)
-    .optional()
-    .transform((value) => value || undefined);
+    .min(1, "Enter your mobile number")
+    .regex(/^\d+$/, "Use digits only, e.g. 98XXXXXXXX")
+    .length(NEPAL_MOBILE_LENGTH, `Enter all ${NEPAL_MOBILE_LENGTH} digits of your mobile number`)
+    .regex(NEPAL_MOBILE_DIGITS, "Enter a Nepali mobile number, starting with 96, 97 or 98"),
+  /** Inside or outside Kathmandu Valley: sets the delivery charge. */
+  zone: z.enum(DELIVERY_ZONES, { error: "Choose where we're delivering" }),
+  /** The whole address as the shopper writes it: tole, ward, municipality, district, landmark. */
+  address: z
+    .string()
+    .trim()
+    .min(1, "Enter your delivery address")
+    .min(10, "Add a little more: tole, ward, municipality and district")
+    .max(300, "Keep the address under 300 characters"),
+  paymentMethod: z.enum(PAYMENT_METHOD_VALUES, { error: "Choose how you'll pay" }),
+});
 
-/**
- * Checkout form rules. The server runs the same rules when it creates the order
- * (it never trusts the browser).
- */
-export const checkoutSchema = z
-  .object({
-    fullName: z.string().trim().min(2, "Enter your full name").max(80, "Name is too long"),
-    phone: z
-      .string()
-      .trim()
-      .transform((value) => value.replace(/[\s-]/g, ""))
-      .pipe(z.string().regex(NEPAL_MOBILE_PATTERN, "Enter a valid Nepali mobile number, e.g. 98XXXXXXXX")),
-    province: z.string().min(1, "Choose your province"),
-    district: z.string().min(1, "Choose your district"),
-    municipality: z.string().trim().min(2, "Enter your municipality or rural municipality").max(80),
-    ward: z.coerce
-      .number({ error: "Enter your ward number" })
-      .int("Ward must be a whole number")
-      .min(1, "Ward starts at 1")
-      .max(MAX_WARD_NUMBER, `Ward can't be more than ${MAX_WARD_NUMBER}`),
-    tole: z.string().trim().min(2, "Enter your tole or street").max(120),
-    landmark: optionalText(120),
-    instructions: optionalText(300),
-    paymentMethod: z.enum(PAYMENT_METHOD_VALUES, { error: "Choose how you'll pay" }),
-  })
-  .refine(
-    (data) => NEPAL_PROVINCES.find((p) => p.name === data.province)?.districts.some((d) => d === data.district) ?? false,
-    { path: ["district"], message: "Choose a district in the selected province" },
-  );
-
-/** What the form fields hold (strings) vs. what validation produces (trimmed, typed). */
+/** What the form fields hold vs. what validation produces (trimmed, typed). */
 export type CheckoutFormValues = z.input<typeof checkoutSchema>;
 export type CheckoutDetails = z.output<typeof checkoutSchema>;

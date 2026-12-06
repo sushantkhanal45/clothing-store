@@ -12,7 +12,9 @@ export function saveLastOrder(order: PlacedOrder) {
 export function getLastOrder(): PlacedOrder | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEYS.lastOrder);
-    return raw ? (JSON.parse(raw) as PlacedOrder) : null;
+    const order = raw ? (JSON.parse(raw) as PlacedOrder) : null;
+    // One saved before checkout took a single address (7 Dec 2026) can't be shown as it is.
+    return order?.customer?.address ? order : null;
   } catch {
     return null;
   }

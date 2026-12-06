@@ -1,6 +1,6 @@
 "use client";
 
-import { canChangeStatus, nextOrderStatus, type AdminOrder, type OrderStatus } from "@clothing-store/shared";
+import { canChangeStatus, DELIVERY_ZONE_LABELS, nextOrderStatus, type AdminOrder, type OrderStatus } from "@clothing-store/shared";
 import { ArrowLeft, Check, MapPin, MessageCircle, Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, StatusPill, rs, useToast } from "@/components/admin/ui";
 import { ADMIN_ROUTES, ROUTES } from "@/constants/routes";
 import { ProductMedia } from "@/features/catalog/components/product-media";
-import { formatAddress } from "@/features/checkout/lib/order-message";
 import { cn } from "@/lib/cn";
 import { notifyOrdersChanged } from "../hooks/use-new-orders-count";
 import {
@@ -94,8 +93,13 @@ function OrderPage({ order, onChange, onReload }: { order: AdminOrder; onChange:
             <p className="font-bold">{c.fullName}</p>
             <div className="mt-3 grid gap-2.5 text-sm text-muted-foreground">
               <a href={`tel:${c.phone}`} className="flex items-center gap-2.5 hover:text-foreground"><Phone className="size-4" /> {c.phone}</a>
-              <p className="flex items-start gap-2.5"><MapPin className="mt-0.5 size-4 shrink-0" /> {formatAddress(order)}</p>
-              {c.instructions && <p className="rounded-xs bg-surface p-3 text-foreground"><span className="font-semibold">Delivery note:</span> {c.instructions}</p>}
+              <p className="flex items-start gap-2.5">
+                <MapPin className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block whitespace-pre-line break-words text-foreground">{c.address}</span>
+                  <span className="block text-xs">{DELIVERY_ZONE_LABELS[c.zone]}</span>
+                </span>
+              </p>
             </div>
             <a
               href={customerWhatsApp(c.phone)}

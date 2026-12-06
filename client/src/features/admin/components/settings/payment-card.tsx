@@ -5,8 +5,7 @@ import { Card, Toggle } from "@/components/admin/ui";
 
 const WHAT_HAPPENS: Record<PaymentMethod, string> = {
   cod: "Customers pay in cash when the order arrives.",
-  esewa: "Customers pay after you confirm the order and send your eSewa details.",
-  khalti: "Customers pay after you confirm the order and send your Khalti details.",
+  online: "Customers pay by eSewa, Khalti or bank transfer after you confirm the order and send your details.",
 };
 
 /**

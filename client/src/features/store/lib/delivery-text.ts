@@ -26,23 +26,17 @@ export const offeredPaymentMethods = (methods: readonly PaymentMethod[]) => PAYM
 
 export const offersCashOnDelivery = (methods: readonly PaymentMethod[]) => methods.includes("cod");
 
-/** "eSewa", "eSewa or Khalti", "cash on delivery, eSewa or Khalti". */
-function either(labels: string[]): string {
-  return labels.length <= 1 ? (labels[0] ?? "") : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`;
-}
+const ONLINE = "by eSewa, Khalti or bank transfer";
 
-/** One line for the product page and cart: cash on delivery if offered, else the wallets. */
+/** One line for the product page and cart: cash on delivery if offered, else online payment. */
 export function paymentShortText(methods: readonly PaymentMethod[]): string {
   if (offersCashOnDelivery(methods)) return "Cash on delivery available across Nepal";
-  return `Pay with ${either(offeredPaymentMethods(methods).map((method) => method.label))} when we confirm your order`;
+  return `Pay online ${ONLINE} when we confirm your order`;
 }
 
 /** The Policies page's Payment paragraph. */
 export function paymentPolicyText(methods: readonly PaymentMethod[]): string {
-  const wallets = offeredPaymentMethods(methods)
-    .filter((method) => method.value !== "cod")
-    .map((method) => method.label);
-  const walletText = wallets.length ? `${either(wallets)}; our team will share payment details when confirming your order.` : "";
-  if (!offersCashOnDelivery(methods)) return `Pay with ${walletText}`;
-  return wallets.length ? `Pay cash on delivery anywhere in Nepal. You can also pay with ${walletText}` : "Pay cash on delivery anywhere in Nepal.";
+  const online = `${ONLINE}; our team will share the payment details when confirming your order.`;
+  if (!offersCashOnDelivery(methods)) return `Pay online ${online}`;
+  return methods.includes("online") ? `Pay cash on delivery anywhere in Nepal. You can also pay online ${online}` : "Pay cash on delivery anywhere in Nepal.";
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DeliveryZone } from "./delivery.js";
 
 /**
  * Customers aren't stored separately: checkout has no accounts, so a customer is everyone who
@@ -17,11 +18,11 @@ export const listCustomersQuerySchema = z.object({
 });
 export type ListCustomersQuery = z.input<typeof listCustomersQuerySchema>;
 
-/** One customer (one phone number). Name and district are from their latest order. */
+/** One customer (one phone number). Name and delivery zone are from their latest order. */
 export type AdminCustomer = {
   phone: string;
   name: string;
-  district: string;
+  zone: DeliveryZone;
   /** Orders that weren't cancelled. */
   orders: number;
   cancelled: number;

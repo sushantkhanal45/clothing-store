@@ -1,5 +1,6 @@
 import {
   ADMIN_CUSTOMERS_PAGE_SIZE,
+  KATHMANDU_VALLEY_DISTRICTS,
   listCustomersQuerySchema,
   type AdminCustomer,
   type AdminCustomerList,
@@ -10,6 +11,14 @@ import { Order } from "../orders/order.model.js";
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const CANCELLED = { $eq: ["$status", "CANCELLED"] };
+
+/** An order's delivery zone. Orders placed before 7 Dec 2026 have a district instead (see customerDetails). */
+const ZONE = {
+  $ifNull: [
+    "$customer.zone",
+    { $cond: [{ $in: ["$customer.district", [...KATHMANDU_VALLEY_DISTRICTS]] }, "INSIDE_VALLEY", "OUTSIDE_VALLEY"] },
+  ],
+};
 
 const SORTS: Record<CustomerSort, Record<string, 1 | -1>> = {
   recent: { lastOrderAt: -1, _id: 1 },
@@ -30,7 +39,7 @@ type Row = Omit<AdminCustomer, "phone" | "firstOrderAt" | "lastOrderAt"> & { _id
 
 /**
  * Customers worked out from the orders: one per phone number (checkout has no accounts).
- * Name and district come from their latest order; spending leaves out cancelled orders.
+ * Name and delivery zone come from their latest order; spending leaves out cancelled orders.
  * Fine for a single shop's order count; it reads every order on each request.
  */
 export async function listCustomers(query: z.output<typeof listCustomersQuerySchema>): Promise<AdminCustomerList> {
@@ -43,7 +52,7 @@ export async function listCustomers(query: z.output<typeof listCustomersQuerySch
         _id: "$customer.phone",
         name: { $last: "$customer.fullName" },
         names: { $addToSet: "$customer.fullName" },
-        district: { $last: "$customer.district" },
+        zone: { $last: ZONE },
         orders: { $sum: { $cond: [CANCELLED, 0, 1] } },
         cancelled: { $sum: { $cond: [CANCELLED, 1, 0] } },
         spent: { $sum: { $cond: [CANCELLED, 0, "$total"] } },
@@ -71,7 +80,7 @@ export async function listCustomers(query: z.output<typeof listCustomersQuerySch
     customers: (result?.rows ?? []).map(({ _id, firstOrderAt, lastOrderAt, ...row }) => ({
       phone: _id,
       name: row.name,
-      district: row.district,
+      zone: row.zone,
       orders: row.orders,
       cancelled: row.cancelled,
       spent: row.spent,

@@ -1,10 +1,13 @@
 
 import {
   createOrderSchema,
+  DELIVERY_ZONE_LABELS,
   deliveryFee,
   orderLookupSchema,
   phoneDigits,
   storeSettings,
+  toPaymentMethod,
+  zoneOfDistrict,
   type CheckoutDetails,
   type OrderConflictDetails,
   type OrderLookup,
@@ -184,9 +187,7 @@ export async function createOrder(
     0,
   );
 
-  const fee =
-    deliveryFee(subtotal, data.customer.district, delivery) ??
-    delivery.outsideValleyFee;
+  const fee = deliveryFee(subtotal, data.customer.zone, delivery);
 
   // Never silently charge a delivery fee different from the one shown.
   if (data.deliveryFee !== undefined && data.deliveryFee !== fee) {
@@ -489,28 +490,49 @@ function isDuplicateKey(error: unknown, field: string): boolean {
   );
 }
 
-export function toPlacedOrder(record: OrderRecord): PlacedOrder {
+/**
+ * An order's customer details as checkout takes them today. Orders placed before 7 Dec 2026
+ * have the address in parts (province, district, municipality, ward, tole, landmark and
+ * delivery instructions) and may say eSewa or Khalti: their zone comes from the district, the
+ * parts are joined into one address, and both wallets count as online payment.
+ */
+export function customerDetails(record: OrderRecord): CheckoutDetails {
   const c = record.customer!;
 
+  return {
+    fullName: c.fullName,
+    phone: c.phone,
+    zone: c.zone ?? zoneOfDistrict(c.district ?? undefined),
+    address: c.address ?? legacyAddress(c),
+    paymentMethod: toPaymentMethod(record.paymentMethod),
+  };
+}
+
+/** "Thamel Marg, Kathmandu Metropolitan City-3, Kathmandu, Bagmati Province, near the blue gate. Ring twice" */
+function legacyAddress(c: NonNullable<OrderRecord["customer"]>): string {
+  // Shoppers often typed "near …" themselves (the field's hint suggested it), so don't double it.
+  const landmark = c.landmark && (/^near\b/i.test(c.landmark) ? c.landmark : `near ${c.landmark}`);
+  const place = [
+    c.tole,
+    c.municipality && (c.ward ? `${c.municipality}-${c.ward}` : c.municipality),
+    c.district,
+    c.province && `${c.province} Province`,
+    landmark,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  return c.instructions ? `${place}. ${c.instructions}` : place;
+}
+
+export function toPlacedOrder(record: OrderRecord): PlacedOrder {
   return {
     orderNumber: record.orderNumber,
     status: record.status,
     placedAt: record.createdAt.toISOString(),
     idempotencyKey: record.idempotencyKey,
 
-    customer: {
-      fullName: c.fullName,
-      phone: c.phone,
-      province: c.province,
-      district: c.district,
-      municipality: c.municipality,
-      ward: c.ward,
-      tole: c.tole,
-      landmark: c.landmark ?? undefined,
-      instructions: c.instructions ?? undefined,
-      paymentMethod:
-        record.paymentMethod as PlacedOrder["customer"]["paymentMethod"],
-    },
+    customer: customerDetails(record),
 
     items: record.items.map((item) => ({
       productId: item.product.toString(),
@@ -555,7 +577,7 @@ export async function lookupOrder({
     );
   }
 
-  const c = record.customer!;
+  const customer = customerDetails(record);
 
   const history = record.statusHistory.map((change) => ({
     status: change.status,
@@ -576,10 +598,9 @@ export async function lookupOrder({
           },
         ],
 
-    firstName: c.fullName.trim().split(/\s+/)[0] ?? "",
-    deliveryArea: `${c.municipality}, ${c.district}`,
-    paymentMethod:
-      record.paymentMethod as OrderLookup["paymentMethod"],
+    firstName: customer.fullName.trim().split(/\s+/)[0] ?? "",
+    deliveryArea: DELIVERY_ZONE_LABELS[customer.zone],
+    paymentMethod: customer.paymentMethod,
 
     items: record.items.map((item) => ({
       name: item.name,
