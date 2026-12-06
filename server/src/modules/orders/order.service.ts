@@ -1,5 +1,6 @@
 
 import {
+  ADMIN_ORDER_SOURCES,
   createOrderSchema,
   DELIVERY_ZONE_LABELS,
   deliveryFee,
@@ -27,6 +28,37 @@ import {
 import { Counter, Order, type OrderRecord } from "./order.model.js";
 
 export type CreateOrderData = z.output<typeof createOrderSchema>;
+
+/**
+ * Website orders one mobile number may place in 24 hours. Enough for a forgotten item or an
+ * order for family, while a prank or a script can hold back only so much stock (nothing is paid
+ * until the order is confirmed, whatever the way to pay). Cancelled orders and orders the admin
+ * enters don't count.
+ */
+export const WEBSITE_ORDERS_PER_PHONE = 3;
+const PHONE_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Website orders placed with this mobile number in the last 24 hours, cancelled ones left out. */
+function recentWebsiteOrders(phone: string, session?: ClientSession): Promise<number> {
+  return Order.countDocuments(
+    {
+      "customer.phone": phone,
+      // Orders saved before `source` existed have none, and came from the website.
+      source: { $nin: ADMIN_ORDER_SOURCES },
+      status: { $ne: "CANCELLED" },
+      createdAt: { $gte: new Date(Date.now() - PHONE_LIMIT_WINDOW_MS) },
+    },
+    { session },
+  );
+}
+
+const phoneLimitReached = () =>
+  new AppError(
+    429,
+    `You've already placed ${WEBSITE_ORDERS_PER_PHONE} orders in the last 24 hours with this mobile number. To order more, message us on WhatsApp.`,
+    "PHONE_ORDER_LIMIT",
+    { limit: WEBSITE_ORDERS_PER_PHONE },
+  );
 
 /** One order line as sent: which size/colour, how many, and the price the buyer was shown. */
 export type OrderLineInput = CreateOrderData["items"][number];
@@ -150,12 +182,13 @@ export async function createOrder(
 
   // All at once, as each is a trip to the database; the order already placed with this key is
   // looked up alongside what a new one needs.
-  const [existing, products, { delivery, paymentMethods }, showsDemoProducts] =
+  const [existing, products, { delivery, paymentMethods }, showsDemoProducts, recentOrders] =
     await Promise.all([
       findOrderWithKey(idempotencyKey, fingerprint),
       findProducts(lines),
       getStoreSettings(),
       shopShowsDemoProducts(),
+      recentWebsiteOrders(data.customer.phone),
     ]);
 
   // Return the existing order only if the checkout payload matches.
@@ -164,6 +197,12 @@ export async function createOrder(
       order: toPlacedOrder(existing),
       created: false,
     };
+  }
+
+  // Checked first: fixing the cart is no use to someone who can't order today. (Checked again
+  // when the order is saved, in case two arrive at once.)
+  if (recentOrders >= WEBSITE_ORDERS_PER_PHONE) {
+    throw phoneLimitReached();
   }
 
   // The payment method may have been disabled since checkout loaded.
@@ -337,6 +376,20 @@ export async function saveOrder(
     let saved: OrderRecord | undefined;
 
     await session.withTransaction(async () => {
+      // The website's daily limit per mobile number, checked so that two orders sent at once
+      // can't both slip under it: both write this number's record, so MongoDB lets one finish
+      // first and runs the other again, and the count then includes the first.
+      if (order.source === "WEBSITE") {
+        await Counter.updateOne(
+          { _id: `phone:${order.customer.phone}` },
+          { $inc: { seq: 1 } },
+          { upsert: true, session },
+        );
+        if ((await recentWebsiteOrders(order.customer.phone, session)) >= WEBSITE_ORDERS_PER_PHONE) {
+          throw phoneLimitReached();
+        }
+      }
+
       // Reserve stock atomically for every order line.
       for (const item of order.items) {
         const result = await Product.updateOne(

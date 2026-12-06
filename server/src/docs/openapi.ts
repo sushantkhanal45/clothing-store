@@ -253,7 +253,7 @@ export function buildOpenApiDocument() {
             "- `paymentMethod` must be one the store currently offers (**GET /store**), or the order is refused with `409 PAYMENT_UNAVAILABLE`.",
             "- Send a new UUID in the `Idempotency-Key` header for each checkout. Repeating the same key for the same checkout returns the first order (`200`) instead of creating another. The same key with different items, customer details, way to pay or delivery charge is refused with `409 IDEMPOTENCY_KEY_REUSED`.",
             "- Get real `productId` and `variantId` values from **GET /products**.",
-            "- Limited to 20 orders per 10 minutes per IP.",
+            "- Limited to 20 orders per 10 minutes per IP, and to 3 website orders per mobile number in any 24 hours, whatever the way to pay. Cancelled orders and orders entered in the admin don't count. The 4th is refused with `429 PHONE_ORDER_LIMIT`; repeating an earlier checkout's key still returns its order.",
           ].join("\n"),
           parameters: [
             {
@@ -327,7 +327,35 @@ export function buildOpenApiDocument() {
                 },
               },
             },
-            "429": errorResponse("Too many orders from this IP.", { code: "TOO_MANY_REQUESTS", message: "Too many orders from this connection. Please wait a few minutes." }),
+            "429": {
+              description: [
+                "A limit was reached. Nothing is saved and no stock is taken.",
+                "",
+                "- `TOO_MANY_REQUESTS`: 20 orders in 10 minutes from this IP.",
+                "- `PHONE_ORDER_LIMIT`: this mobile number already has 3 website orders in the last 24 hours (`details.limit`). The message tells the shopper to order through WhatsApp.",
+              ].join("\n"),
+              content: {
+                "application/json": {
+                  schema: ref("Error"),
+                  examples: {
+                    ip: {
+                      summary: "Too many orders from this IP",
+                      value: { error: { code: "TOO_MANY_REQUESTS", message: "Too many orders from this connection. Please wait a few minutes." } },
+                    },
+                    phone: {
+                      summary: "3 orders from this mobile number in 24 hours",
+                      value: {
+                        error: {
+                          code: "PHONE_ORDER_LIMIT",
+                          message: "You've already placed 3 orders in the last 24 hours with this mobile number. To order more, message us on WhatsApp.",
+                          details: { limit: 3 },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
           },
         },
       },
