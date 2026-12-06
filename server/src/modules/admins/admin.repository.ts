@@ -35,11 +35,14 @@ export class AdminRepository {
     }).select("+passwordHash");
   }
 
-  /** Saves the new password and raises the session version, which signs out every other device. */
+  /**
+   * Saves the new password and raises the session version, which signs out every other device.
+   * A reset link sent earlier stops working too: it was for the password just replaced.
+   */
   async updatePassword(adminId: string, passwordHash: string) {
     return Admin.findByIdAndUpdate(
       adminId,
-      { $set: { passwordHash, passwordChangedAt: new Date() }, $inc: { sessionVersion: 1 } },
+      { $set: { passwordHash, passwordChangedAt: new Date(), passwordReset: null }, $inc: { sessionVersion: 1 } },
       { returnDocument: "after" },
     );
   }

@@ -1,5 +1,5 @@
 
-import type { RequestHandler } from "express";
+import type { RequestHandler, Response } from "express";
 import { env } from "../../config/env.js";
 import { adminTokenLifetimeSeconds } from "../../core/security/admin-token.js";
 import { authService } from "./auth.service.js";
@@ -7,22 +7,38 @@ import type { ChangePasswordData, ForgotPasswordData, LoginInput, ResetPasswordD
 
 const COOKIE_NAME = "store_admin_token";
 
+/**
+ * The whole site, not just /api/v1: the shop's server reads it too, to let only the admin refresh
+ * the shop's cache at once (client/src/features/store/actions/refresh-shop-cache.ts).
+ */
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: env.NODE_ENV === "production",
   sameSite: "strict" as const,
-  path: "/api/v1",
+  path: "/",
 };
+
+/**
+ * Where the cookie used to be. A browser holding both would send this one first to the API, so
+ * it's cleared whenever the cookie is set or cleared.
+ */
+const OLD_COOKIE_OPTIONS = { ...BASE_COOKIE_OPTIONS, path: "/api/v1" };
 
 /** The cookie lasts exactly as long as the sign-in inside it (JWT_EXPIRES_IN), not a fixed 24 hours. */
 const cookieOptions = () => ({ ...BASE_COOKIE_OPTIONS, maxAge: adminTokenLifetimeSeconds() * 1000 });
+
+/** Old one cleared first: a cookie store that takes "/api/v1" to cover "/" (supertest's does) would otherwise drop the new one. */
+function setSignIn(res: Response, token: string) {
+  res.clearCookie(COOKIE_NAME, OLD_COOKIE_OPTIONS);
+  res.cookie(COOKIE_NAME, token, cookieOptions());
+}
 
 export const login: RequestHandler = async (req, res, next) => {
   try {
     const input = res.locals.validated.body as LoginInput;
     const result = await authService.login(input);
 
-    res.cookie(COOKIE_NAME, result.token, cookieOptions());
+    setSignIn(res, result.token);
 
     res.status(200).json({
       message: "Login successful",
@@ -39,7 +55,7 @@ export const changePassword: RequestHandler = async (_req, res, next) => {
     const input = res.locals.validated.body as ChangePasswordData;
     const result = await authService.changePassword(res.locals.admin!.id, input);
 
-    res.cookie(COOKIE_NAME, result.token, cookieOptions());
+    setSignIn(res, result.token);
 
     res.status(200).json({
       message: "Password changed",
@@ -69,7 +85,7 @@ export const resetPassword: RequestHandler = async (_req, res, next) => {
   try {
     const result = await authService.resetPassword(res.locals.validated.body as ResetPasswordData);
 
-    res.cookie(COOKIE_NAME, result.token, cookieOptions());
+    setSignIn(res, result.token);
 
     res.status(200).json({
       message: "Password changed",
@@ -82,6 +98,7 @@ export const resetPassword: RequestHandler = async (_req, res, next) => {
 
 export const logout: RequestHandler = (_req, res) => {
   res.clearCookie(COOKIE_NAME, BASE_COOKIE_OPTIONS);
+  res.clearCookie(COOKIE_NAME, OLD_COOKIE_OPTIONS);
 
   res.status(200).json({
     message: "Logout successful",

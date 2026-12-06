@@ -30,7 +30,8 @@ beforeEach(async () => {
 const signIn = (from: string, password: string) =>
   request(app).post("/api/v1/admin/auth/login").set("X-Forwarded-For", from).send({ email, password });
 
-const cookieOf = (res: request.Response) => String(res.headers["set-cookie"]?.[0] ?? "");
+/** The Set-Cookie header that signs in (the other one clears the cookie's old /api/v1 copy). */
+const cookieOf = (res: request.Response) => String((res.headers["set-cookie"] as unknown as string[] | undefined)?.find((cookie) => cookie.includes("Path=/;")) ?? "");
 
 /** The sign-in limit's count for an address, as kept in MongoDB. */
 const loginLimit = new MongoRateLimitStore("login");
@@ -101,7 +102,10 @@ describe("admin sign-in: cookie lifetime", () => {
     expect(tokenLifetime(res)).toBe(43_200);
     expect(cookieOf(res)).toMatch(/HttpOnly/);
     expect(cookieOf(res)).toMatch(/SameSite=Strict/);
-    expect(cookieOf(res)).toMatch(/Path=\/api\/v1/);
+    // The whole site, so the shop's server can tell the admin's cache refreshes from anyone else's.
+    expect(cookieOf(res)).toMatch(/Path=\/;/);
+    // The cookie from before, at /api/v1, is cleared: the API would read that one first.
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/^store_admin_token=; Path=\/api\/v1; Expires=Thu, 01 Jan 1970/);
   });
 
   it("is renewed with the same lifetime after a password change, and cleared on sign-out", async () => {
@@ -114,8 +118,48 @@ describe("admin sign-in: cookie lifetime", () => {
     expect(cookieOf(changed)).toMatch(/Max-Age=1800;/);
 
     const out = await agent.post("/api/v1/admin/auth/logout");
-    expect(cookieOf(out)).toMatch(/^store_admin_token=;/);
-    expect(cookieOf(out)).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect(out.headers["set-cookie"]).toEqual([
+      expect.stringMatching(/^store_admin_token=; Path=\/; Expires=Thu, 01 Jan 1970/),
+      expect.stringMatching(/^store_admin_token=; Path=\/api\/v1; Expires=Thu, 01 Jan 1970/),
+    ]);
     expect((await agent.get("/api/v1/admin/auth/me")).status).toBe(401);
+  });
+});
+
+describe("admin sign-in: clocks", () => {
+  it("accepts a token from a server whose clock is up to a minute ahead, not more", async () => {
+    const { createAdminToken, verifyAdminToken } = await import("../src/core/security/admin-token.js");
+    const admin = { id: "65f000000000000000000001", email, sessionVersion: 0 };
+    const madeAhead = (seconds: number) => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + seconds * 1000);
+      try {
+        return createAdminToken(admin);
+      } finally {
+        clock.mockRestore();
+      }
+    };
+
+    expect(verifyAdminToken(madeAhead(30))?.sub).toBe(admin.id);
+    expect(verifyAdminToken(madeAhead(120))).toBeNull();
+  });
+});
+
+describe("admin sign-in: the example secret", () => {
+  it("is refused in production, with the reason, while a secret of the shop's own works", async () => {
+    const saved = { env: process.env.NODE_ENV, secret: process.env.JWT_SECRET };
+    process.env.NODE_ENV = "production";
+    try {
+      process.env.JWT_SECRET = "change-me-to-a-long-random-string-of-at-least-32-chars";
+      const refused = await signIn("203.0.113.20", PASSWORD);
+      expect(refused.status).toBe(503);
+      expect(refused.body.error.code).toBe("JWT_SECRET_IS_EXAMPLE");
+      expect(refused.headers["set-cookie"]).toBeUndefined();
+
+      process.env.JWT_SECRET = saved.secret;
+      expect((await signIn("203.0.113.21", PASSWORD)).status).toBe(200);
+    } finally {
+      process.env.NODE_ENV = saved.env;
+      process.env.JWT_SECRET = saved.secret;
+    }
   });
 });

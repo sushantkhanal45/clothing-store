@@ -12,12 +12,11 @@ const RECONNECT_WAIT_MS = 5_000;
 export const requireDatabase: RequestHandler = (_req, _res, next) => {
   void waitForDatabase(RECONNECT_WAIT_MS).then((connected) => {
     if (connected) return next();
-    next(
-      new AppError(
-        503,
-        "The API is running but isn't connected to the database yet. Check the server log (for Atlas, allow this computer's IP under Network Access).",
-        "DATABASE_UNAVAILABLE",
-      ),
-    );
+    // The hint about Atlas's IP list is for a developer's computer; shoppers get a plain message.
+    const message =
+      process.env.NODE_ENV === "production"
+        ? "The shop can't reach its database right now. Please try again shortly."
+        : "The API is running but isn't connected to the database yet. Check the server log (for Atlas, allow this computer's IP under Network Access).";
+    next(new AppError(503, message, "DATABASE_UNAVAILABLE"));
   });
 };

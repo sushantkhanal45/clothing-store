@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { JWT_DURATION } from "../core/security/admin-token.js";
+import { EXAMPLE_JWT_SECRET, JWT_DURATION } from "../core/security/admin-token.js";
 
 /** An optional setting; an empty value counts as not set. */
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
@@ -58,6 +58,8 @@ function loadEnv(): Env {
   if (env.NODE_ENV === "production") {
     if (!env.MONGODB_URI) throw new Error("MONGODB_URI is required in production");
     if (!env.JWT_SECRET) throw new Error("JWT_SECRET is required in production");
+    // Admin sign-in refuses it (core/security/admin-token.ts); this says why in the logs.
+    if (EXAMPLE_JWT_SECRET.test(env.JWT_SECRET)) console.error("[env] JWT_SECRET is still the example from .env.example: admin sign-in stays off until it's changed.");
   }
   return env;
 }

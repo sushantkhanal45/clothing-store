@@ -3,6 +3,7 @@ import {
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
+import { AppError } from "../errors/app-error.js";
 
 const TOKEN_ISSUER = "clothing-store-api";
 const TOKEN_AUDIENCE = "clothing-store-admin";
@@ -47,11 +48,22 @@ export function adminTokenLifetimeSeconds(): number {
   return seconds;
 }
 
+/** The placeholder in server/.env.example. It's public, so with it anyone could make an admin sign-in. */
+export const EXAMPLE_JWT_SECRET = /^change-me/i;
+
 function getSecret(): string {
   const secret = process.env.JWT_SECRET;
 
   if (!secret || secret.length < 32) {
     throw new Error("JWT_SECRET must be at least 32 characters");
+  }
+  // Refused here rather than at start-up, so the shop keeps working while the admin is locked.
+  if (process.env.NODE_ENV === "production" && EXAMPLE_JWT_SECRET.test(secret)) {
+    throw new AppError(
+      503,
+      "Admin sign-in is off: the server's JWT_SECRET is still the example from .env.example, which anyone can read. Set a new random one in the hosting settings.",
+      "JWT_SECRET_IS_EXAMPLE",
+    );
   }
 
   return secret;
@@ -143,7 +155,9 @@ export function verifyAdminToken(token: string): AdminTokenPayload | null {
       typeof decodedPayload.exp !== "number" ||
       decodedPayload.exp <= now ||
       typeof decodedPayload.iat !== "number" ||
-      decodedPayload.iat > now
+      // Signed "in the future" by more than a minute: not one of ours. A minute allows for the
+      // clocks of two servers (Vercel runs several) being slightly apart.
+      decodedPayload.iat > now + 60
     ) {
       return null;
     }

@@ -48,7 +48,7 @@ describe("admin: change password", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ message: "Password changed" });
     expect(Date.parse(res.body.passwordChangedAt)).not.toBeNaN();
-    expect(res.headers["set-cookie"]?.[0]).toMatch(/^store_admin_token=.+HttpOnly/);
+    expect(res.headers["set-cookie"]?.[1]).toMatch(/^store_admin_token=[^;]+;.+HttpOnly/);
 
     // This browser carries on; the phone has to sign in again.
     expect((await laptop.get("/api/v1/admin/auth/me")).status).toBe(200);

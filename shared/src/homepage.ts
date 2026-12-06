@@ -77,7 +77,14 @@ const campaignMediaSchema = z
     desktopUrl: imageUrlSchema.optional(),
     mobileUrl: imageUrlSchema.optional(),
     alt: textSchema,
-    focus: z.string().trim().max(100).optional(),
+    // A CSS object-position such as "50% 24%" or "center top". Only those characters, so the
+    // value can't carry other CSS into the page's inline style.
+    focus: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[a-z0-9 .%-]*$/i, "Use a position such as 50% 30% or center top")
+      .optional(),
     art: z.array(garmentArtSchema).max(12).optional(),
   })
   .strict();
