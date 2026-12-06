@@ -129,7 +129,7 @@ export type OrderLookup = {
   /** Each status the order reached and when, oldest first. Steps the shop skipped aren't listed. */
   history: { status: OrderStatus; at: string }[];
   firstName: string;
-  /** Municipality and district only, e.g. "Lalitpur Metropolitan City, Lalitpur". */
+  /** The delivery zone only, e.g. "Inside Kathmandu Valley": never the address. */
   deliveryArea: string;
   paymentMethod: PaymentMethod;
   items: { name: string; slug: string; colour: string; size: string; quantity: number; unitPrice: number; image?: ProductImage }[];

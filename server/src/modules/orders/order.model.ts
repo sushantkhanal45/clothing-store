@@ -1,5 +1,11 @@
 
-import { ORDER_SOURCES, ORDER_STATUSES, PAYMENT_METHODS } from "@clothing-store/shared";
+import {
+  DELIVERY_ZONES,
+  LEGACY_PAYMENT_METHODS,
+  ORDER_SOURCES,
+  ORDER_STATUSES,
+  PAYMENT_METHOD_VALUES,
+} from "@clothing-store/shared";
 import {
   model,
   Schema,
@@ -120,33 +126,33 @@ const orderSchema = new Schema(
         required: true,
         index: true,
       },
-      province: {
+
+      /** Inside or outside Kathmandu Valley: what the delivery charge was worked out from. */
+      zone: {
         type: String,
-        required: true,
+        enum: DELIVERY_ZONES,
       },
-      district: {
-        type: String,
-        required: true,
-      },
-      municipality: {
-        type: String,
-        required: true,
-      },
-      ward: {
-        type: Number,
-        required: true,
-      },
-      tole: {
-        type: String,
-        required: true,
-      },
+
+      /** The whole address, as the customer wrote it. */
+      address: String,
+
+      /**
+       * Orders placed before 7 Dec 2026 have the address in parts instead of `zone` and
+       * `address` (see customerDetails in order.service.ts). Kept as they were saved.
+       */
+      province: String,
+      district: String,
+      municipality: String,
+      ward: Number,
+      tole: String,
       landmark: String,
       instructions: String,
     },
 
+    /** Older orders may say eSewa or Khalti, which are online payment now (see toPaymentMethod). */
     paymentMethod: {
       type: String,
-      enum: PAYMENT_METHODS.map((method) => method.value),
+      enum: [...PAYMENT_METHOD_VALUES, ...LEGACY_PAYMENT_METHODS],
       required: true,
     },
 
@@ -229,6 +235,8 @@ export const Order = model("Order", orderSchema);
  * Sequence counters.
  * Example: { _id: "order:261130", seq: 7 }
  * represents the 7th order of the day.
+ * { _id: "phone:9841234567", seq: 4 } counts the website orders tried with a mobile number; saving
+ * an order writes it so that two orders for one number are saved one after the other (saveOrder).
  */
 const counterSchema = new Schema({
   _id: {

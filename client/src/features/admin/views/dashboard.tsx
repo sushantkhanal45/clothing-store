@@ -19,7 +19,7 @@ import { ProductMedia } from "@/features/catalog/components/product-media";
 import { cn } from "@/lib/cn";
 import { DemoProductsNotice } from "../components/demo-products-card";
 import { SalesChart, SalesTable, orderCount } from "../components/sales-chart";
-import { formatOrderDate, orderStatusLabel, orderStatusTone } from "../lib/order-display";
+import { formatOrderDate, orderStatusLabel, orderStatusTone, zoneLabel } from "../lib/order-display";
 import { stockSummary } from "../lib/product-display";
 import { AdminApiError } from "../services/admin-api";
 import { getDashboard } from "../services/admin-dashboard";
@@ -423,7 +423,7 @@ function RecentOrders({ data, className }: { data: AdminDashboard; className?: s
                     </td>
                     <td className="py-3">
                       <p className="font-semibold">{order.customerName}</p>
-                      <p className="text-xs text-muted-foreground">{order.district}</p>
+                      <p className="text-xs text-muted-foreground">{zoneLabel(order.zone)}</p>
                     </td>
                     <td className="tabular py-3 font-semibold">{rs(order.total)}</td>
                     <td className="px-5 py-3">

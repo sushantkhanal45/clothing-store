@@ -83,55 +83,64 @@ export function CartView({ delivery, paymentMethods }: { delivery: DeliverySetti
             </button>
           )}
         </div>
-        <ul className="divide-y divide-border border-y border-border">
+        {/* Small cards, so a cart with many pieces stays short and easy to scan. */}
+        <ul className="grid gap-2">
           {cart.items.map((line) => (
-            <li key={line.variantId} className="flex gap-4 py-5">
-              <Link href={ROUTES.product(line.slug)} className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden bg-surface sm:w-28">
-                {line.image && <ProductMedia image={line.image} sizes="112px" />}
+            <li key={line.variantId} className="flex items-center gap-3 rounded-xs border border-border p-2.5 sm:gap-4 sm:p-3">
+              <Link
+                href={ROUTES.product(line.slug)}
+                tabIndex={-1}
+                aria-hidden="true"
+                className="relative aspect-[3/4] w-14 shrink-0 overflow-hidden rounded-xs bg-surface"
+              >
+                {line.image && <ProductMedia image={line.image} sizes="56px" />}
               </Link>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <Link href={ROUTES.product(line.slug)} className="text-sm font-semibold hover:text-accent sm:text-[0.9375rem]">
-                      {line.name}
-                    </Link>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {line.colour} · Size {line.size}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground tabular">{formatNPR(line.unitPrice)} each</p>
-                  </div>
-                  <p className="text-sm font-bold tabular">{formatNPR(line.unitPrice * line.quantity)}</p>
+              <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_6rem] sm:items-center sm:gap-4">
+                <div className="min-w-0">
+                  <Link href={ROUTES.product(line.slug)} className="block truncate text-sm font-semibold hover:text-accent">
+                    {line.name}
+                  </Link>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {line.colour} · {line.size} · <span className="tabular">{formatNPR(line.unitPrice)}</span>
+                  </p>
                 </div>
-                <div className="mt-auto flex items-center justify-between pt-3">
-                  <div className="flex h-10 items-center rounded-xs border border-border-strong" role="group" aria-label={`Quantity of ${line.name}`}>
+                {/* Phones: quantity and line total on one row under the name. Wider screens: their own columns. */}
+                <div className="flex items-center justify-between gap-3 sm:contents">
+                  <div className="flex h-8 items-center rounded-xs border border-border-strong" role="group" aria-label={`Quantity of ${line.name}`}>
                     <button
                       type="button"
                       onClick={() => cart.setQuantity(line.variantId, line.quantity - 1)}
-                      aria-label="Decrease quantity"
-                      className="grid size-10 place-items-center"
+                      disabled={line.quantity <= 1}
+                      aria-label={`One less ${line.name}`}
+                      className="grid size-8 place-items-center disabled:text-subtle-foreground"
                     >
                       <Minus className="size-3.5" />
                     </button>
-                    <span className="w-7 text-center text-sm font-semibold tabular">{line.quantity}</span>
+                    <span className="w-6 text-center text-sm font-semibold tabular" aria-live="polite">
+                      {line.quantity}
+                    </span>
                     <button
                       type="button"
                       onClick={() => cart.setQuantity(line.variantId, line.quantity + 1)}
                       disabled={line.quantity >= CART_MAX_QUANTITY}
-                      aria-label="Increase quantity"
-                      className="grid size-10 place-items-center disabled:text-subtle-foreground"
+                      aria-label={`One more ${line.name}`}
+                      className="grid size-8 place-items-center disabled:text-subtle-foreground"
                     >
                       <Plus className="size-3.5" />
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => cart.removeItem(line.variantId)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-danger"
-                  >
-                    <Trash2 className="size-3.5" /> Remove
-                  </button>
+                  <p className="text-sm font-bold tabular sm:text-right">{formatNPR(line.unitPrice * line.quantity)}</p>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => cart.removeItem(line.variantId)}
+                aria-label={`Remove ${line.name}`}
+                title="Remove"
+                className="grid size-8 shrink-0 place-items-center self-start rounded-xs text-muted-foreground hover:bg-surface hover:text-danger sm:self-center"
+              >
+                <Trash2 className="size-4" />
+              </button>
             </li>
           ))}
         </ul>

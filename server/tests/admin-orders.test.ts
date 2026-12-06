@@ -25,11 +25,8 @@ const PASSWORD = "correct horse battery staple";
 const customer = {
   fullName: "Sita Sharma",
   phone: "9841234567",
-  province: "Bagmati",
-  district: "Kathmandu",
-  municipality: "Kathmandu Metropolitan City",
-  ward: 3,
-  tole: "Thamel Marg",
+  zone: "INSIDE_VALLEY",
+  address: "Thamel Marg, Kathmandu-26",
   paymentMethod: "cod",
 };
 
@@ -178,7 +175,7 @@ describe("admin orders API", () => {
       customerName: "Ram Thapa",
       itemCount: 1,
       total: 1100,
-      district: "Kathmandu",
+      zone: "INSIDE_VALLEY",
       paymentMethod: "cod",
     });
 
@@ -393,5 +390,54 @@ describe("admin orders API", () => {
       "Not put back in stock, as the product or that size and colour was removed: Linen Shirt (M, Navy) × 1.",
     );
     expect(await topStock()).toBe(5);
+  });
+
+  it("shows an order placed before checkout asked for the zone and one address", async () => {
+    // Stored the way orders were before 7 Dec 2026: the address in parts, paid by eSewa.
+    await Order.collection.insertOne({
+      orderNumber: "CS-261205-0001",
+      idempotencyKey: randomUUID(),
+      idempotencyFingerprint: "old",
+      status: "CONFIRMED",
+      source: "WEBSITE",
+      customer: {
+        fullName: "Hari Gurung",
+        phone: "9801234567",
+        province: "Gandaki",
+        district: "Kaski",
+        municipality: "Pokhara Metropolitan City",
+        ward: 6,
+        tole: "Lakeside",
+        landmark: "the boat station",
+        instructions: "Call before coming",
+      },
+      paymentMethod: "esewa",
+      items: [],
+      subtotal: 1000,
+      deliveryFee: 200,
+      discount: 0,
+      total: 1200,
+      statusHistory: [],
+      createdAt: new Date("2026-12-05T06:00:00Z"),
+      updatedAt: new Date("2026-12-05T06:00:00Z"),
+    });
+    const agent = await signedIn();
+
+    expect((await agent.get("/api/v1/admin/orders")).body.orders[0]).toMatchObject({ zone: "OUTSIDE_VALLEY", paymentMethod: "online" });
+    expect((await agent.get("/api/v1/admin/orders/CS-261205-0001")).body.order.customer).toEqual({
+      fullName: "Hari Gurung",
+      phone: "9801234567",
+      zone: "OUTSIDE_VALLEY",
+      address: "Lakeside, Pokhara Metropolitan City-6, Kaski, Gandaki Province, near the boat station. Call before coming",
+      paymentMethod: "online",
+    });
+
+    // Its status still changes.
+    const shipped = await agent.patch("/api/v1/admin/orders/CS-261205-0001/status").send({ status: "SHIPPED" });
+    expect(shipped.status).toBe(200);
+    expect(shipped.body.order).toMatchObject({ status: "SHIPPED", customer: { zone: "OUTSIDE_VALLEY" } });
+
+    const lookup = await request(app).post("/api/v1/orders/lookup").send({ orderNumber: "CS-261205-0001", phone: "9801234567" });
+    expect(lookup.body.order).toMatchObject({ deliveryArea: "Outside Kathmandu Valley", paymentMethod: "online" });
   });
 });

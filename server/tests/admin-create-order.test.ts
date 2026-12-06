@@ -22,11 +22,8 @@ const PASSWORD = "correct horse battery staple";
 const customer = {
   fullName: "Gita Rai",
   phone: "9812345678",
-  province: "Lumbini",
-  district: "Dang",
-  municipality: "Ghorahi Sub-Metropolitan City",
-  ward: 5,
-  tole: "Bus Park Road",
+  zone: "OUTSIDE_VALLEY",
+  address: "Bus Park Road, Ghorahi-5, Dang",
   paymentMethod: "cod",
 };
 
@@ -102,7 +99,7 @@ describe("POST /api/v1/admin/orders", () => {
       orderNumber: expect.stringMatching(/^CS-\d{6}-0001$/),
       status: "PENDING",
       source: "WHATSAPP",
-      customer: { fullName: "Gita Rai", district: "Dang", paymentMethod: "cod" },
+      customer: { fullName: "Gita Rai", zone: "OUTSIDE_VALLEY", address: "Bus Park Road, Ghorahi-5, Dang", paymentMethod: "cod" },
       items: [{ productId, variantId, name: "Cotton Kurta", colour: "White", size: "L", quantity: 2, unitPrice: 2000 }],
       subtotal: 4000,
       deliveryFee: 150,
@@ -132,10 +129,10 @@ describe("POST /api/v1/admin/orders", () => {
     const res = await agent
       .post("/api/v1/admin/orders")
       .set("Idempotency-Key", randomUUID())
-      .send(order({ source: "WALK_IN", customer: { ...customer, paymentMethod: "esewa" }, deliveryFee: 0, discount: undefined, note: "  " }));
+      .send(order({ source: "WALK_IN", customer: { ...customer, paymentMethod: "online" }, deliveryFee: 0, discount: undefined, note: "  " }));
 
     expect(res.status).toBe(201);
-    expect(res.body.order).toMatchObject({ source: "WALK_IN", deliveryFee: 0, total: 4000, customer: { paymentMethod: "esewa" } });
+    expect(res.body.order).toMatchObject({ source: "WALK_IN", deliveryFee: 0, total: 4000, customer: { paymentMethod: "online" } });
     expect(res.body.order).not.toHaveProperty("discount");
     expect(res.body.order.statusHistory[0]).not.toHaveProperty("note");
   });
@@ -199,7 +196,8 @@ describe("POST /api/v1/admin/orders", () => {
     expect((await send(order({ source: "WEBSITE" }))).status).toBe(400);
     expect((await send(order({ items: [] }))).status).toBe(400);
     expect((await send(order({ deliveryFee: -1 }))).status).toBe(400);
-    expect((await send(order({ customer: { ...customer, district: "Kathmandu" } }))).status).toBe(400);
+    expect((await send(order({ customer: { ...customer, phone: "+977 981-2345678" } }))).status).toBe(400);
+    expect((await send(order({ customer: { ...customer, zone: undefined } }))).status).toBe(400);
     expect((await send(order(), null)).status).toBe(400);
 
     expect(await Order.countDocuments()).toBe(0);

@@ -19,11 +19,8 @@ const PASSWORD = "correct horse battery staple";
 const customer = {
   fullName: "Sita Sharma",
   phone: "9841234567",
-  province: "Bagmati",
-  district: "Kathmandu",
-  municipality: "Kathmandu Metropolitan City",
-  ward: 3,
-  tole: "Thamel Marg",
+  zone: "INSIDE_VALLEY",
+  address: "Thamel Marg, Kathmandu-26",
   paymentMethod: "cod",
 };
 

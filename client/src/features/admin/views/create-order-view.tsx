@@ -3,8 +3,11 @@
 import {
   ADMIN_ORDER_SOURCES,
   ADMIN_PRODUCTS_PAGE_SIZE,
+  DELIVERY_ZONE_LABELS,
+  DELIVERY_ZONES,
+  KATHMANDU_VALLEY_DISTRICTS,
   MAX_ADMIN_LINE_QUANTITY,
-  NEPAL_PROVINCES,
+  mobileInput,
   ORDER_SOURCE_LABELS,
   PAYMENT_METHODS,
   createAdminOrderSchema,
@@ -12,6 +15,7 @@ import {
   type AdminOrderSource,
   type AdminProduct,
   type AdminProductSummary,
+  type DeliveryZone,
   type OrderConflictDetails,
   type OrderProblem,
   type PaymentMethod,
@@ -23,7 +27,6 @@ import { useEffect, useId, useState, type ComponentProps, type FormEvent } from 
 import { Card, IconButton, rs, useToast } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input, inputClasses } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ADMIN_ROUTES } from "@/constants/routes";
 import { ProductMedia } from "@/features/catalog/components/product-media";
@@ -42,16 +45,16 @@ const SOURCE_HINTS: Record<AdminOrderSource, string> = {
   WALK_IN: "Ordered in the shop",
 };
 
-const EMPTY_CUSTOMER = {
+const ZONE_HINTS: Record<DeliveryZone, string> = {
+  INSIDE_VALLEY: KATHMANDU_VALLEY_DISTRICTS.join(", "),
+  OUTSIDE_VALLEY: "Every other district",
+};
+
+const EMPTY_CUSTOMER: { fullName: string; phone: string; zone: DeliveryZone | ""; address: string } = {
   fullName: "",
   phone: "",
-  province: "",
-  district: "",
-  municipality: "",
-  ward: "",
-  tole: "",
-  landmark: "",
-  instructions: "",
+  zone: "",
+  address: "",
 };
 type CustomerField = keyof typeof EMPTY_CUSTOMER;
 
@@ -117,9 +120,9 @@ export function CreateOrderView() {
   // Bumped when the server says products changed, so the search results show the new stock and prices.
   const [catalogChanged, setCatalogChanged] = useState(0);
 
-  const districts = NEPAL_PROVINCES.find((p) => p.name === customer.province)?.districts ?? [];
   const subtotal = lines.reduce((sum, line) => sum + priceOf(line) * quantityOf(line), 0);
-  const usualFee = delivery && customer.district ? usualDeliveryFee(subtotal, customer.district, delivery) : null;
+  const usualFee = delivery && customer.zone ? usualDeliveryFee(subtotal, customer.zone, delivery) : null;
+  const zoneText = customer.zone === "INSIDE_VALLEY" ? "inside the Valley" : "outside the Valley";
   const feeText = fee.edited ? fee.text : (usualFee?.toString() ?? "");
   const feeAmount = Number(feeText) || 0;
   const discountAmount = Number(discount) || 0;
@@ -129,10 +132,10 @@ export function CreateOrderView() {
   const clearError = (...keys: string[]) =>
     setErrors((current) => (keys.some((key) => key in current) ? Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))) : current));
 
-  function setField(field: CustomerField, value: string) {
-    setCustomer((current) => ({ ...current, [field]: value, ...(field === "province" ? { district: "" } : {}) }));
-    // A new district fills in its usual delivery charge, so an error about an empty charge goes too.
-    clearError(`customer.${field}`, ...(field === "province" || field === "district" ? ["customer.district", "deliveryFee"] : []));
+  function setField<Field extends CustomerField>(field: Field, value: (typeof EMPTY_CUSTOMER)[Field]) {
+    setCustomer((current) => ({ ...current, [field]: value }));
+    // A delivery area fills in its usual delivery charge, so an error about an empty charge goes too.
+    clearError(`customer.${field}`, ...(field === "zone" ? ["deliveryFee"] : []));
   }
 
   function addProduct(product: AdminProduct) {
@@ -259,61 +262,38 @@ export function CreateOrderView() {
                 <Input
                   label="Mobile number"
                   type="tel"
-                  inputMode="tel"
+                  inputMode="numeric"
                   placeholder="98XXXXXXXX"
+                  hint="10-digit Nepali mobile number"
                   value={customer.phone}
-                  onChange={(e) => setField("phone", e.target.value)}
+                  // Digits only, no more than 10 (a pasted +977 is dropped).
+                  onChange={(e) => setField("phone", mobileInput(e.target.value))}
                   error={errors["customer.phone"]}
                 />
-                <Select
-                  label="Province"
-                  placeholder="Choose province"
-                  options={NEPAL_PROVINCES.map((p) => p.name)}
-                  value={customer.province}
-                  onChange={(e) => setField("province", e.target.value)}
-                  error={errors["customer.province"]}
-                />
-                <Select
-                  label="District"
-                  placeholder={customer.province ? "Choose district" : "Choose a province first"}
-                  options={districts}
-                  disabled={!customer.province}
-                  value={customer.district}
-                  onChange={(e) => setField("district", e.target.value)}
-                  error={errors["customer.district"]}
-                />
-                <Input
-                  label="Municipality / Rural municipality"
-                  value={customer.municipality}
-                  onChange={(e) => setField("municipality", e.target.value)}
-                  error={errors["customer.municipality"]}
-                />
-                <Input
-                  label="Ward no."
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={customer.ward}
-                  onChange={(e) => setField("ward", e.target.value)}
-                  error={errors["customer.ward"]}
-                />
-                <Input label="Tole / Street" value={customer.tole} onChange={(e) => setField("tole", e.target.value)} error={errors["customer.tole"]} />
-                <Input
-                  label="Landmark (optional)"
-                  placeholder="e.g. near the temple chowk"
-                  value={customer.landmark}
-                  onChange={(e) => setField("landmark", e.target.value)}
-                  error={errors["customer.landmark"]}
-                />
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <p className="text-xs font-semibold text-foreground">Delivery area</p>
+                  <ChoiceCards
+                    label="Delivery area"
+                    columns="sm:grid-cols-2"
+                    options={DELIVERY_ZONES.map((value) => ({ value, label: DELIVERY_ZONE_LABELS[value], hint: ZONE_HINTS[value] }))}
+                    value={customer.zone}
+                    onChange={(zone) => setField("zone", zone)}
+                  />
+                  {errors["customer.zone"] && (
+                    <p data-field-error className="text-xs font-medium text-danger">
+                      {errors["customer.zone"]}
+                    </p>
+                  )}
+                </div>
                 <div className="sm:col-span-2">
                   <Textarea
-                    label="Delivery instructions (optional)"
+                    label="Full address"
                     rows={2}
                     className="min-h-16"
-                    placeholder="Best time to deliver, gate colour, etc."
-                    value={customer.instructions}
-                    onChange={(e) => setField("instructions", e.target.value)}
-                    error={errors["customer.instructions"]}
+                    placeholder="Tole or street, ward no., municipality, district, landmark"
+                    value={customer.address}
+                    onChange={(e) => setField("address", e.target.value)}
+                    error={errors["customer.address"]}
                   />
                 </div>
               </div>
@@ -355,7 +335,7 @@ export function CreateOrderView() {
               <div className="grid gap-5">
                 <ChoiceCards
                   label="Payment method"
-                  columns="sm:grid-cols-3"
+                  columns="sm:grid-cols-2"
                   options={PAYMENT_METHODS.map((method) => ({
                     value: method.value,
                     label: method.value === "cod" ? "Cash" : method.label,
@@ -380,11 +360,11 @@ export function CreateOrderView() {
                       hint={
                         usualFee === null
                           ? delivery
-                            ? "Choose the district to fill in the usual charge."
+                            ? "Choose the delivery area to fill in the usual charge."
                             : undefined
                           : fee.edited
-                            ? `The usual charge for ${customer.district} is ${usualFee ? rs(usualFee) : "free"}.`
-                            : `The usual charge for ${customer.district}. Change it if you agreed another, or use 0 for pickup.`
+                            ? `The usual charge ${zoneText} is ${usualFee ? rs(usualFee) : "free"}.`
+                            : `The usual charge ${zoneText}. Change it if you agreed another, or use 0 for pickup.`
                       }
                     />
                     {fee.edited && usualFee !== null && Number(fee.text) !== usualFee && (
@@ -494,7 +474,8 @@ function ChoiceCards<T extends string>({
 }: {
   label: string;
   options: { value: T; label: string; hint: string }[];
-  value: T;
+  /** "" while nothing is chosen. */
+  value: T | "";
   onChange: (value: T) => void;
   columns: string;
 }) {

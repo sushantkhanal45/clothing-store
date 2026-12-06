@@ -33,8 +33,18 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], announcements: CustomAnnouncement[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts`. `announcements` are the announcement bar's own messages in order, turned-off ones included (`enabled: false`); see [Admin settings](#admin-settings). |
 | GET | `/collections` | The collections the shop shows (New Arrivals, Sale…): the visible ones in order, or the starting list (see [Admin collections](#admin-collections)). Response: `{ collections: Collection[] }`. Each has a `source` saying which products are in it; the shop works that out from `/products`. |
 | GET | `/homepage` | The homepage published from the admin: `{ configuration, updatedAt? }`, where `configuration` is `{ sections }`, or `null` until the first publish (see [Homepage](#homepage)). |
-| POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
+| POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP, and 3 orders per mobile number in 24 hours. |
 | POST | `/orders/lookup` | A shopper checks an order with its number and mobile number ([below](#looking-up-an-order)). |
+
+### Copies kept by Vercel's network
+
+On Vercel, the answers of `GET /products`, `/products/:slug`, `/store`, `/collections` and `/homepage` are kept by Vercel's network (`server/src/core/cache/public-cache.ts`). The shop's server then gets them without waking the API or the database, and those requests don't count towards the 300-a-minute limit.
+
+- **How long:** fresh for 60 seconds (`Vercel-CDN-Cache-Control: max-age=60, stale-if-error=86400`). If the API fails, for example while the database connection is down, the last good copy is served for up to a day instead. Only Vercel reads this header; it isn't passed on to browsers or the shop's server.
+- **Cleared at once:** every copy carries the tag `api-public` (`Vercel-Cache-Tag`). Any successful admin change (signing in and out aren't changes) deletes them all before its answer goes out, so the shop's refresh straight after gets the new data. A new order deletes them in the background, as stock went down. If clearing fails or takes over 3 seconds, the change still goes through, the server log says so, and the copies run out within the minute. A request already on its way when a change is saved can also leave an old copy, for at most that minute.
+- **Never kept:** errors (a 404 for an unknown product, a 503 while the database is down), `/health`, the admin's answers, and orders. Kept answers leave out the rate limit's `RateLimit` headers, which describe whoever asked first.
+- **Checking it:** a kept answer comes back with `x-vercel-cache: HIT`; the first one after a change with `MISS` or `REVALIDATED`. Each deployment starts with nothing kept.
+- **Off Vercel** (your computer, the tests) nothing is kept, and clearing does nothing.
 
 The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
 
@@ -103,12 +113,12 @@ Content-Type: application/json
 
 {
   "source": "WHATSAPP",
-  "customer": { "fullName": "…", "phone": "98…", "province": "Lumbini", "district": "Dang",
-                "municipality": "…", "ward": 5, "tole": "…", "paymentMethod": "cod" },
+  "customer": { "fullName": "…", "phone": "98XXXXXXXX", "zone": "OUTSIDE_VALLEY",
+                "address": "Bus Park Road, Ghorahi-5, Dang", "paymentMethod": "cod" },
   "items": [{ "productId": "…", "variantId": "…", "quantity": 2, "unitPrice": 2499 }],
   "deliveryFee": 150,
   "discount": 200,
-  "note": "Paid Rs. 500 in advance by eSewa"
+  "note": "Paid Rs. 500 in advance online"
 }
 ```
 
@@ -116,7 +126,7 @@ It is checked and saved like a checkout order (`createAdminOrderSchema` in `shar
 - **Customer:** the checkout's rules. Any of the shop's ways to pay is accepted, including one the checkout doesn't offer at the moment.
 - **Source:** `WHATSAPP`, `PHONE`, `SOCIAL` or `WALK_IN`. Orders from the website have `WEBSITE`, and so do orders saved before this field existed.
 - **Products:** each line must be Active, from the catalogue the shop shows (the demo products or the store's own), in stock and at the price the form showed (`409 CART_CHANGED` with the `problems`, as for the checkout). Up to 100 of one size/colour. The form's product search asks for `GET /admin/products?status=ACTIVE&inShop=true`, so it offers only those.
-- **Delivery charge:** set by the admin. The form fills in the store's usual charge for the district, but any amount from 0 to Rs. 5,000 is accepted.
+- **Delivery charge:** set by the admin. The form fills in the store's usual charge for the delivery area, but any amount from 0 to Rs. 5,000 is accepted.
 - **Discount:** optional, in whole rupees, up to the order's total (otherwise `400` with the problem at `discount`). The order's total is `subtotal + deliveryFee - discount`. Shoppers see the discount when they look the order up.
 - **Note:** optional, up to 300 characters. It is saved in the first history entry, with the admin's name as who placed the order. Shoppers don't see it.
 - **Saving:** in one transaction, as for the checkout: stock reserved, order numbered from the same daily counter, order saved.
@@ -133,7 +143,7 @@ Signed-in admins only.
 
 How customers are worked out (`server/src/modules/customers/admin-customer.service.ts`):
 - **One per phone number:** checkout has no accounts, so the phone number is the customer.
-- **Name and district:** from their latest order, so a new spelling or a move shows up.
+- **Name and delivery area:** from their latest order, so a new spelling or a move shows up. For orders placed before 7 Dec 2026, the area comes from the order's district.
 - **Orders and spent:** cancelled orders are left out; `cancelled` counts them. Someone whose only order was cancelled is still listed.
 - **Summary:** all customers and how many ordered more than once, ignoring the search.
 - **Cost:** it reads every order on each request, which is fine for one shop's orders.
@@ -305,7 +315,7 @@ In the admin, these are **Settings › General** (name, tagline, contact) and **
 - **Times:** `insideValleyTime` and `outsideValleyTime`, short text such as "1 to 2 working days".
 - **Orders** are charged the saved fees from the moment they're saved. The shop shows them on product pages, the cart, checkout, the footer, the announcement bar and the Policies page.
 
-**Ways to pay** (`paymentMethodsSchema` in `shared/src/checkout.ts`): `paymentMethods` is a list of `cod`, `esewa` and `khalti`, at least one, saved once each in that order. Checkout offers only these; an order paid any other way is refused (`409 PAYMENT_UNAVAILABLE`). eSewa and Khalti aren't connected to the shop: the shopper chooses one, and the store sends its payment details when confirming the order.
+**Ways to pay** (`paymentMethodsSchema` in `shared/src/admin-settings.ts`): `paymentMethods` is a list of `cod` (cash on delivery) and `online` (online payment), at least one, saved once each in that order. Checkout offers only these; an order paid any other way is refused (`409 PAYMENT_UNAVAILABLE`). Online payment isn't connected to a payment gateway: the shopper chooses it, and the store sends its eSewa, Khalti or bank details when confirming the order. Settings and orders saved before 7 Dec 2026 may say `esewa` or `khalti`; both are read as `online`.
 
 In the admin, delivery and payment are **Settings › Delivery & payment**. Until they're saved, the starting values in `shared/src/store-settings.ts` are used.
 
@@ -329,9 +339,8 @@ Idempotency-Key: 7f1c…  (a UUID; reuse it when retrying the same checkout)
 Content-Type: application/json
 
 {
-  "customer": { "fullName": "…", "phone": "98…", "province": "Bagmati", "district": "Kathmandu",
-                "municipality": "…", "ward": 3, "tole": "…", "landmark": "…", "instructions": "…",
-                "paymentMethod": "cod" },
+  "customer": { "fullName": "…", "phone": "98XXXXXXXX", "zone": "INSIDE_VALLEY",
+                "address": "Thamel Marg, Kathmandu-26, near the temple", "paymentMethod": "cod" },
   "items": [{ "productId": "…", "variantId": "…", "quantity": 2, "unitPrice": 2450 }],
   "deliveryFee": 100
 }
@@ -343,7 +352,7 @@ What the server does:
    - Each order keeps a SHA-256 fingerprint of its checkout: the customer details with the way to pay, the delivery charge and the items. The same key with anything different gets `409 IDEMPOTENCY_KEY_REUSED`. Orders saved before fingerprints existed are returned as before.
    - When two identical requests arrive at the same moment, one saves the order and the other returns it.
 2. **Checks:**
-   - It validates the customer details with the same rules as the checkout form (`shared/src/checkout.ts`).
+   - It validates the customer details with the same rules as the checkout form (`shared/src/checkout.ts`): a full name; a mobile number of exactly 10 digits starting 96, 97 or 98 (no `+977`, spaces or dashes); `zone`, `INSIDE_VALLEY` or `OUTSIDE_VALLEY`, which sets the delivery charge; `address`, the whole address in one piece (10 to 300 characters); and the way to pay.
    - It loads each product and checks that it can be ordered and that enough stock is left.
    - It checks the way to pay is one the store offers now.
    - It compares each line's `unitPrice` with the current price. The browser's price is never charged; it is only used to catch prices that changed while the item sat in the cart.
@@ -371,7 +380,7 @@ Content-Type: application/json
 
 - **Typing:** spaces and a leading `#` in the order number are ignored, and letters can be any case. The phone may have spaces, dashes or `+977`; the last 10 digits must match.
 - **Not found:** a wrong phone and an unknown order number get the same `404`, so the lookup doesn't reveal which order numbers exist.
-- **What it shows:** status, when each status was reached, the first name, the delivery area (municipality and district), the way to pay, the items and the totals (with the discount, if the shop gave one). It leaves out the address, full name, phone and the notes the shop adds to status changes.
+- **What it shows:** status, when each status was reached, the first name, the delivery area ("Inside Kathmandu Valley" or "Outside Kathmandu Valley"), the way to pay, the items and the totals (with the discount, if the shop gave one). It leaves out the address, full name, phone and the notes the shop adds to status changes.
 - **Limit:** 10 failed lookups per 15 minutes per IP. Successful lookups don't count.
 - **POST, not GET:** so the phone number isn't kept in URLs or server logs.
 
@@ -393,6 +402,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | 409 | `IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` was already used for a different order. Start again with a new key. |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB (10 MB for the bulk import) |
 | 429 | `TOO_MANY_REQUESTS` | A limit was reached ([below](#limits)) |
+| 429 | `PHONE_ORDER_LIMIT` | This mobile number already has 3 website orders in the last 24 hours ([below](#limits)). `details.limit` is 3. The checkout shows the message, which says to message the shop on WhatsApp. |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are written to the server log only. |
 | 503 | `DATABASE_UNAVAILABLE` | The API can't reach MongoDB. A dropped connection gets up to 5 seconds to come back first (`requireDatabase`); on Vercel it often drops while the API sits idle. The admin shows "The server can't reach the database right now". In production the message is a plain "try again shortly"; the hint about Atlas's IP list is for development only. |
 | 503 | `JWT_SECRET_IS_EXAMPLE` | Production only: admin sign-in is off because `JWT_SECRET` is still the example from `.env.example`. Set a new random one in the hosting settings. |
@@ -402,6 +412,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - **Per IP, for each risky action:** signing in, changing the password, reset emails and resets, placing orders and looking them up. Each endpoint above gives its limit.
 - **Shared by every copy of the API:** these counts are kept in MongoDB (`rate_limits`; see `server/src/core/security/rate-limit-store.ts`). On Vercel each request may reach a different copy of the API, so counts kept in memory made "10 tries" really 10 per copy.
 - **Successful tries taken back:** where only failures count (sign-in, resets, order lookup), each try is counted first and taken back once it succeeds, just after the answer is sent.
+- **Orders per mobile number:** 3 website orders in any 24 hours (`WEBSITE_ORDERS_PER_PHONE` in `server/src/modules/orders/order.service.ts`), whatever way to pay. Cancelled orders don't count, and neither do orders entered in the admin, which aren't limited. Sending the same checkout again (same `Idempotency-Key`) still returns its order. The count is checked before the cart, and again inside the transaction that saves the order; there, each order first writes its number's record in `counters` (`_id` like `phone:9841234567`), so two orders for one number are saved one after the other and can't both slip under the limit.
 - **All of `/api`:** 300 requests a minute per IP, counted in each copy's own memory. It only guards against floods, and a database write for every request would cost too much.
 
 ## Data
@@ -414,7 +425,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
   - Each line is saved as a copy of what was bought at the price charged, so later product edits don't change past orders.
   - Each order also stores its customer details, payment method, totals, status (starting at `PENDING`) and status history.
   - Its `idempotencyKey` is unique, and `idempotencyFingerprint` is the SHA-256 of its checkout (see [Placing an order](#placing-an-order)).
-- **Counter:** the daily sequence used for order numbers.
+- **Counter:** the daily sequence used for order numbers, and one record per mobile number (`phone:98…`) that website orders write so they're saved one at a time per number.
 - **Homepage** (`server/src/modules/homepage/homepage.model.ts`): one document (`_id: "homepage"`) with the published configuration and the admin who published it.
 - **Store settings** (`storesettings`, one document, `_id: "store"`): the demo switch, store details, delivery charges, ways to pay and announcement bar messages.
 - **Rate limits** (`rate_limits`): one record per limit and IP (`_id` like `login:203.0.113.7`) with its count and when its window ends. MongoDB deletes it soon after that, through an index the API creates the first time it counts something.
@@ -444,7 +455,8 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - admin orders (moving forward and skipping ahead, cancelling that puts stock back exactly once, and still cancels when an item's product or size is gone, naming it in the history) and orders entered in the admin (delivery charge, discount, note, ways to pay, repeated requests);
 - signing in (only wrong passwords count toward the limit, the cookie's lifetime and path, the old `/api/v1` copy cleared, the example secret refused in production, a minute's clock allowance), forgotten passwords (the same answer for anyone, one email a minute, links that work once, links cancelled by a password change) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
-- admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
+- admin customers (one per phone, latest name and delivery area, cancelled orders, search, sorting, paging) and the products' Running low filter;
+- orders placed before 7 Dec 2026, with the address in parts and eSewa or Khalti: shown with one address, the area from the district and online payment, and their status still changes;
 - admin settings: the demo switch (demo products or the store's own, never both, in the shop, its orders and Create order; the store's own when there are no demos), store details and social links (tidied links, refused links, nothing saved on errors), and announcement links (shop pages and web links saved, links that would run code refused);
 - delivery charges and ways to pay (saved fees charged on orders, free delivery off, a fee changed during checkout, a way to pay turned off, wrong values refused);
 - changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);

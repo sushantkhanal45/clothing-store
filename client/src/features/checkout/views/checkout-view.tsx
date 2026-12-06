@@ -2,11 +2,14 @@
 
 import {
   checkoutSchema,
+  DELIVERY_ZONE_LABELS,
+  DELIVERY_ZONES,
   deliveryFee,
-  NEPAL_PROVINCES,
+  mobileInput,
   type CheckoutDetails,
   type CheckoutFormValues,
   type DeliverySettings,
+  type DeliveryZone,
   type OrderProblem,
   type PaymentMethod,
 } from "@clothing-store/shared";
@@ -18,14 +21,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ROUTES } from "@/constants/routes";
 import type { CartItem } from "@/features/cart/models/cart.model";
 import { useCart } from "@/features/cart/view-models/use-cart";
 import { ProductMedia } from "@/features/catalog/components/product-media";
 import { refreshShopCache } from "@/features/store/actions/refresh-shop-cache";
-import { offeredPaymentMethods } from "@/features/store/lib/delivery-text";
+import { chargeText, offeredPaymentMethods } from "@/features/store/lib/delivery-text";
 import { cn } from "@/lib/cn";
 import { formatNPR } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -33,8 +35,8 @@ import { PlaceOrderError, placeOrder } from "../services/order.service";
 
 type CheckoutViewProps = { delivery: DeliverySettings; paymentMethods: PaymentMethod[] };
 
-/** The delivery charge the server quoted for this district and subtotal, after the store changed its fees. */
-type Quote = { district: string; subtotal: number; fee: number };
+/** The delivery charge the server quoted for this zone and subtotal, after the store changed its fees. */
+type Quote = { zone: DeliveryZone; subtotal: number; fee: number };
 
 function describeProblem(problem: OrderProblem): string {
   switch (problem.reason) {
@@ -79,16 +81,11 @@ export function CheckoutView({ delivery, paymentMethods }: CheckoutViewProps) {
 
   const form = useForm<CheckoutFormValues, unknown, CheckoutDetails>({
     resolver: zodResolver(checkoutSchema),
+    // No zone until the shopper picks one, so the delivery charge isn't guessed.
     defaultValues: {
       fullName: "",
       phone: "",
-      province: "",
-      district: "",
-      municipality: "",
-      ward: "",
-      tole: "",
-      landmark: "",
-      instructions: "",
+      address: "",
       paymentMethod: available[0] ?? "cod",
     },
     mode: "onTouched",
@@ -96,10 +93,9 @@ export function CheckoutView({ delivery, paymentMethods }: CheckoutViewProps) {
   const { register, handleSubmit, control, setValue, formState } = form;
   const { errors, isSubmitting } = formState;
 
-  const [province, district, paymentMethod] = useWatch({ control, name: ["province", "district", "paymentMethod"] });
-  const districts = NEPAL_PROVINCES.find((p) => p.name === province)?.districts ?? [];
-  const fee =
-    quote && quote.district === district && quote.subtotal === cart.subtotal ? quote.fee : deliveryFee(cart.subtotal, district || undefined, delivery);
+  const [zone, paymentMethod] = useWatch({ control, name: ["zone", "paymentMethod"] });
+  const fee = quote && quote.zone === zone && quote.subtotal === cart.subtotal ? quote.fee : deliveryFee(cart.subtotal, zone, delivery);
+  const phoneField = register("phone");
   const total = cart.subtotal + (fee ?? 0);
 
   // A way to pay the store has since turned off can't stay chosen.
@@ -129,12 +125,12 @@ export function CheckoutView({ delivery, paymentMethods }: CheckoutViewProps) {
       // The store changed its delivery charges or ways to pay meanwhile: show the new ones, and reload the
       // rest of the page (delivery times, footer) in the background.
       if (change?.code === "DELIVERY_CHANGED") {
-        setQuote({ district: details.district, subtotal: cart.subtotal, fee: change.deliveryFee });
-        lines.push(`Delivery to ${details.district} is now ${change.deliveryFee === 0 ? "free" : formatNPR(change.deliveryFee)}${fee === null ? "" : ` (it was ${fee === 0 ? "free" : formatNPR(fee)})`}.`);
+        setQuote({ zone: details.zone, subtotal: cart.subtotal, fee: change.deliveryFee });
+        lines.push(`Delivery is now ${change.deliveryFee === 0 ? "free" : formatNPR(change.deliveryFee)}${fee === null ? "" : ` (it was ${fee === 0 ? "free" : formatNPR(fee)})`}.`);
       } else if (change?.code === "PAYMENT_UNAVAILABLE") {
         setOffered(change.paymentMethods);
         const names = offeredPaymentMethods(change.paymentMethods).map((method) => method.label);
-        lines.push(`You can pay by ${names.join(" or ")}.`);
+        lines.push(`You can choose ${names.join(" or ").toLowerCase()}.`);
       }
       if (change) void refreshShopCache("store").catch(() => undefined);
       setSubmitError({
@@ -180,54 +176,67 @@ export function CheckoutView({ delivery, paymentMethods }: CheckoutViewProps) {
         <div className="border-t border-border p-4">{summary}</div>
       </details>
 
-      <div className="grid gap-8 lg:col-span-7">
+      {/* content-start: the sections keep their own height when the order summary beside them is taller. */}
+      <div className="grid content-start gap-8 lg:col-span-7">
         <FormSection title="Contact">
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Input label="Full name" autoComplete="name" error={errors.fullName?.message} {...register("fullName")} />
             <Input
               label="Mobile number"
               type="tel"
-              inputMode="tel"
-              autoComplete="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
               placeholder="98XXXXXXXX"
-              hint="We'll call or WhatsApp you to confirm."
+              hint="10-digit Nepali number. We'll call or WhatsApp you to confirm."
               error={errors.phone?.message}
-              {...register("phone")}
+              {...phoneField}
+              // Digits only and no more than 10 of them, as they're typed or pasted (a pasted +977 is dropped).
+              onChange={(event) => {
+                const digits = mobileInput(event.target.value);
+                if (digits !== event.target.value) event.target.value = digits;
+                return phoneField.onChange(event);
+              }}
             />
           </div>
         </FormSection>
 
         <FormSection title="Delivery address">
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Select
-              label="Province"
-              placeholder="Choose province"
-              options={NEPAL_PROVINCES.map((p) => p.name)}
-              error={errors.province?.message}
-              {...register("province", {
-                onChange: () => setValue("district", "", { shouldValidate: false }),
-              })}
-            />
-            <Select
-              label="District"
-              placeholder={province ? "Choose district" : "Choose a province first"}
-              options={districts}
-              disabled={!province}
-              error={errors.district?.message}
-              {...register("district")}
-            />
-            <Input label="Municipality / Rural municipality" autoComplete="address-level2" error={errors.municipality?.message} {...register("municipality")} />
-            <Input label="Ward no." type="number" inputMode="numeric" min={1} error={errors.ward?.message} {...register("ward")} />
-            <Input label="Tole / Street" autoComplete="address-line1" error={errors.tole?.message} {...register("tole")} />
-            <Input label="Landmark (optional)" placeholder="e.g. near the temple chowk" error={errors.landmark?.message} {...register("landmark")} />
-          </div>
+          <fieldset aria-describedby={errors.zone ? "zone-error" : undefined}>
+            <legend className="mb-2 text-xs font-semibold text-foreground">Where are we delivering?</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {DELIVERY_ZONES.map((option) => (
+                <label
+                  key={option}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-xs border p-4 transition-colors",
+                    zone === option ? "border-foreground bg-surface" : "border-border-strong hover:border-foreground",
+                  )}
+                >
+                  <input type="radio" value={option} className="mt-0.5 size-4 accent-[var(--accent)]" {...register("zone")} />
+                  <span>
+                    <span className="block text-sm font-semibold">{DELIVERY_ZONE_LABELS[option]}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground tabular">
+                      {chargeText(deliveryFee(cart.subtotal, option, delivery))} ·{" "}
+                      {option === "INSIDE_VALLEY" ? delivery.insideValleyTime : delivery.outsideValleyTime}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {errors.zone && (
+              <p id="zone-error" className="mt-1.5 text-xs font-medium text-danger">
+                {errors.zone.message}
+              </p>
+            )}
+          </fieldset>
           <div className="mt-4">
             <Textarea
-              label="Delivery instructions (optional)"
-              placeholder="Best time to deliver, gate colour, etc."
+              label="Full address"
+              placeholder="Tole or street, ward no., municipality, district. Add a landmark if it helps."
+              autoComplete="street-address"
               rows={3}
-              error={errors.instructions?.message}
-              {...register("instructions")}
+              error={errors.address?.message}
+              {...register("address")}
             />
           </div>
         </FormSection>
@@ -309,7 +318,8 @@ function OrderSummary({
 }) {
   return (
     <div>
-      <ul className="grid gap-3">
+      {/* One column that can shrink, so a long product name is cut short instead of pushing the prices out. */}
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {items.map((line) => (
           <li key={line.variantId} className="flex items-center gap-3">
             <span className="relative aspect-[3/4] w-12 shrink-0 overflow-hidden bg-background">
@@ -336,7 +346,7 @@ function OrderSummary({
         <div className="flex justify-between">
           <dt>Delivery</dt>
           <dd className={cn(fee === null && "text-muted-foreground", fee === 0 && "font-semibold text-success")}>
-            {fee === null ? "Choose district" : fee === 0 ? "Free" : formatNPR(fee)}
+            {fee === null ? "Choose delivery area" : fee === 0 ? "Free" : formatNPR(fee)}
           </dd>
         </div>
         <div className="mt-1 flex justify-between border-t border-border-strong pt-3 text-base font-bold">

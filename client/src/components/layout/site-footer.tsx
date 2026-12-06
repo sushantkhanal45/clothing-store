@@ -9,7 +9,6 @@ import { ROUTES } from "@/constants/routes";
 
 /** The strip above the footer. Delivery and payment follow the admin's Settings › Delivery & payment. */
 function promises({ delivery, paymentMethods }: Store) {
-  const wallets = offeredPaymentMethods(paymentMethods).filter((method) => method.value !== "cod");
   return [
     {
       icon: Truck,
@@ -18,7 +17,7 @@ function promises({ delivery, paymentMethods }: Store) {
     },
     offersCashOnDelivery(paymentMethods)
       ? { icon: ShieldCheck, title: "Cash on delivery", body: "Pay at your door, anywhere in Nepal" }
-      : { icon: ShieldCheck, title: "Easy payment", body: `Pay with ${wallets.map((method) => method.label).join(" or ")}` },
+      : { icon: ShieldCheck, title: "Online payment", body: "eSewa, Khalti or bank transfer, once we confirm your order" },
     { icon: RotateCcw, title: "Easy exchange", body: "Size swaps within 7 days of delivery" },
     { icon: MessageCircle, title: "Order on WhatsApp", body: "Real people, quick replies" },
   ];

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { checkoutSchema } from "./checkout.js";
-import { MAX_DELIVERY_FEE } from "./delivery.js";
+import { MAX_DELIVERY_FEE, type DeliveryZone } from "./delivery.js";
 import { ORDER_STATUSES, type OrderSource, type OrderStatus, type PlacedOrder } from "./orders.js";
 
 /** What the admin panel shows. A new order is stored as PENDING and shown as "New". */
@@ -128,7 +128,7 @@ export type AdminOrderSummary = {
   placedAt: string;
   customerName: string;
   phone: string;
-  district: string;
+  zone: DeliveryZone;
   itemCount: number;
   total: number;
   paymentMethod: string;

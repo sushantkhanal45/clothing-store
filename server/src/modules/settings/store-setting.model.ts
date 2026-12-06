@@ -1,5 +1,5 @@
 
-import { PAYMENT_METHOD_VALUES } from "@clothing-store/shared";
+import { LEGACY_PAYMENT_METHODS, PAYMENT_METHOD_VALUES } from "@clothing-store/shared";
 import { model, Schema, type InferSchemaType } from "mongoose";
 
 /** The one settings document for this store (one API serves one store). */
@@ -65,9 +65,10 @@ const storeSettingSchema = new Schema(
 
     delivery: { type: deliverySchema, default: undefined },
 
+    /** Older settings may list eSewa or Khalti, which are online payment now (see toPaymentMethods). */
     paymentMethods: {
       type: [String],
-      enum: PAYMENT_METHOD_VALUES,
+      enum: [...PAYMENT_METHOD_VALUES, ...LEGACY_PAYMENT_METHODS],
       default: undefined,
     },
 

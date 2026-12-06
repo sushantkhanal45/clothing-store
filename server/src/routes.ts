@@ -1,6 +1,7 @@
 
 import { Router } from "express";
 
+import { cachePublicly, clearPublicCacheOnChange } from "./core/cache/public-cache.js";
 import { requireDatabase } from "./core/middleware/require-database.js";
 
 // Authentication
@@ -53,12 +54,15 @@ apiV1Router.use("/health", healthRouter);
 
 /**
  * Public storefront routes
+ *
+ * Vercel's network keeps a copy of these answers for a minute (cachePublicly); changes clear it.
  */
 
 // Products
 apiV1Router.use(
   "/products",
   requireDatabase,
+  cachePublicly,
   productRouter,
 );
 
@@ -66,6 +70,7 @@ apiV1Router.use(
 apiV1Router.use(
   "/store",
   requireDatabase,
+  cachePublicly,
   storeRouter,
 );
 
@@ -73,6 +78,7 @@ apiV1Router.use(
 apiV1Router.use(
   "/homepage",
   requireDatabase,
+  cachePublicly,
   homepageRouter,
 );
 
@@ -80,6 +86,7 @@ apiV1Router.use(
 apiV1Router.use(
   "/collections",
   requireDatabase,
+  cachePublicly,
   collectionRouter,
 );
 
@@ -100,6 +107,11 @@ apiV1Router.use(
   requireDatabase,
   authRouter,
 );
+
+// Every admin route below: a successful change clears the copies of the public answers before
+// its reply goes out, so the shop's refresh straight after finds it. (Signing in changes nothing
+// shoppers see, so the sign-in routes above come first.)
+apiV1Router.use("/admin", clearPublicCacheOnChange);
 
 // Admin dashboard
 apiV1Router.use(

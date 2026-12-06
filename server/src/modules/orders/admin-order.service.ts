@@ -28,6 +28,7 @@ import {
   mergeLines,
   orderFingerprint,
   priceLines,
+  customerDetails,
   saveOrder,
   toPlacedOrder,
 } from "./order.service.js";
@@ -59,19 +60,21 @@ function searchFilter(q: string | undefined): Record<string, unknown> {
 export function toOrderSummary(
   record: OrderRecord,
 ): AdminOrderSummary {
+  const customer = customerDetails(record);
+
   return {
     orderNumber: record.orderNumber,
     status: record.status,
     placedAt: record.createdAt.toISOString(),
-    customerName: record.customer!.fullName,
-    phone: record.customer!.phone,
-    district: record.customer!.district,
+    customerName: customer.fullName,
+    phone: customer.phone,
+    zone: customer.zone,
     itemCount: record.items.reduce(
       (sum, item) => sum + item.quantity,
       0,
     ),
     total: record.total,
-    paymentMethod: record.paymentMethod,
+    paymentMethod: customer.paymentMethod,
   };
 }
 

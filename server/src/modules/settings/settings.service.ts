@@ -1,6 +1,7 @@
 import {
   PAYMENT_METHOD_VALUES,
   storeSettings,
+  toPaymentMethod,
   type AdminSettings,
   type CustomAnnouncement,
   type DeliverySettings,
@@ -88,8 +89,10 @@ function toDelivery(
 function toPaymentMethods(
   saved: readonly string[] | null | undefined,
 ): PaymentMethod[] {
+  // Settings saved before 7 Dec 2026 may list eSewa or Khalti: both are online payment now.
+  const current = (saved ?? []).map(toPaymentMethod);
   const methods = PAYMENT_METHOD_VALUES.filter((method) =>
-    saved?.includes(method),
+    current.includes(method),
   );
 
   return methods.length > 0 ? methods : [...storeSettings.paymentMethods];

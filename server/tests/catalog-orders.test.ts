@@ -16,12 +16,9 @@ const app = createApp({
 
 const customer = {
   fullName: "Sita Sharma",
-  phone: "98-4123 4567",
-  province: "Bagmati",
-  district: "Kathmandu",
-  municipality: "Kathmandu Metropolitan City",
-  ward: 3,
-  tole: "Thamel Marg",
+  phone: "9841234567",
+  zone: "INSIDE_VALLEY",
+  address: "Thamel Marg, Kathmandu-26",
   paymentMethod: "cod",
 };
 
@@ -438,8 +435,7 @@ describe("POST /api/v1/orders", () => {
       {
         customer: {
           ...customer,
-          province: "Gandaki",
-          district: "Kaski",
+          zone: "OUTSIDE_VALLEY",
         },
       },
     );
@@ -474,7 +470,7 @@ describe("POST /api/v1/orders", () => {
         customer: {
           ...customer,
           phone: "12345",
-          district: "Kaski",
+          zone: "KASKI",
         },
       },
     );

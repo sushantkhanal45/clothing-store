@@ -11,13 +11,9 @@ const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"
 
 const customer = {
   fullName: "Sita Kumari Sharma",
-  phone: "98-4123 4567",
-  province: "Bagmati",
-  district: "Lalitpur",
-  municipality: "Lalitpur Metropolitan City",
-  ward: 3,
-  tole: "Jhamsikhel Marg",
-  landmark: "Near the blue gate",
+  phone: "9841234567",
+  zone: "INSIDE_VALLEY",
+  address: "Jhamsikhel Marg, Lalitpur-3, near the blue gate",
   paymentMethod: "cod",
 };
 
@@ -54,7 +50,7 @@ describe("POST /api/v1/orders/lookup", () => {
       orderNumber,
       status: "PENDING",
       firstName: "Sita",
-      deliveryArea: "Lalitpur Metropolitan City, Lalitpur",
+      deliveryArea: "Inside Kathmandu Valley",
       paymentMethod: "cod",
       items: [{ name: "Linen Shirt", slug: "linen-shirt", colour: "Navy", size: "M", quantity: 2, unitPrice: 1000, image: { url: "/images/products/shirt.jpg" } }],
       subtotal: 2000,

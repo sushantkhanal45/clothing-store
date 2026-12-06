@@ -1,11 +1,12 @@
 import { formatNPR } from "@/lib/money";
-import type { PlacedOrder } from "@clothing-store/shared";
+import { DELIVERY_ZONE_LABELS, PAYMENT_METHODS, type PlacedOrder } from "@clothing-store/shared";
 
 const NEWLINE = String.fromCharCode(10);
 
 /** Plain-text order summary for the store's WhatsApp chat. */
 export function buildOrderMessage(order: PlacedOrder, storeName: string): string {
   const { customer } = order;
+  const payment = PAYMENT_METHODS.find((method) => method.value === customer.paymentMethod)?.label ?? customer.paymentMethod;
   const lines = [
     `Hi ${storeName}! I just placed order ${order.orderNumber}.`,
     "",
@@ -17,17 +18,9 @@ export function buildOrderMessage(order: PlacedOrder, storeName: string): string
     "",
     `Name: ${customer.fullName}`,
     `Phone: ${customer.phone}`,
-    `Address: ${formatAddress(order)}`,
+    `Address: ${customer.address}`,
+    `Area: ${DELIVERY_ZONE_LABELS[customer.zone]}`,
+    `Payment: ${payment}`,
   ];
   return lines.join(NEWLINE);
 }
-
-export function formatAddress(order: PlacedOrder): string {
-  const { customer: c } = order;
-  // Shoppers often type "near …" themselves (the field's hint suggests it), so don't double it.
-  const landmark = c.landmark && (/^near\b/i.test(c.landmark) ? c.landmark : `near ${c.landmark}`);
-  return [c.tole, `${c.municipality}-${c.ward}`, c.district, `${c.province} Province`, landmark]
-    .filter(Boolean)
-    .join(", ");
-}
-

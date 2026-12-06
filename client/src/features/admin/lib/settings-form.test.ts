@@ -50,6 +50,6 @@ describe("settings: saving as the admin edits", () => {
 
   it("compares saved values whatever the key order", () => {
     expect(sameValue({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 })).toBe(true);
-    expect(sameValue(["cod", "esewa"], ["esewa", "cod"])).toBe(false);
+    expect(sameValue(["cod", "online"], ["online", "cod"])).toBe(false);
   });
 });

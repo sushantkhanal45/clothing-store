@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deliverySettingsSchema } from "./admin-settings.js";
-import { amountToFreeDelivery, deliveryFee, isInsideValley, type DeliverySettings } from "./delivery.js";
+import { amountToFreeDelivery, deliveryFee, zoneOfDistrict, type DeliverySettings } from "./delivery.js";
 
 const settings: DeliverySettings = {
   insideValleyFee: 100,
@@ -11,17 +11,17 @@ const settings: DeliverySettings = {
 };
 
 describe("delivery pricing", () => {
-  it("knows the Kathmandu Valley districts", () => {
-    expect(isInsideValley("Lalitpur")).toBe(true);
-    expect(isInsideValley("Kaski")).toBe(false);
-    expect(isInsideValley(undefined)).toBe(false);
+  it("knows the zone of an older order's district", () => {
+    expect(zoneOfDistrict("Lalitpur")).toBe("INSIDE_VALLEY");
+    expect(zoneOfDistrict("Kaski")).toBe("OUTSIDE_VALLEY");
+    expect(zoneOfDistrict(undefined)).toBe("OUTSIDE_VALLEY");
   });
 
   it("charges by zone and makes valley delivery free over the threshold", () => {
     expect(deliveryFee(2000, undefined, settings)).toBeNull();
-    expect(deliveryFee(2000, "Kathmandu", settings)).toBe(100);
-    expect(deliveryFee(3000, "Bhaktapur", settings)).toBe(0);
-    expect(deliveryFee(9000, "Kaski", settings)).toBe(200);
+    expect(deliveryFee(2000, "INSIDE_VALLEY", settings)).toBe(100);
+    expect(deliveryFee(3000, "INSIDE_VALLEY", settings)).toBe(0);
+    expect(deliveryFee(9000, "OUTSIDE_VALLEY", settings)).toBe(200);
   });
 
   it("reports how far the cart is from free delivery", () => {
@@ -31,7 +31,7 @@ describe("delivery pricing", () => {
 
   it("can turn free delivery off", () => {
     const noFree = { ...settings, freeInsideValleyOver: null };
-    expect(deliveryFee(50_000, "Kathmandu", noFree)).toBe(100);
+    expect(deliveryFee(50_000, "INSIDE_VALLEY", noFree)).toBe(100);
     expect(amountToFreeDelivery(2450, noFree)).toBeNull();
   });
 });
