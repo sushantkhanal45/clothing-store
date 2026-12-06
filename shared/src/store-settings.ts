@@ -1,4 +1,4 @@
-import { PAYMENT_METHOD_VALUES, type PaymentMethod } from "./checkout.js";
+import { PAYMENT_METHOD_VALUES, type PaymentMethod } from "./payment-methods.js";
 import type { CustomAnnouncement } from "./announcements.js";
 import type { Department } from "./categories.js";
 import type { DeliverySettings } from "./delivery.js";

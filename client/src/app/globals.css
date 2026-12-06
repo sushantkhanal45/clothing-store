@@ -316,6 +316,48 @@ html.lenis body {
   pointer-events: none;
 }
 
+/* ---- Scroll reveal (components/motion/scroll-reveal.tsx) ----
+   Content below the screen waits hidden (data-reveal-state="hidden") and eases into place once
+   it's scrolled to ("showing"). The curves are GSAP's power2.out, power3.out and power3.inOut,
+   which drew these entrances before they moved to CSS. */
+[data-reveal="rise"][data-reveal-state="hidden"],
+[data-reveal="stagger"][data-reveal-state="hidden"] > * {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(36px);
+}
+
+[data-reveal="rise"][data-reveal-state="showing"] {
+  transition:
+    opacity 0.9s cubic-bezier(0.25, 1, 0.5, 1),
+    transform 0.9s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* Each child starts --reveal-delay after the list does (set by the script). */
+[data-reveal="stagger"][data-reveal-state="showing"] > * {
+  transition:
+    opacity 0.8s cubic-bezier(0.25, 1, 0.5, 1) var(--reveal-delay, 0s),
+    transform 0.8s cubic-bezier(0.25, 1, 0.5, 1) var(--reveal-delay, 0s),
+    visibility 0s var(--reveal-delay, 0s);
+}
+
+[data-reveal="unveil"][data-reveal-state="hidden"] {
+  clip-path: inset(100% 0 0 0);
+}
+
+[data-reveal="unveil"][data-reveal-state="hidden"] > :first-child {
+  transform: scale(1.18);
+}
+
+[data-reveal="unveil"][data-reveal-state="showing"] {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 1.15s cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+[data-reveal="unveil"][data-reveal-state="showing"] > :first-child {
+  transition: transform 1.6s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

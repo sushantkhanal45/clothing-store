@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { amountToFreeDelivery, deliveryFee, deliverySettingsSchema, isInsideValley, type DeliverySettings } from "./delivery.js";
+import { deliverySettingsSchema } from "./admin-settings.js";
+import { amountToFreeDelivery, deliveryFee, isInsideValley, type DeliverySettings } from "./delivery.js";
 
 const settings: DeliverySettings = {
   insideValleyFee: 100,

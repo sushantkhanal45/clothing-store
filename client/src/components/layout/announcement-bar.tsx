@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Announcement } from "@/features/store/models/store.model";
@@ -33,7 +34,7 @@ export function AnnouncementBar({ announcements }: { announcements: Announcement
       <div className="container-page relative flex min-h-9 items-center justify-center overflow-hidden py-1 text-center text-[0.6875rem] font-medium tracking-[0.02em] sm:text-[0.75rem]">
         <span className="sr-only">Store announcements:</span>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.p
+          <m.p
             key={index}
             initial={{ y: 12, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -49,7 +50,7 @@ export function AnnouncementBar({ announcements }: { announcements: Announcement
             ) : (
               current.text
             )}
-          </motion.p>
+          </m.p>
         </AnimatePresence>
       </div>
     </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { Heart } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { useWishlist } from "@/features/cart/view-models/use-cart";
 import { cn } from "@/lib/cn";
 
@@ -21,7 +22,7 @@ export function WishlistButton({ productId, productName, className }: { productI
         className,
       )}
     >
-      <motion.span
+      <m.span
         key={String(active)}
         initial={reduceMotion || !active ? false : { scale: 0.6 }}
         animate={{ scale: 1 }}
@@ -32,7 +33,7 @@ export function WishlistButton({ productId, productName, className }: { productI
           className={cn("size-4", active && "fill-accent text-accent")}
           strokeWidth={1.75}
         />
-      </motion.span>
+      </m.span>
     </button>
   );
 }

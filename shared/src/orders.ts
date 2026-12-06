@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ProductImage } from "./catalog.js";
-import { checkoutSchema, type CheckoutDetails, type PaymentMethod } from "./checkout.js";
+import { checkoutSchema, type CheckoutDetails } from "./checkout.js";
+import type { PaymentMethod } from "./payment-methods.js";
 import { NEPAL_MOBILE_PATTERN } from "./nepal.js";
 import { MAX_LINE_QUANTITY } from "./store-settings.js";
 

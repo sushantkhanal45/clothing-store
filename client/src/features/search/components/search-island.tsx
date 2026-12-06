@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, Search, TrendingUp, X } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion, type Transition, type Variants } from "motion/react";
+import { AnimatePresence, LayoutGroup, type Transition, type Variants } from "motion/react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
@@ -183,7 +184,7 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
       {/* Placeholder keeps the header from shifting while the pill is "lifted" into the panel. */}
       <div ref={slotRef} className={cn("relative", desktop ? "h-11 w-[15.5rem] xl:w-[18.5rem]" : "h-9 w-[6.5rem] max-[359px]:w-9")}>
         {!open && (
-          <motion.button
+          <m.button
             ref={triggerRef}
             type="button"
             layoutId={layoutId}
@@ -197,7 +198,7 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
               desktop ? "pr-2 pl-4" : "px-3.5 max-[359px]:px-0 max-[359px]:justify-center",
             )}
           >
-            <motion.span layout="position" className={cn("flex min-w-0 flex-1 items-center", desktop ? "gap-2.5" : "gap-2 max-[359px]:flex-none")}>
+            <m.span layout="position" className={cn("flex min-w-0 flex-1 items-center", desktop ? "gap-2.5" : "gap-2 max-[359px]:flex-none")}>
               <Search aria-hidden="true" className={cn("shrink-0", desktop ? "size-4" : "size-[1.05rem]")} strokeWidth={2} />
               {desktop ? (
                 <SearchHint terms={popularSearches} still={reduceMotion} />
@@ -205,8 +206,8 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                 <span className="truncate text-left text-[0.8125rem] font-semibold max-[359px]:hidden">Search</span>
               )}
               {desktop && <Kbd className="ml-auto">/</Kbd>}
-            </motion.span>
-          </motion.button>
+            </m.span>
+          </m.button>
         )}
       </div>
 
@@ -216,7 +217,7 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
       <AnimatePresence>
         {open && (
           <>
-            <motion.div
+            <m.div
               key="backdrop"
               aria-hidden="true"
               initial={{ opacity: 0 }}
@@ -230,7 +231,7 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                 desktop ? "bg-[linear-gradient(to_left,rgb(25_25_25/0.3),rgb(25_25_25/0.1))]" : "bg-[rgb(25_25_25/0.16)]",
               )}
             />
-            <motion.div
+            <m.div
               key="panel"
               ref={panelRef}
               layoutId={layoutId}
@@ -245,7 +246,7 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                 !desktop && "inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] max-h-[calc(100dvh-1rem)]",
               )}
             >
-              <motion.div
+              <m.div
                 layout
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: { delay: reduceMotion ? 0 : 0.14, duration: 0.2 } }}
@@ -344,23 +345,23 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                       </div>
                     )
                   ) : (
-                    <motion.div
+                    <m.div
                       variants={SECTIONS}
                       initial={reduceMotion ? false : "hidden"}
                       animate="shown"
                       className={cn("grid gap-6 px-2", desktop ? "grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-x-8" : "grid-cols-[minmax(0,1fr)]")}
                     >
                       <div className="grid content-start gap-6">
-                        <motion.section variants={SECTION}>
+                        <m.section variants={SECTION}>
                           <h2 className="eyebrow mb-2.5 text-muted-foreground">Popular searches</h2>
                           <div className="flex flex-wrap gap-2">
                             {popularSearches.map((term) => (
                               <Chip key={term} label={term} icon onClick={() => setQuery(term)} />
                             ))}
                           </div>
-                        </motion.section>
+                        </m.section>
 
-                        <motion.section variants={SECTION}>
+                        <m.section variants={SECTION}>
                           <h2 className="eyebrow mb-1.5 text-muted-foreground">Shop by category</h2>
                           <ul className={cn("grid grid-cols-2 gap-x-4", !desktop && "sm:grid-cols-3")}>
                             {categories.map((category) => (
@@ -377,11 +378,11 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                               </li>
                             ))}
                           </ul>
-                        </motion.section>
+                        </m.section>
                       </div>
 
                       {trending.length > 0 && (
-                        <motion.section variants={SECTION}>
+                        <m.section variants={SECTION}>
                           <h2 className="eyebrow mb-2.5 flex items-center gap-1.5 text-muted-foreground">
                             <TrendingUp aria-hidden="true" className="size-3.5" /> Trending now
                           </h2>
@@ -403,9 +404,9 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                               </li>
                             ))}
                           </ul>
-                        </motion.section>
+                        </m.section>
                       )}
-                    </motion.div>
+                    </m.div>
                   )}
                 </div>
 
@@ -423,8 +424,8 @@ export function SearchIsland({ trending, popularSearches, categories, variant }:
                     </span>
                   </p>
                 )}
-              </motion.div>
-            </motion.div>
+              </m.div>
+            </m.div>
           </>
         )}
       </AnimatePresence>,
@@ -452,7 +453,7 @@ function SearchHint({ terms, still }: { terms: string[]; still: boolean }) {
       <span className="shrink-0">Search for</span>
       <span className="relative h-5 min-w-0 flex-1 overflow-hidden">
         <AnimatePresence initial={false}>
-          <motion.span
+          <m.span
             key={terms[index]}
             initial={{ y: "110%", opacity: 0 }}
             animate={{ y: "0%", opacity: 1 }}
@@ -461,7 +462,7 @@ function SearchHint({ terms, still }: { terms: string[]; still: boolean }) {
             className="absolute inset-0 truncate leading-5 font-medium text-foreground/80"
           >
             {terms[index]}
-          </motion.span>
+          </m.span>
         </AnimatePresence>
       </span>
     </span>

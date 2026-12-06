@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { NavItem } from "@/features/store/models/store.model";
@@ -80,7 +81,7 @@ export function CategoryNav({ items }: { items: NavItem[] }) {
               {hasMenu && (
                 <AnimatePresence>
                   {isOpen && (
-                    <motion.div
+                    <m.div
                       initial={{ opacity: 0, y: -4 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
@@ -137,7 +138,7 @@ export function CategoryNav({ items }: { items: NavItem[] }) {
                           </Link>
                         )}
                       </div>
-                    </motion.div>
+                    </m.div>
                   )}
                 </AnimatePresence>
               )}
