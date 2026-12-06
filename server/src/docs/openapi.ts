@@ -137,10 +137,16 @@ export function buildOpenApiDocument() {
         get: {
           tags: ["Health"],
           summary: "Server and database status",
+          description:
+            "For uptime monitors such as UptimeRobot. The API pings MongoDB (reconnecting first if the connection dropped while it sat idle) and waits up to 5 seconds for an answer, so a monitor only needs the status code. Never cached.",
           responses: {
             "200": {
-              description: "The API is running.",
+              description: "The API is running and MongoDB answers.",
               content: json(ref("Health"), { status: "ok", database: "connected", timestamp: "2026-12-02T08:00:00.000Z" }),
+            },
+            "503": {
+              description: "The API is running, but MongoDB didn't answer within 5 seconds.",
+              content: json(ref("Health"), { status: "error", database: "disconnected", timestamp: "2026-12-02T08:00:00.000Z" }),
             },
           },
         },
@@ -1088,7 +1094,7 @@ export function buildOpenApiDocument() {
         Health: {
           type: "object",
           properties: {
-            status: { type: "string", enum: ["ok"] },
+            status: { type: "string", enum: ["ok", "error"] },
             database: { type: "string", enum: ["connected", "disconnected"] },
             timestamp: { type: "string", format: "date-time" },
           },

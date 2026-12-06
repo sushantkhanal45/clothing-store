@@ -5,11 +5,11 @@ import { createApp } from "../src/app.js";
 const app = createApp({ NODE_ENV: "test", CORS_ORIGINS: ["http://localhost:3000"] });
 
 describe("GET /api/v1/health", () => {
-  it("responds with service status", async () => {
+  it("answers 503 while the database isn't connected, and is never kept", async () => {
     const res = await request(app).get("/api/v1/health");
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe("ok");
-    expect(res.body.database).toBe("disconnected");
+    expect(res.status).toBe(503);
+    expect(res.body).toMatchObject({ status: "error", database: "disconnected" });
+    expect(res.headers["cache-control"]).toBe("no-store");
   });
 
   it("answers database routes with a clear 503 while MongoDB isn't connected", async () => {

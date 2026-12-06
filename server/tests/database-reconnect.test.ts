@@ -66,3 +66,31 @@ describe("a dropped database connection", () => {
     expect(mongoose.connection.readyState).toBe(mongoose.ConnectionStates.connected);
   }, 120_000);
 });
+
+describe("the health check, for uptime monitors", () => {
+  // It asks MongoDB itself, so a monitor sees an outage, and an idle API with a dropped but
+  // working connection isn't reported as down.
+  it("answers 503 while MongoDB is down and 200 once it's back, even before the driver notices", async () => {
+    const up = await request(app).get("/api/v1/health");
+    expect(up.status).toBe(200);
+    expect(up.body).toMatchObject({ status: "ok", database: "connected" });
+
+    const server = replSet.servers[0]!;
+    const dropped = new Promise((resolve) => mongoose.connection.once("disconnected", resolve));
+    await server.stop({ doCleanup: false, force: false });
+    await dropped;
+
+    const down = await request(app).get("/api/v1/health");
+    expect(down.status).toBe(503);
+    expect(down.body).toMatchObject({ status: "error", database: "disconnected" });
+
+    await restart(server);
+    await waitUntilPrimary();
+    // The driver still thinks the connection is gone (it checks only every minute here).
+    expect(mongoose.connection.readyState).toBe(mongoose.ConnectionStates.disconnected);
+
+    const back = await request(app).get("/api/v1/health");
+    expect(back.status).toBe(200);
+    expect(back.body).toMatchObject({ status: "ok", database: "connected" });
+  }, 120_000);
+});

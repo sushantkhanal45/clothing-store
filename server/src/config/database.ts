@@ -64,6 +64,30 @@ export function isDatabaseConnected(): boolean {
   return mongoose.connection.readyState === mongoose.ConnectionStates.connected;
 }
 
+/**
+ * Whether MongoDB answers a ping within `waitMs`, whatever the connection last reported: the
+ * health check's answer. After the API sat idle on Vercel the connection often reads as dropped
+ * while MongoDB is fine, and the ping finds it again (for the next requests too). False when the
+ * API never connected or MongoDB doesn't answer in time.
+ */
+export function databaseAnswers(waitMs: number): Promise<boolean> {
+  const client = mongoose.connection.getClient() as ReturnType<typeof mongoose.connection.getClient> | undefined;
+  if (!client) return Promise.resolve(false);
+
+  const ping = client
+    .db("admin")
+    .command({ ping: 1 })
+    .then(
+      () => true,
+      () => false,
+    );
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(resolve, waitMs, false);
+  });
+  return Promise.race([ping, timeout]).finally(() => clearTimeout(timer));
+}
+
 let reconnecting: Promise<boolean> | null = null;
 
 /**
