@@ -96,7 +96,11 @@ export const resetPassword: RequestHandler = async (_req, res, next) => {
   }
 };
 
-export const logout: RequestHandler = (_req, res) => {
+/** Ends this sign-in on the server too, so a copy of the cookie stops working, then clears the cookie. */
+export const logout: RequestHandler = async (req, res) => {
+  const token: unknown = req.cookies?.[COOKIE_NAME];
+  if (typeof token === "string" && token) await authService.endSignIn(token);
+
   res.clearCookie(COOKIE_NAME, BASE_COOKIE_OPTIONS);
   res.clearCookie(COOKIE_NAME, OLD_COOKIE_OPTIONS);
 

@@ -1,4 +1,5 @@
 import { MAX_LINE_QUANTITY } from "@clothing-store/shared";
+import { apiUrlFrom } from "@/lib/api-url";
 
 /** App-wide constants that aren't client settings (those live in src/config). */
 
@@ -8,8 +9,9 @@ import { MAX_LINE_QUANTITY } from "@clothing-store/shared";
  */
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-/** The Express API, for server-side requests. Browsers use /api/v1 on this site, forwarded by next.config.ts. */
-export const API_URL = process.env.API_URL ?? "http://localhost:4000";
+/** The Express API, for server-side requests (checked by next.config.ts at build). Browsers use /api/v1 on this site, forwarded by next.config.ts. */
+// The two settings by name: this file is also loaded in the browser, where only named ones exist.
+export const API_URL = apiUrlFrom({ API_URL: process.env.API_URL, VERCEL: process.env.VERCEL });
 
 /** Cache tags for data fetched from the API (catalog.service.ts, collections.service.ts, store.service.ts). */
 export const CACHE_TAGS = {

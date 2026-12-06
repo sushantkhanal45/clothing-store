@@ -1,6 +1,7 @@
 
 import {
   createHmac,
+  randomBytes,
   timingSafeEqual,
 } from "node:crypto";
 import { AppError } from "../errors/app-error.js";
@@ -16,6 +17,8 @@ interface AdminTokenPayload {
   email: string;
   /** The admin's session version when signing in. Changing the password raises it, ending older sign-ins. Missing in tokens from before it existed: 0. */
   ver?: number;
+  /** This sign-in's own id, so signing out can end just this one (see EndedSession). Missing in tokens from before it existed. */
+  sid?: string;
   iss: string;
   aud: string;
   iat: number;
@@ -95,6 +98,7 @@ export function createAdminToken(admin: {
     sub: admin.id,
     email: admin.email,
     ver: admin.sessionVersion,
+    sid: randomBytes(16).toString("base64url"),
     iss: TOKEN_ISSUER,
     aud: TOKEN_AUDIENCE,
     iat: now,
@@ -150,6 +154,7 @@ export function verifyAdminToken(token: string): AdminTokenPayload | null {
       !decodedPayload.sub ||
       typeof decodedPayload.email !== "string" ||
       (decodedPayload.ver !== undefined && !Number.isSafeInteger(decodedPayload.ver)) ||
+      (decodedPayload.sid !== undefined && (typeof decodedPayload.sid !== "string" || !decodedPayload.sid)) ||
       decodedPayload.iss !== TOKEN_ISSUER ||
       decodedPayload.aud !== TOKEN_AUDIENCE ||
       typeof decodedPayload.exp !== "number" ||

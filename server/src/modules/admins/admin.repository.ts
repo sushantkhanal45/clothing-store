@@ -54,12 +54,20 @@ export class AdminRepository {
     }).select("+passwordReset");
   }
 
-  /** Remembers a new reset link (only its token's hash), replacing any earlier one. */
-  async startPasswordReset(adminId: string, tokenHash: string, expiresAt: Date) {
-    return Admin.updateOne(
-      { _id: adminId },
+  /**
+   * Remembers a new reset link (only its token's hash), replacing any earlier one, unless one was
+   * asked for after `notAskedSince`. Checked and saved in one step, so two requests at once can't
+   * both send an email. True when saved.
+   */
+  async startPasswordReset(adminId: string, tokenHash: string, expiresAt: Date, notAskedSince: Date) {
+    const result = await Admin.updateOne(
+      {
+        _id: adminId,
+        $or: [{ passwordReset: null }, { "passwordReset.requestedAt": { $lte: notAskedSince } }],
+      },
       { $set: { passwordReset: { tokenHash, expiresAt, requestedAt: new Date() } } },
     );
+    return result.modifiedCount === 1;
   }
 
   /**
