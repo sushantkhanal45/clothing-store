@@ -41,7 +41,9 @@ const product = (slug: string, source: "DEMO" | "CLIENT") => ({
 });
 
 let passwordHash: string;
-let demo: { id: string; variantId: string };
+type Bought = { id: string; variantId: string };
+let demo: Bought;
+let own: Bought;
 
 beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
@@ -49,9 +51,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await Promise.all([Product.deleteMany({}), Order.deleteMany({}), Counter.deleteMany({}), Admin.deleteMany({}), StoreSetting.deleteMany({})]);
-  const demoProduct = await Product.create(product("demo-shirt", "DEMO"));
-  await Product.create(product("own-shirt", "CLIENT"));
+  const [demoProduct, ownProduct] = await Promise.all([Product.create(product("demo-shirt", "DEMO")), Product.create(product("own-shirt", "CLIENT"))]);
   demo = { id: demoProduct.id, variantId: demoProduct.variants[0]!._id.toString() };
+  own = { id: ownProduct.id, variantId: ownProduct.variants[0]!._id.toString() };
   await Admin.create({ name: "Store Owner", email: "owner@example.com", passwordHash, status: "ACTIVE" });
 });
 
@@ -63,40 +65,88 @@ async function signedIn() {
 
 const shopSlugs = async () => ((await request(app).get("/api/v1/products")).body.products as { slug: string }[]).map((p) => p.slug).sort();
 
-describe("admin settings: show or hide demo products", () => {
+/** A shopper's order for one of the shirts, as if it were still in their cart. */
+const shopOrder = (product: Bought) =>
+  request(app)
+    .post("/api/v1/orders")
+    .set("Idempotency-Key", randomUUID())
+    .send({ customer, items: [{ productId: product.id, variantId: product.variantId, quantity: 1, unitPrice: 1000 }] });
+
+describe("admin settings: demo products or the store's own", () => {
   it("is for signed-in admins only", async () => {
     expect((await request(app).get("/api/v1/admin/settings")).status).toBe(401);
     expect((await request(app).patch("/api/v1/admin/settings").send({ showDemoProducts: false })).status).toBe(401);
   });
 
-  it("shows demo products until the owner hides them, with counts of each kind", async () => {
+  it("shows only the demo products while the switch is on, with counts of each kind", async () => {
     const agent = await signedIn();
     const res = await agent.get("/api/v1/admin/settings");
     expect(res.status).toBe(200);
     expect(res.body.settings).toMatchObject({ showDemoProducts: true, demoProductCount: 1, ownProductCount: 1 });
-    expect(await shopSlugs()).toEqual(["demo-shirt", "own-shirt"]);
+
+    expect(await shopSlugs()).toEqual(["demo-shirt"]);
+    expect((await request(app).get("/api/v1/products/demo-shirt")).status).toBe(200);
+    expect((await request(app).get("/api/v1/products/own-shirt")).status).toBe(404);
+
+    // The store's own product can't be ordered while the demos show.
+    const order = await shopOrder(own);
+    expect(order.status).toBe(409);
+    expect(order.body.error.details.problems[0]).toMatchObject({ reason: "UNAVAILABLE" });
   });
 
-  it("hides demo products from the shop and refuses to sell them, and can show them again", async () => {
+  it("shows only the store's own products while it's off, and only the demos again once it's back on", async () => {
     const agent = await signedIn();
     const hidden = await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: false });
     expect(hidden.status).toBe(200);
-    expect(hidden.body.settings).toMatchObject({ showDemoProducts: false, updatedBy: "Store Owner" });
+    expect(hidden.body.settings).toMatchObject({ showDemoProducts: false, demoProductCount: 1, ownProductCount: 1, updatedBy: "Store Owner" });
 
     expect(await shopSlugs()).toEqual(["own-shirt"]);
     expect((await request(app).get("/api/v1/products/demo-shirt")).status).toBe(404);
     expect((await request(app).get("/api/v1/products/own-shirt")).status).toBe(200);
 
-    // Still in a shopper's cart from before: the order is refused as unavailable.
-    const order = await request(app)
-      .post("/api/v1/orders")
-      .set("Idempotency-Key", randomUUID())
-      .send({ customer, items: [{ productId: demo.id, variantId: demo.variantId, quantity: 1, unitPrice: 1000 }] });
+    // A demo product still in a shopper's cart from before is refused as unavailable; the store's own sells.
+    const order = await shopOrder(demo);
     expect(order.status).toBe(409);
     expect(order.body.error.details.problems[0]).toMatchObject({ reason: "UNAVAILABLE" });
+    expect((await shopOrder(own)).status).toBe(201);
 
     expect((await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: true })).status).toBe(200);
-    expect(await shopSlugs()).toEqual(["demo-shirt", "own-shirt"]);
+    expect(await shopSlugs()).toEqual(["demo-shirt"]);
+    expect(await Product.countDocuments({ source: "DEMO" })).toBe(1);
+  });
+
+  it("shows the store's own products while the switch is on if there are no demo products to show", async () => {
+    await Product.updateOne({ slug: "demo-shirt" }, { $set: { availability: "ARCHIVED" } });
+    const agent = await signedIn();
+    expect((await agent.get("/api/v1/admin/settings")).body.settings).toMatchObject({ showDemoProducts: true, demoProductCount: 0, ownProductCount: 1 });
+
+    expect(await shopSlugs()).toEqual(["own-shirt"]);
+    expect((await shopOrder(own)).status).toBe(201);
+  });
+
+  it("offers Create order only the products the shop shows, and takes only those", async () => {
+    const agent = await signedIn();
+    const offered = async () =>
+      ((await agent.get("/api/v1/admin/products?status=ACTIVE&inShop=true")).body.products as { slug: string }[]).map((p) => p.slug);
+    const adminOrder = (product: Bought) =>
+      agent
+        .post("/api/v1/admin/orders")
+        .set("Idempotency-Key", randomUUID())
+        .send({ source: "WHATSAPP", customer, items: [{ productId: product.id, variantId: product.variantId, quantity: 1, unitPrice: 1000 }], deliveryFee: 0 });
+
+    expect(await offered()).toEqual(["demo-shirt"]);
+    const refused = await adminOrder(own);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.details.problems[0]).toMatchObject({ reason: "UNAVAILABLE" });
+
+    await agent.patch("/api/v1/admin/settings").send({ showDemoProducts: false });
+    expect(await offered()).toEqual(["own-shirt"]);
+    expect((await adminOrder(own)).status).toBe(201);
+    expect((await adminOrder(demo)).status).toBe(409);
+
+    // Without `inShop` the list still has every product; a value that isn't a yes or no is refused.
+    expect((await agent.get("/api/v1/admin/products")).body.total).toBe(2);
+    expect((await agent.get("/api/v1/admin/products?inShop=maybe")).status).toBe(400);
   });
 
   it("rejects an empty or invalid change", async () => {

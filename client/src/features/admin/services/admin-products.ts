@@ -15,6 +15,7 @@ function listParams(query: ListProductsQuery): string {
   if (query.q) params.set("q", query.q);
   if (query.category) params.set("category", query.category);
   if (query.stock) params.set("stock", query.stock);
+  if (query.inShop) params.set("inShop", query.inShop);
   if (query.page && Number(query.page) > 1) params.set("page", String(query.page));
   return params.size ? `?${params}` : "";
 }

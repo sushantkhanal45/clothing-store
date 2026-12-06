@@ -17,7 +17,10 @@ import mongoose, { type ClientSession } from "mongoose";
 import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { Product, type ProductRecord } from "../products/product.model.js";
-import { getStoreSettings } from "../settings/settings.service.js";
+import {
+  getStoreSettings,
+  shopShowsDemoProducts,
+} from "../settings/settings.service.js";
 import { Counter, Order, type OrderRecord } from "./order.model.js";
 
 export type CreateOrderData = z.output<typeof createOrderSchema>;
@@ -152,8 +155,12 @@ export async function createOrder(
 
   const lines = mergeLines(data.items);
 
-  const [products, { showDemoProducts, delivery, paymentMethods }] =
-    await Promise.all([findProducts(lines), getStoreSettings()]);
+  const [products, { delivery, paymentMethods }, showsDemoProducts] =
+    await Promise.all([
+      findProducts(lines),
+      getStoreSettings(),
+      shopShowsDemoProducts(),
+    ]);
 
   // The payment method may have been disabled since checkout loaded.
   if (!paymentMethods.includes(data.customer.paymentMethod)) {
@@ -165,7 +172,7 @@ export async function createOrder(
     );
   }
 
-  const { items, problems } = priceLines(lines, products, showDemoProducts);
+  const { items, problems } = priceLines(lines, products, showsDemoProducts);
 
   if (problems.length > 0) {
     throw cartChanged(problems);
@@ -221,12 +228,14 @@ type OrderItem = ReturnType<typeof priceLines>["items"][number];
 /**
  * Prices order lines from the database and lists every line that can't
  * be ordered as it is: no longer sold, not enough stock, or a price
- * different from the one the buyer was shown.
+ * different from the one the buyer was shown. `showsDemoProducts` says
+ * which catalogue the shop shows (see shopShowsDemoProducts): products
+ * from the other one can't be ordered.
  */
 export function priceLines(
   lines: OrderLineInput[],
   products: ProductRecord[],
-  showDemoProducts: boolean,
+  showsDemoProducts: boolean,
 ) {
   const problems: OrderProblem[] = [];
 
@@ -244,7 +253,7 @@ export function priceLines(
       !product ||
       !variant ||
       product.availability !== "ACTIVE" ||
-      (product.source === "DEMO" && !showDemoProducts)
+      (product.source === "DEMO") !== showsDemoProducts
     ) {
       problems.push({
         variantId: line.variantId,

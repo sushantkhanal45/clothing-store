@@ -10,7 +10,11 @@ import { storeProfileSchema, type StoreProfile } from "./store-profile.js";
  */
 export const updateAdminSettingsSchema = z
   .object({
-    /** Show the demo catalogue (products with source DEMO) in the shop. Turn off before handing the store to the client. */
+    /**
+     * Show the demo catalogue (products with source DEMO) in the shop instead of the store's own
+     * products: on, the shop shows only the demo products; off, only the store's own. Turn off
+     * before handing the store to the client.
+     */
     showDemoProducts: z.boolean(),
 
     /** Store name, contact details and social links, saved together. */
@@ -39,10 +43,13 @@ export type UpdateAdminSettingsInput = z.input<
 export type AdminSettings = {
   showDemoProducts: boolean;
 
-  /** Published demo products (shown in the shop only while `showDemoProducts` is on). */
+  /**
+   * Published demo products. The shop shows them, and only them, while `showDemoProducts` is on
+   * and this is more than 0.
+   */
   demoProductCount: number;
 
-  /** Published products that aren't demo: the store's own. */
+  /** Published products that aren't demo: the store's own. The shop shows them whenever it doesn't show the demos. */
   ownProductCount: number;
 
   /** Saved store details, or null while the shop still uses the defaults from its config files. */

@@ -21,6 +21,7 @@ import mongoose, { isValidObjectId, Types } from "mongoose";
 import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { productCategoryNames } from "../categories/category.service.js";
+import { publicProductFilter } from "../settings/settings.service.js";
 import { toProductSummary } from "./product.mapper.js";
 import { Product, type ProductDocument, type ProductRecord } from "./product.model.js";
 
@@ -73,9 +74,13 @@ export const RUNNING_LOW = { source: { $ne: "DEMO" as const }, variants: { $elem
 const categoryFilter = (slug: string | undefined) =>
   slug === undefined ? {} : { "category.slug": departmentSlugOf(slug) === slug ? { $regex: `^${escapeRegex(slug)}-` } : slug };
 
-/** The list's filters: search and category, then the Running low filter (`base`), then the status tab (`filter`). */
-function listFilters(query: Pick<ListQuery, "q" | "stock" | "status" | "category">) {
-  const search = { ...searchFilter(query.q), ...categoryFilter(query.category) };
+/**
+ * The list's filters: search, category and the shop's own filter (`inShop`), then the Running low
+ * filter (`base`), then the status tab (`filter`). The shop's filter sits in `$and`, so the status
+ * tab narrows it instead of replacing its rule on availability.
+ */
+function listFilters(query: Pick<ListQuery, "q" | "stock" | "status" | "category">, inShop?: Record<string, unknown>) {
+  const search = { ...searchFilter(query.q), ...categoryFilter(query.category), ...(inShop ? { $and: [inShop] } : {}) };
   const status = query.status ? { availability: query.status } : {};
   const base = { ...search, ...(query.stock === "low" ? RUNNING_LOW : {}) };
   return { search, status, base, filter: { ...base, ...status } };
@@ -84,7 +89,7 @@ function listFilters(query: Pick<ListQuery, "q" | "stock" | "status" | "category
 /** Admin list: every product (drafts and archived too), newest first, with counts per status for the tabs. */
 export async function listProducts(query: ListQuery): Promise<AdminProductList> {
   // The tab counts respect the search and the stock filter; the "Running low" count respects the search and the tab.
-  const { search, status, base, filter } = listFilters(query);
+  const { search, status, base, filter } = listFilters(query, query.inShop ? await publicProductFilter() : undefined);
   const [records, total, grouped, runningLow] = await Promise.all([
     Product.find(filter)
       .sort({ createdAt: -1, _id: -1 })

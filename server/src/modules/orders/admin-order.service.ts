@@ -20,7 +20,7 @@ import type { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import type { AuthenticatedAdmin } from "../../core/middleware/authenticate-admin.js";
 import { Product } from "../products/product.model.js";
-import { getStoreSettings } from "../settings/settings.service.js";
+import { shopShowsDemoProducts } from "../settings/settings.service.js";
 import { Order, type OrderRecord } from "./order.model.js";
 import {
   findOrderWithKey,
@@ -170,12 +170,13 @@ export async function createAdminOrder(
 
   const lines = mergeLines(data.items);
 
-  const [products, { showDemoProducts }] = await Promise.all([
+  // Orders take only the catalogue the shop shows, the same as the shop's checkout.
+  const [products, showsDemoProducts] = await Promise.all([
     findProducts(lines),
-    getStoreSettings(),
+    shopShowsDemoProducts(),
   ]);
 
-  const { items, problems } = priceLines(lines, products, showDemoProducts);
+  const { items, problems } = priceLines(lines, products, showsDemoProducts);
 
   if (problems.length > 0) {
     throw new AppError(
