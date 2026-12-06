@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { MAX_WISHLIST_IDS, type WishlistItems } from "@/features/cart/lib/wishlist-items";
+import { forCard } from "@/features/catalog/lib/card-product";
 import { getCatalog } from "@/features/catalog/services/catalog.service";
 
 /**
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const byId = new Map((await getCatalog()).map((product) => [product.id, product]));
-    const products = ids.flatMap((id) => byId.get(id) ?? []);
+    const products = ids.flatMap((id) => byId.get(id) ?? []).map(forCard);
     return Response.json({ products } satisfies WishlistItems, {
       // The catalogue behind it refreshes about once a minute. Kept in this browser only.
       headers: { "Cache-Control": "private, max-age=30" },

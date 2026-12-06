@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductAvailability, ProductSummary } from "../models/product.model";
-import { MAX_PAGE } from "../models/listing.model";
+import { MAX_PAGE_ON_LOAD } from "../models/listing.model";
 import { applyListingQuery, buildFacets, parseListingQuery, serializeListingQuery } from "./listing";
 
 function product(
@@ -76,7 +76,7 @@ describe("parseListingQuery / serializeListingQuery", () => {
     expect(page(undefined)).toBe(1);
     expect(page("2")).toBe(2);
     for (const odd of ["0", "-1", "abc", "2.5", "1e3", " ", ""]) expect(page(odd)).toBe(1);
-    expect(page("999999")).toBe(MAX_PAGE);
+    expect(page("999999")).toBe(MAX_PAGE_ON_LOAD); // a page load draws at most this many; Load more goes on
     expect(page("12345678")).toBe(1); // absurdly long: not a page anyone was sent to
   });
 

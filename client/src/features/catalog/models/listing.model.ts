@@ -42,11 +42,12 @@ export type ListingQuery = {
 /** Products per "page": fills 2, 3 and 4 columns evenly. */
 export const PAGE_SIZE = 24;
 /**
- * The most pages one list shows: 240 products. Load more re-renders every page shown so far, so
- * without a cap one link (?page=25) would render the whole catalogue, several megabytes, at once.
- * Past it, the list asks for a filter or a sort instead.
+ * The most pages a page load draws: 240 products. A page loaded with ?page=3 (a reload after two
+ * Load mores) draws all three, so without a cap one link (?page=25) would draw the whole
+ * catalogue, several megabytes, at once. Load more has no limit: it fetches one page at a time
+ * (GET /shop/more) and adds it in the browser.
  */
-export const MAX_PAGE = 10;
+export const MAX_PAGE_ON_LOAD = 10;
 
 export type FacetOption = {
   value: string;

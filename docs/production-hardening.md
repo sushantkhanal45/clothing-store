@@ -1,6 +1,6 @@
 # System hardening: what was done and what's left
 
-Last updated: 6 December 2026. Branch `sushant`, commits `749816a`, `2d0e9c8` and `c2d0878`.
+Last updated: 6 December 2026. Branch `sushant`: commits `749816a`, `2d0e9c8` and `c2d0878` (merged into `main` in pull request #36), then `80c5f40` (Load more, one page at a time).
 
 This covers the pass you asked for: smoothness, lazy loading, security, rate limiting and traffic, plus compressed photos. Each part says what changed and why. At the end is the list of what's still left.
 
@@ -8,7 +8,7 @@ This covers the pass you asked for: smoothness, lazy loading, security, rate lim
 
 - **Photos:** the shop's own 40 photos are 46% smaller (6.2 MB down to 3.3 MB), with the same size in pixels. Photos from Unsplash (the 523 products you'll import) and Cloudinary now come in the right size for each screen, so phones download much less and big screens stay sharp.
 - **Security:** every page now sends security headers. The admin can't sign in with the example secret on the live site. The shop's cache can't be emptied over and over by strangers. A few small leaks are closed.
-- **Traffic:** one link can no longer make the server render the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress.
+- **Traffic:** "Load more" now fetches only the next 24 products (about 15 KB), instead of redrawing the whole list each time (4 MB by the tenth time), so shoppers can go through every product. One link can no longer make the server draw the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress.
 - **Database:** the live API now builds the database indexes itself. Before, only a developer's computer did. Orders and product lists make fewer trips to the database.
 - **Checked:** all tests pass (server 134, shop 51, shared 47). A production build was checked in Chrome: no blocked content on 8 pages, and the headers are all there.
 
@@ -89,7 +89,9 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 **Added in this pass:**
 
-- **"Load more" stops at 10 pages (240 products).** Each "Load more" redraws every product shown so far. Without a cap, one link (`?page=1000`) made the server draw the whole catalogue at once, several megabytes. After 240 products the shop suggests a filter or a sort. (To lift the cap, see "What's left".)
+- **"Load more" fetches one page at a time.** It used to redraw every product shown so far on each click: with your 523 products, the tenth click sent 4.2 MB. Now it asks `/shop/more` for the next 24 products only (about 15 KB, answered in 10 to 20 ms once warm) and adds them in the browser. There's no limit to how far a shopper can go. The address follows (`?page=12`), so a reload comes back to about the same place. Opening a product and coming back keeps everything loaded. Without the page's scripts, Load more is still a normal link.
+- **A page load draws at most 10 pages (240 products).** That's for a reload after many Load mores, or a link like `?page=1000`, which would otherwise make the server draw the whole catalogue at once. Load more carries on from there.
+- Checked in Chrome with your 523 products: 11 Load mores reached 288 products with no product shown twice. Coming back from a product kept all 288, a reload drew 240 and Load more carried on, and a new sort started the list again.
 - **The wishlist lookup** takes at most 100 products per request, and browsers reuse its answer for 30 seconds.
 - **The cache refresh** is limited to once per 30 seconds for anyone but the admin (see Security).
 - **Big imports go in batches.** The admin's Import dialog sends 100 products at a time and shows "Importing… N of M products done". If the connection drops halfway, the products already saved stay saved. The rest are listed as not imported. Importing the same file again skips the saved ones, since their product codes are taken, and adds the rest.
@@ -115,9 +117,9 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 ### You need to do these (settings, not code)
 
-1. **Before merging into `main`: check `JWT_SECRET` on Vercel.** Go to Vercel, then the project's Settings, then Environment Variables. If it starts with `change-me`, replace it with a new random value, or admin sign-in will be off after this update. To make one, run:
+1. **Sign out of the admin on the live site and sign in again.** That gives you the new cookie; until then, your own saves reach the shop within 30 seconds instead of at once. It also checks `JWT_SECRET`: if sign-in says it's off because the secret is the example, replace it in Vercel (the project's Settings, then Environment Variables) and redeploy. To make a new one, run:
    `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-2. **After the update goes live: sign out of the admin and sign in again once.** That gives you the new cookie. Until then, your own saves reach the shop within 30 seconds instead of at once.
+2. **Watch the first deploy after importing your products.** Each deploy builds a page for every product (607 pages with your 523). Locally that took 84 seconds, but the first try had 16 product pages that took over a minute and had to be retried; two more builds were clean. If a deploy on Vercel fails or gets very slow, tell me: the fix is to build only some product pages ahead and the rest on their first visit.
 3. **Tell me where your MongoDB Atlas database is** (Atlas: your cluster's region, for example Mumbai or Singapore). The API runs in Washington, USA (Vercel's default), so every database trip takes about 0.2 seconds. Moving the API next to the database is the **biggest speed improvement left**, for the shop and the admin. It's a small setting once I know the region.
 4. **Remove `INITIAL_ADMIN_PASSWORD` from `server/.env` on your computer.** The admin account exists, so the password doesn't need to sit in a file.
 
@@ -125,25 +127,24 @@ The sign-in, order, lookup and reset counts are kept in the database, so they ho
 
 1. **The shop's own server and the 300-a-minute limit.** When a page isn't cached, the shop's server asks the API for data. If all those requests arrive from the same Vercel address, a busy hour could hit the limit and pages would fail. After going live, check the addresses in the `rate_limits` collection. If they're shared, let the shop's own server through with a secret header.
 2. **Let Vercel's network cache public API answers** (products, store details, homepage), so repeated requests don't wake the API or the database at all.
-3. **"Load more" should fetch only the next 24 products**, not redraw everything shown so far. Then the 240-product cap can go.
-4. **Less JavaScript on phones.** The form-checking library (zod) reaches every shopper's browser because of one shared number (`MAX_LINE_QUANTITY` in `constants/app.ts`). The animation libraries (GSAP, Lenis, motion) load on every page, even where nothing animates. Loading them only where they're used makes pages start faster.
-5. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
-6. **Smoothness on cheap phones:**
+3. **Less JavaScript on phones.** The form-checking library (zod) reaches every shopper's browser because of one shared number (`MAX_LINE_QUANTITY` in `constants/app.ts`). The animation libraries (GSAP, Lenis, motion) load on every page, even where nothing animates. Loading them only where they're used makes pages start faster.
+4. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
+5. **Smoothness on cheap phones:**
    - Pause the offer strip's animation while it's off screen.
    - Don't download hero slides before they're shown.
    - Replace Next's `priority` photo option, which this Next version marks as deprecated.
    - Make the cart and wishlist redraw less.
    - Lighten the frosted-glass (blur) effect, which is heavy for cheap phones.
-7. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
-8. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
-9. **Smaller security items:**
+6. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
+7. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
+8. **Smaller security items:**
    - Signing out clears the cookie in that browser only. A stolen sign-in would keep working until it expires (1 day). Changing the password ends every sign-in.
    - "Forgot password" answers a little slower for real admin emails than for others, which hints at which emails are admins.
    - Exact stock counts are public. Showing "only a few left" would keep them private.
    - Check `API_URL` and the hosting settings when the server starts, so a typo fails clearly.
    - If you add outside scripts later (analytics, chat, eSewa or Khalti widgets), the security headers must be updated to allow them, or browsers will block them.
-10. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
-11. **The import time limit.** Each batch of 100 products should finish in seconds, but check the API's time limit in Vercel (`maxDuration`) before the first big import.
+9. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
+10. **The import time limit.** Each batch of 100 products should finish in seconds, but check the API's time limit in Vercel (`maxDuration`) before the first big import.
 
 ### Photo upload from the admin (your request)
 

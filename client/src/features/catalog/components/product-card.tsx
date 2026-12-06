@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
-import type { ProductSummary } from "../models/product.model";
+import type { CardProduct } from "../lib/card-product";
 import { ColourSwatches } from "./colour-swatches";
 import { Price } from "./price";
 import { ProductMedia } from "./product-media";
@@ -11,7 +11,7 @@ import { WishlistButton } from "./wishlist-button";
 import { ROUTES } from "@/constants/routes";
 
 type ProductCardProps = {
-  product: ProductSummary;
+  product: CardProduct;
   /** Responsive `sizes` hint for the image, matched to the surrounding grid. */
   imageSizes?: string;
   priority?: boolean;
@@ -22,7 +22,7 @@ type ProductCardProps = {
  * Only what the quick-add parts use. They run in the browser, so what they're given is written into
  * the page for every card: the whole product would add its description, specs and details too.
  */
-const forQuickAdd = (product: ProductSummary) => ({
+const forQuickAdd = (product: CardProduct) => ({
   id: product.id,
   slug: product.slug,
   name: product.name,
@@ -35,7 +35,7 @@ const forQuickAdd = (product: ProductSummary) => ({
   colourVideoUrl: product.colourVideoUrl,
 });
 
-function badgesFor(product: ProductSummary) {
+function badgesFor(product: CardProduct) {
   const badges: { label: string; tone: "new" | "sale" | "bestseller" | "soon" }[] = [];
   if (product.availability === "COMING_SOON") badges.push({ label: "Coming soon", tone: "soon" });
   if (product.flags.onSale && product.availability === "ACTIVE") badges.push({ label: "Sale", tone: "sale" });
@@ -46,6 +46,7 @@ function badgesFor(product: ProductSummary) {
 
 /**
  * Product card. Server-rendered; only the wishlist toggle and quick-add (desktop hover panel, mobile sheet) hydrate.
+ * Load more and the wishlist draw it in the browser, from a CardProduct.
  * The whole card is one link (stretched from the product name) for clean screen-reader output.
  */
 export function ProductCard({

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { ProductCard } from "@/features/catalog/components/product-card";
-import type { ProductSummary } from "@/features/catalog/models/product.model";
+import type { CardProduct } from "@/features/catalog/lib/card-product";
 import { useHydrated } from "@/lib/use-hydrated";
 import { fetchSavedProducts } from "../lib/wishlist-items";
 import { useWishlist } from "../view-models/use-cart";
@@ -18,7 +18,7 @@ import { useWishlist } from "../view-models/use-cart";
 export function WishlistView() {
   const wishlist = useWishlist();
   const hydrated = useHydrated();
-  const [loaded, setLoaded] = useState<ReadonlyMap<string, ProductSummary | null>>(new Map());
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, CardProduct | null>>(new Map());
   const [failed, setFailed] = useState(false);
   const missing = wishlist.ids.filter((id) => !loaded.has(id)).join(",");
 

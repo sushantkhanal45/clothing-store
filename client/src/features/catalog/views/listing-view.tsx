@@ -3,16 +3,19 @@ import { Suspense } from "react";
 import { ProductCard, ProductCardSkeleton } from "../components/product-card";
 import { FilterGroups } from "../components/listing/filter-groups";
 import { FilterSheet } from "../components/listing/filter-sheet";
+import { ListingGrid } from "../components/listing/listing-grid";
 import { ListingProvider } from "../components/listing/listing-provider";
 import { EmptyResults, ListingResults } from "../components/listing/listing-results";
-import { LoadMore } from "../components/listing/load-more";
 import { ActiveFilters, DesktopListingBar, MobileListingBar } from "../components/listing/listing-toolbar";
-import { applyListingQuery, applyScope, buildFacets, parseListingQuery } from "../lib/listing";
+import { applyListingQuery, applyScope, buildFacets, parseListingQuery, serializeListingQuery } from "../lib/listing";
 import { PAGE_SIZE, type ListingScope, type MultiFacetKey } from "../models/listing.model";
 import { getCatalog } from "../services/catalog.service";
 import { ROUTES } from "@/constants/routes";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** The cards' `sizes` hint, matched to the grid: 2 columns on phones, 3 on tablets, then 3 and 4 beside the filters. */
+const CARD_SIZES = "(min-width: 1280px) 20vw, (min-width: 1024px) 26vw, (min-width: 640px) 31vw, 48vw";
 
 type Crumb = { label: string; href: string };
 
@@ -78,8 +81,11 @@ async function ListingContent({ basePath, searchParams, scope, fixedParams, hidd
   const query = parseListingQuery(params);
   const products = applyListingQuery(scoped, query);
   const facets = buildFacets(scoped, query);
-  // Only the pages asked for are sent to the browser: 24 products, then 48 after one Load more…
+  // The pages the address asks for (?page=3 after a reload), at most MAX_PAGE_ON_LOAD. Load more
+  // adds the next ones in the browser (ListingGrid).
   const visible = products.slice(0, query.page * PAGE_SIZE);
+  // Which list this is. Another one (a filter, a sort, a new search) starts Load more afresh.
+  const list = `${basePath}?${new URLSearchParams(fixedParams)}&${serializeListingQuery({ ...query, page: 1 })}`;
 
   return (
     <ListingProvider basePath={basePath} query={query} fixedParams={fixedParams}>
@@ -97,21 +103,16 @@ async function ListingContent({ basePath, searchParams, scope, fixedParams, hidd
             <ActiveFilters facets={facets} />
             <ListingResults>
               {products.length > 0 ? (
-                <ul className="grid grid-cols-2 gap-x-3 gap-y-8 max-lg:mt-4 sm:grid-cols-3 lg:gap-x-5 lg:gap-y-10 xl:grid-cols-4">
+                <ListingGrid key={list} pagesShown={query.page} shownOnLoad={visible.length} total={products.length} imageSizes={CARD_SIZES}>
                   {visible.map((product, index) => (
                     <li key={product.id} data-listing-item={index}>
-                      <ProductCard
-                        product={product}
-                        priority={index < 4}
-                        imageSizes="(min-width: 1280px) 20vw, (min-width: 1024px) 26vw, (min-width: 640px) 31vw, 48vw"
-                      />
+                      <ProductCard product={product} priority={index < 4} imageSizes={CARD_SIZES} />
                     </li>
                   ))}
-                </ul>
+                </ListingGrid>
               ) : (
                 <EmptyResults scopeEmpty={scoped.length === 0} />
               )}
-              <LoadMore shown={visible.length} total={products.length} />
             </ListingResults>
           </div>
         </div>
