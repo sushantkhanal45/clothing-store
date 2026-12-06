@@ -41,8 +41,12 @@ export type ListingQuery = {
 
 /** Products per "page": fills 2, 3 and 4 columns evenly. */
 export const PAGE_SIZE = 24;
-/** Highest page number read from a URL: 1,000 × 24 products is more than any shop here will have. */
-export const MAX_PAGE = 1000;
+/**
+ * The most pages one list shows: 240 products. Load more re-renders every page shown so far, so
+ * without a cap one link (?page=25) would render the whole catalogue, several megabytes, at once.
+ * Past it, the list asks for a filter or a sort instead.
+ */
+export const MAX_PAGE = 10;
 
 export type FacetOption = {
   value: string;

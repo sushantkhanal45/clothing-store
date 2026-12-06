@@ -81,7 +81,7 @@ describe("admin: forgotten password", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.admin).toMatchObject({ name: "Store Owner", email });
-    expect(res.headers["set-cookie"]?.[0]).toMatch(/^store_admin_token=.+HttpOnly/);
+    expect(res.headers["set-cookie"]?.[1]).toMatch(/^store_admin_token=[^;]+;.+HttpOnly/);
     expect((await browser.get("/api/v1/admin/auth/me")).status).toBe(200);
     expect((await phone.get("/api/v1/admin/auth/me")).status).toBe(401);
 
@@ -111,6 +111,19 @@ describe("admin: forgotten password", () => {
     expect((await reset(latest)).body.error.code).toBe("RESET_LINK_INVALID");
 
     expect((await reset("x".repeat(43))).status).toBe(400);
+    expect((await signIn(NEW_PASSWORD)).status).toBe(200);
+  });
+
+  it("stops an earlier link working once the password is changed while signed in", async () => {
+    await forgot(email);
+    const link = emailedToken();
+
+    const admin = request.agent(app);
+    expect((await admin.post("/api/v1/admin/auth/login").send({ email, password: PASSWORD })).status).toBe(200);
+    const changed = await admin.post("/api/v1/admin/auth/password").send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+    expect(changed.status).toBe(200);
+
+    expect((await reset(link, "yet another long passphrase")).body.error.code).toBe("RESET_LINK_INVALID");
     expect((await signIn(NEW_PASSWORD)).status).toBe(200);
   });
 

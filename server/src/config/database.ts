@@ -18,10 +18,42 @@ export async function connectDatabase(uri: string): Promise<typeof mongoose> {
     mongoose.connection.on("error", (error: Error) => console.error(`[db] error: ${error.message.split(". ")[0]}`));
   }
 
-  return mongoose.connect(uri, {
+  const connected = await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 10_000,
-    autoIndex: process.env.NODE_ENV !== "production",
+    // Off everywhere: buildIndexes builds them instead, below.
+    autoIndex: false,
   });
+  void buildIndexes();
+  return connected;
+}
+
+let indexes: Promise<void> | undefined;
+
+/**
+ * Builds the indexes every schema declares, once per process, in the background after connecting.
+ * The unique ones keep the data whole: one order per checkout (idempotencyKey) even when it's sent
+ * twice at once, one order number, product slug and SKU each, one admin per email. The others keep
+ * lookups fast. Production used to skip them (Mongoose's autoIndex was off there), so a database
+ * set up only by the live API never had them.
+ *
+ * Each index is one call, all at once; one that's already there is a quick no-op. One that can't
+ * be built, as when duplicates are already saved, is logged and the API carries on. (Mongoose's
+ * autoIndex and createIndexes report such a failure as a model "error" event, which throws when
+ * nothing listens.)
+ */
+export function buildIndexes(): Promise<void> {
+  indexes ??= Promise.all(
+    Object.values(mongoose.models).flatMap((model) =>
+      model.schema.indexes().map(([fields, options]) =>
+        model.collection.createIndex(fields as mongoose.mongo.IndexSpecification, options as mongoose.mongo.CreateIndexesOptions).then(
+          () => undefined,
+          (error: Error) =>
+            console.error(`[db] couldn't build the index ${JSON.stringify(fields)} on ${model.collection.collectionName}: ${error.message}`),
+        ),
+      ),
+    ),
+  ).then(() => undefined);
+  return indexes;
 }
 
 export async function disconnectDatabase(): Promise<void> {

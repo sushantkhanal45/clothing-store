@@ -91,16 +91,20 @@ describe("Homepage API", () => {
       });
     });
 
-    it("returns the saved homepage configuration", async () => {
+    it("returns the saved homepage configuration, without the name of the admin who saved it", async () => {
+      const admin = await Admin.findOne({ email: ADMIN_EMAIL });
       await HomepageConfigurationModel.create({
         _id: "homepage",
         configuration: validConfiguration,
+        updatedBy: { id: admin!._id, name: "Homepage Test Admin" },
       });
 
       const response = await request(app).get("/api/v1/homepage");
 
       expect(response.status).toBe(200);
       expect(response.body.configuration).toEqual(validConfiguration);
+      expect(response.body).not.toHaveProperty("updatedBy");
+      expect(JSON.stringify(response.body)).not.toContain("Homepage Test Admin");
     });
   });
 
@@ -182,6 +186,35 @@ describe("Homepage API", () => {
       }
 
       expect(await HomepageConfigurationModel.findById("homepage")).toBeNull();
+    });
+
+    it("accepts a photo focus position, and refuses one that would add other CSS", async () => {
+      const agent = await signIn();
+      const banner = (focus: string) => ({
+        sections: [
+          {
+            id: "winter-banner",
+            type: "campaign-banner",
+            enabled: true,
+            eyebrow: "Winter",
+            heading: "Layer up",
+            body: "Warm picks for cold days.",
+            cta: { label: "Shop winter", href: "/shop" },
+            media: { desktopUrl: "/images/campaigns/winter-sale.jpg", alt: "Winter sale", focus },
+            tone: "editorial",
+          },
+        ],
+      });
+
+      for (const focus of ["50% 24%", "center top", "left 10px top -2.5em"]) {
+        expect((await agent.put("/api/v1/admin/homepage").send(banner(focus))).status).toBe(200);
+      }
+
+      const refused = await agent
+        .put("/api/v1/admin/homepage")
+        .send(banner("50% 50%; background: url(https://example.com/x.png)"));
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details[0].message).toBe("Use a position such as 50% 30% or center top");
     });
 
     it("rejects duplicate section IDs", async () => {

@@ -32,15 +32,17 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | GET | `/products/:slug` | One product that `GET /products` would return, or 404. Response: `{ product: ProductSummary }` |
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], announcements: CustomAnnouncement[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts`. `announcements` are the announcement bar's own messages in order, turned-off ones included (`enabled: false`); see [Admin settings](#admin-settings). |
 | GET | `/collections` | The collections the shop shows (New Arrivals, Sale…): the visible ones in order, or the starting list (see [Admin collections](#admin-collections)). Response: `{ collections: Collection[] }`. Each has a `source` saying which products are in it; the shop works that out from `/products`. |
-| GET | `/homepage` | The homepage published from the admin: `{ configuration, updatedAt?, updatedBy? }`, where `configuration` is `{ sections }`, or `null` until the first publish (see [Homepage](#homepage)). |
+| GET | `/homepage` | The homepage published from the admin: `{ configuration, updatedAt? }`, where `configuration` is `{ sections }`, or `null` until the first publish (see [Homepage](#homepage)). |
 | POST | `/orders` | Place a guest order (below). Limited to 20 requests per 10 minutes per IP. |
 | POST | `/orders/lookup` | A shopper checks an order with its number and mobile number ([below](#looking-up-an-order)). |
 
 The admin endpoints below are for signed-in admins only (`POST /admin/auth/login` sets the session cookie).
 
 **Signing in** (`POST /admin/auth/login`, body `{ email, password }`):
-- Sets the `store_admin_token` cookie: HttpOnly, SameSite=Strict, path `/api/v1`.
+- Sets the `store_admin_token` cookie: HttpOnly, SameSite=Strict, path `/` (the whole site, so the shop's own server can tell the admin's cache refreshes from anyone else's). The same answer clears the cookie's older copy at path `/api/v1`, which browsers would otherwise send first.
 - The sign-in and the cookie both last `JWT_EXPIRES_IN` from `server/.env` (`1d` by default; `30m`, `12h` and so on also work). The value is checked when the server starts.
+- **The example secret is refused:** in production, while `JWT_SECRET` is still the example from `server/.env.example` (it starts with `change-me`), signing in answers `503 JWT_SECRET_IS_EXAMPLE` and no admin token is accepted. Anyone can read that example, so they could make their own admin token. The server log says so at startup.
+- Tokens signed up to a minute "in the future" are accepted, for servers whose clocks are slightly apart.
 - 10 wrong passwords per 15 minutes from one IP, then `429 TOO_MANY_REQUESTS` until the 15 minutes are up. Successful sign-ins don't count, so an admin signing in on several devices is never locked out.
 - A wrong email, a disabled account and a wrong password all get the same `401`, and take about as long: the password is always checked, against a stand-in when there's no account. So neither the answer nor its timing shows which emails belong to admins.
 - `POST /admin/auth/logout` clears the cookie; `GET /admin/auth/me` returns the signed-in admin.
@@ -179,7 +181,9 @@ The file is a CSV with the columns of `docs/product-import-template.xlsx`: one r
   - a Product code (`sku`) the shop already uses is refused, so an import never changes existing products; so is a variant `sku` that's taken;
   - `dryRun: true` checks everything and saves nothing; the admin's Import dialog does this first and shows every problem by row before anything is saved;
   - the answer is `{ dryRun, created, results: [{ status: "ready" | "created" | "failed", id?, issues: [{ path, message }] }] }`, in the order sent;
-  - up to 500 products at a time, and the body may be up to 10 MB (other endpoints: 1 MB).
+  - up to 500 products at a time, and the body may be up to 10 MB (other endpoints: 1 MB);
+  - products are saved 8 at a time rather than one after another, and their slugs are worked out together in one query (two products named "Kurta Set" become `kurta-set` and `kurta-set-2`, in file order). With the database far from the API, each step takes a fifth of a second, so this matters for big files.
+- **The admin's Import dialog** sends the file in batches of 100 products, for the check and for saving, and shows "Importing… N of M products done". If a batch fails part-way (the connection drops, say), the products already saved stay saved, and the rest are listed as not imported, with a note to import the same file again: the saved ones are then refused as already in the shop, and only the rest are added.
 - **Export** (`GET /admin/products/export`) uses the list's filters and gives the same columns, UTF-8 with a byte-order mark so Excel reads it correctly. Text that starts with `=`, `+`, `-` or `@` gets a leading `'` so Excel doesn't run it as a formula; the import removes it again. An exported file imports as new products once the Product codes are changed.
 
 ## Admin categories
@@ -247,12 +251,13 @@ The homepage's sections, in order, as published from the admin's **Homepage** sc
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/homepage` | Public. `{ configuration, updatedAt?, updatedBy? }`: `configuration` is `{ sections }`, or `null` until the first publish; `updatedBy` is the name of the admin who published it. |
-| GET | `/admin/homepage` | The same, for the Homepage screen. |
+| GET | `/homepage` | Public. `{ configuration, updatedAt? }`: `configuration` is `{ sections }`, or `null` until the first publish. |
+| GET | `/admin/homepage` | The same, for the Homepage screen, plus `updatedBy`: the name of the admin who published it (kept out of the public answer). |
 | PUT | `/admin/homepage` | Publish. The body is the whole configuration, `{ sections }`, and replaces the saved one. Returns it as `GET` does. |
 
 - **Sections** (`homepageConfigurationSchema` in `shared/src/homepage.ts`): 1 to 30, each with its own `id` (a repeated one gets `400` on `sections`), `enabled`, and a `type`: `hero`, `category-tiles`, `product-rail`, `featured-collection`, `campaign-banner`, `shop-the-look`, `instagram`, `brand-story` or `offer-carousel`.
 - **Links** in buttons, tiles and Instagram posts must be a page on this shop (`/shop`, `/categories/women?sort=new`) or a full `https://` (or `http://`) web address; see `isSafeLink` in `shared/src/links.ts`. Anything else gets `400` on that field, with "Use a page on this shop, like /shop, or a full link starting with https://". That rules out `javascript:` and `data:` links, which could run code; `//other.site` and `/\other.site`, which browsers open as another site; and links with spaces or line breaks. Announcement bar links follow the same rule.
+- **Photo focus** (`media.focus`, the photo's CSS `object-position`, such as `50% 24%` or `center top`): letters, digits, spaces, `.`, `%` and `-` only, up to 100 characters, so it can't carry other CSS into the page. Anything else gets `400` with "Use a position such as 50% 30% or center top".
 - **Products** in the hero and the product rows are picked by `source`: a flag (`newArrival`, `bestSeller`…), a tag, or hand-picked product slugs. A `collection` source is accepted but the shop doesn't follow it yet.
 - **Shop by category** tiles name a department or category (`{ category: "women" }`), and the shop shows its current name, page and photo (see [Admin categories](#admin-categories)).
 - **Photos** (`desktopUrl` and `mobileUrl` in the hero and banners, the offer carousel's background, Instagram posts) are links of up to 2,048 characters, and the API takes any. The shop resizes photos on this site (`/images/…`) and on Cloudinary for each screen, and shows a photo from any other site as it is (`resizable` in `client/src/lib/images.ts`). The Homepage screen previews the hero and campaign photos, and warns when a link isn't a full `https://` link or a photo on this site, or doesn't open a photo.
@@ -312,6 +317,7 @@ In the admin, delivery and payment are **Settings › Delivery & payment**. Unti
 **Changing the password** (`POST /admin/auth/password`, body `{ currentPassword, newPassword }`, rules in `changePasswordSchema` in `shared/src/admin-settings.ts`):
 - The new password must be 12 to 128 characters and differ from the current one. A wrong current password is a `400` naming `currentPassword` (not a `401`, so the admin stays signed in).
 - **Other devices are signed out at once.** Each admin has a session version, carried in the sign-in cookie; changing the password raises it, so older sign-ins get `401 "Your password was changed. Please sign in again."` The device that changed it gets a renewed cookie and stays signed in.
+- **A reset link sent earlier stops working**, since it was for the password just replaced.
 - Limited to 10 attempts per 15 minutes per IP (here successful changes count too).
 - In the admin it's **Settings › Account**.
 
@@ -388,7 +394,8 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB (10 MB for the bulk import) |
 | 429 | `TOO_MANY_REQUESTS` | A limit was reached ([below](#limits)) |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are written to the server log only. |
-| 503 | `DATABASE_UNAVAILABLE` | The API can't reach MongoDB. A dropped connection gets up to 5 seconds to come back first (`requireDatabase`); on Vercel it often drops while the API sits idle. The admin shows "The server can't reach the database right now". |
+| 503 | `DATABASE_UNAVAILABLE` | The API can't reach MongoDB. A dropped connection gets up to 5 seconds to come back first (`requireDatabase`); on Vercel it often drops while the API sits idle. The admin shows "The server can't reach the database right now". In production the message is a plain "try again shortly"; the hint about Atlas's IP list is for development only. |
+| 503 | `JWT_SECRET_IS_EXAMPLE` | Production only: admin sign-in is off because `JWT_SECRET` is still the example from `.env.example`. Set a new random one in the hosting settings. |
 
 ### Limits
 
@@ -410,7 +417,8 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - **Counter:** the daily sequence used for order numbers.
 - **Homepage** (`server/src/modules/homepage/homepage.model.ts`): one document (`_id: "homepage"`) with the published configuration and the admin who published it.
 - **Store settings** (`storesettings`, one document, `_id: "store"`): the demo switch, store details, delivery charges, ways to pay and announcement bar messages.
-- **Rate limits** (`rate_limits`): one record per limit and IP (`_id` like `login:203.0.113.7`) with its count and when its window ends. MongoDB deletes it soon after that, through an index the API creates the first time it counts something (production doesn't create indexes on its own).
+- **Rate limits** (`rate_limits`): one record per limit and IP (`_id` like `login:203.0.113.7`) with its count and when its window ends. MongoDB deletes it soon after that, through an index the API creates the first time it counts something.
+- **Indexes:** the API builds every model's indexes once it connects (`buildIndexes` in `server/src/config/database.ts`), in production too: Mongoose's own `autoIndex` stays off, so a request never waits for one. Each index is built on its own, so one that can't be built (say, two products with the same slug saved before the unique index existed) is logged with its collection and keys, and the others are still built. An index that already exists costs nothing.
 - **Collection** (`server/src/modules/collections/collection.model.ts`): slug (unique), title, description, visible, `source` (`kind` plus `flag`, `tag` or `productSlugs`), position.
 - **Category** (`server/src/modules/categories/category.model.ts`): slug (unique), name, `parent` (the department's slug, or null for a department), description, image (missing on rows saved before photos: they use the starting photo), visible, position among its siblings. Products store `{ slug, name }` of their category.
 
@@ -434,7 +442,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - delivery zones;
 - two shoppers buying the last item at the same moment;
 - admin orders (moving forward and skipping ahead, cancelling that puts stock back exactly once, and still cancels when an item's product or size is gone, naming it in the history) and orders entered in the admin (delivery charge, discount, note, ways to pay, repeated requests);
-- signing in (only wrong passwords count toward the limit, the cookie's lifetime), forgotten passwords (the same answer for anyone, one email a minute, links that work once) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
+- signing in (only wrong passwords count toward the limit, the cookie's lifetime and path, the old `/api/v1` copy cleared, the example secret refused in production, a minute's clock allowance), forgotten passwords (the same answer for anyone, one email a minute, links that work once, links cancelled by a password change) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
 - admin settings: the demo switch (demo products or the store's own, never both, in the shop, its orders and Create order; the store's own when there are no demos), store details and social links (tidied links, refused links, nothing saved on errors), and announcement links (shop pages and web links saved, links that would run code refused);
@@ -442,7 +450,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);
 - admin products (adding, editing without losing units sold meanwhile, quick stock changes, the category filter);
 - admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, photos and the starting ones, deleting only what's empty, reordering, products only in the shop's categories);
-- admin collections (the starting list, adding, hand-picked order, editing, hiding, deleting, reordering) and the bulk import and export (dry runs, saving, large files, colour photos, exports that read back);
-- the homepage API (nothing saved at first, admins only, saving, refusing repeated section IDs and links that would run code, keeping the saved homepage after a refused one);
-- the database connection (a dropped connection is picked up again by the next request, instead of a `503`);
+- admin collections (the starting list, adding, hand-picked order, editing, hiding, deleting, reordering) and the bulk import and export (dry runs, saving, large files, colour photos, exports that read back, 30 products with one name saved together with slugs in file order);
+- the homepage API (nothing saved at first, the admin's name kept out of the public answer, admins only, saving, refusing repeated section IDs, links that would run code and photo focus values that would add other CSS, keeping the saved homepage after a refused one);
+- the database connection (a dropped connection is picked up again by the next request, instead of a `503`; a plain `503` message in production) and its indexes (built at start, one that can't be built logged without stopping the others);
 - the API docs (Swagger lists exactly the endpoints that exist).

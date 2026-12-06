@@ -9,10 +9,10 @@ export const homepageRouter = Router();
 /**
  * GET /api/v1/homepage
  *
- * Public homepage configuration.
+ * Public homepage configuration. Who last saved it (an admin's name) is for the admin only.
  */
 homepageRouter.get("/", async (_req, res) => {
-  const configuration = await getHomepageConfiguration();
+  const { updatedBy: _admin, ...configuration } = await getHomepageConfiguration();
 
   res.json(configuration);
 });

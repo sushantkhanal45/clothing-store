@@ -112,6 +112,20 @@ describe("bulk product import", () => {
     expect((await request(app).get("/api/v1/products/linen-shirt-new-1")).body.product.specs).toEqual([{ label: "Material", value: "100% linen" }]);
   });
 
+  it("saves many products at once, giving names that repeat -2, -3… in the file's order", async () => {
+    const agent = await signedIn();
+    expect((await agent.post("/api/v1/admin/products").send({ ...product("OLD-1"), name: "Kurta Set" })).status).toBe(201);
+
+    const products = Array.from({ length: 30 }, (_, i) => product(`KS-${i}`, { name: "Kurta Set" }));
+    const res = await agent.post("/api/v1/admin/products/import").send({ products: [...products, product("OLD-1")] });
+    expect(res.status).toBe(200);
+    expect(res.body.created).toBe(30);
+    expect(res.body.results.at(-1)).toMatchObject({ status: "failed", issues: expect.arrayContaining([{ path: ["sku"], message: expect.stringMatching(/already in your shop/) }]) });
+
+    const slugs = await Promise.all(res.body.results.slice(0, 30).map(async (r: { id: string }) => (await Product.findById(r.id).lean())!.slug));
+    expect(slugs).toEqual(products.map((_, i) => `kurta-set-${i + 2}`));
+  });
+
   it("accepts imports larger than the usual 1 MB limit", async () => {
     const agent = await signedIn();
     const products = Array.from({ length: 250 }, (_, i) => product(`BIG-${i}`, { description: "x".repeat(4900) }));

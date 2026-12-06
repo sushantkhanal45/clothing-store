@@ -2,10 +2,11 @@
  * Every image the storefront uses, in one place. Files live in client/public/images,
  * so a path like "/images/products/x.jpg" maps to client/public/images/products/x.jpg.
  *
- * To change a photo: add the new file under a NEW name and update the path here.
- * (Next.js caches optimised images by path for hours, so overwriting a file with the
- * same name can keep showing the old photo; deleting .next/cache/images clears it.)
- * Cloudinary URLs (https://res.cloudinary.com/...) also work.
+ * To change a photo: add the new file under a NEW name and update the path here, as
+ * browsers keep photos for a while. These files are shown as they are, not resized, so
+ * compress a new one first: JPEG at quality 75 (mozjpeg), at most 1920 px wide. The
+ * photos here were compressed that way with sharp, which halved them.
+ * Unsplash and Cloudinary links also work, and those are resized (lib/images.ts).
  *
  * Demo photos are from Unsplash (free licence); sources are listed in docs/image-credits.md.
  * Replace product photos with the client's own before launch.

@@ -18,6 +18,23 @@ type ProductCardProps = {
   className?: string;
 };
 
+/**
+ * Only what the quick-add parts use. They run in the browser, so what they're given is written into
+ * the page for every card: the whole product would add its description, specs and details too.
+ */
+const forQuickAdd = (product: ProductSummary) => ({
+  id: product.id,
+  slug: product.slug,
+  name: product.name,
+  sellingPrice: product.sellingPrice,
+  originalPrice: product.originalPrice,
+  sizes: product.sizes,
+  variants: product.variants,
+  colours: product.colours,
+  images: product.images,
+  colourVideoUrl: product.colourVideoUrl,
+});
+
 function badgesFor(product: ProductSummary) {
   const badges: { label: string; tone: "new" | "sale" | "bestseller" | "soon" }[] = [];
   if (product.availability === "COMING_SOON") badges.push({ label: "Coming soon", tone: "soon" });
@@ -66,11 +83,12 @@ export function ProductCard({
             className={cn("transition-transform duration-700 ease-out", secondary ? "" : "group-hover:scale-[1.03]")}
           />
         )}
+        {/* Shown on hover, so only where there's hover: hidden, a phone doesn't download it. */}
         {secondary && (
           <ProductMedia
             image={secondary}
             sizes={imageSizes}
-            className="opacity-0 transition-opacity duration-500 [@media(hover:hover)]:group-hover:opacity-100"
+            className="hidden opacity-0 transition-opacity duration-500 [@media(hover:hover)]:block [@media(hover:hover)]:group-hover:opacity-100"
           />
         )}
 
@@ -91,12 +109,7 @@ export function ProductCard({
         )}
 
         <WishlistButton productId={product.id} productName={product.name} className="absolute top-0.5 right-0.5 z-20" />
-        {orderable && (
-          <>
-            <QuickAdd product={product} />
-            <QuickAddSheet product={product} />
-          </>
-        )}
+        {orderable && <QuickAddParts product={forQuickAdd(product)} />}
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 px-1 pt-3 pb-1.5">
@@ -109,6 +122,16 @@ export function ProductCard({
         <Price sellingPrice={product.sellingPrice} originalPrice={product.originalPrice} />
       </div>
     </article>
+  );
+}
+
+/** One object for both parts, so the page carries it once. */
+function QuickAddParts({ product }: { product: ReturnType<typeof forQuickAdd> }) {
+  return (
+    <>
+      <QuickAdd product={product} />
+      <QuickAddSheet product={product} />
+    </>
   );
 }
 

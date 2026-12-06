@@ -229,10 +229,10 @@ export function buildOpenApiDocument() {
             "The homepage's sections in order, as last published from the admin (Homepage).",
             "",
             "- `configuration` is `null` until the first publish. The shop then uses its built-in layout (`client/src/config/homepage.config.ts`), and does the same when this request fails.",
-            "- `updatedBy` is the name of the admin who published it.",
+            "- The name of the admin who published it (`updatedBy`) is only in the admin's answer, `GET /admin/homepage`.",
           ].join("\n"),
           responses: {
-            "200": { description: "The homepage, or `configuration: null`.", content: json(ref("HomepageResponse"), { configuration: HOMEPAGE_EXAMPLE, updatedAt: "2026-12-05T09:30:00.000Z", updatedBy: "Store Owner" }) },
+            "200": { description: "The homepage, or `configuration: null`.", content: json(ref("HomepageResponse"), { configuration: HOMEPAGE_EXAMPLE, updatedAt: "2026-12-05T09:30:00.000Z" }) },
             "503": errorResponse("The database isn't connected."),
           },
         },
@@ -358,17 +358,18 @@ export function buildOpenApiDocument() {
         post: {
           tags: ["Admin auth"],
           summary: "Sign in",
-          description: "On success, sets the `store_admin_token` cookie (HttpOnly, SameSite=Strict, path /api/v1). The sign-in and the cookie last `JWT_EXPIRES_IN` (1 day by default). Limited to 10 wrong passwords per 15 minutes per IP; successful sign-ins don't count. A wrong email, a disabled account and a wrong password get the same `401` and take about as long, so the answer doesn't show which emails are admins.",
+          description: "On success, sets the `store_admin_token` cookie (HttpOnly, SameSite=Strict, path /) and clears its older copy at path /api/v1. The sign-in and the cookie last `JWT_EXPIRES_IN` (1 day by default). Limited to 10 wrong passwords per 15 minutes per IP; successful sign-ins don't count. A wrong email, a disabled account and a wrong password get the same `401` and take about as long, so the answer doesn't show which emails are admins. In production, sign-in is off while `JWT_SECRET` is still the example from `.env.example` (`503 JWT_SECRET_IS_EXAMPLE`).",
           requestBody: { required: true, content: json(fromZod(loginSchema), { email: "admin@example.com", password: "your-password" }) },
           responses: {
             "200": {
               description: "Signed in. The session cookie is set.",
-              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/api/v1; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
+              headers: { "Set-Cookie": { description: "store_admin_token=; Path=/api/v1; Expires=Thu, 01 Jan 1970 … (the old copy cleared), then store_admin_token=…; Path=/; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
               content: json({ type: "object", properties: { message: { type: "string" }, admin: ref("Admin") } }, { message: "Login successful", admin: { id: "…", name: "Store Owner", email: "admin@example.com" } }),
             },
             "400": errorResponse("Invalid email or missing password."),
             "401": errorResponse("Wrong email or password, or a disabled account.", { code: "UNAUTHORIZED", message: "Invalid email or password" }),
             "429": errorResponse("Too many attempts.", { code: "TOO_MANY_REQUESTS", message: "Too many login attempts. Please try again later." }),
+            "503": errorResponse("Production only: JWT_SECRET is still the example from .env.example, so sign-in is off until a new one is set.", { code: "JWT_SECRET_IS_EXAMPLE", message: "Admin sign-in is off: the server's JWT_SECRET is still the example from .env.example, which anyone can read. Set a new random one in the hosting settings." }),
           },
         },
       },
@@ -405,7 +406,7 @@ export function buildOpenApiDocument() {
           responses: {
             "200": {
               description: "Changed. The renewed session cookie is set.",
-              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/api/v1; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
+              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
               content: json(
                 { type: "object", properties: { message: { type: "string" }, passwordChangedAt: { type: "string", format: "date-time" } } },
                 { message: "Password changed", passwordChangedAt: "2026-12-03T08:15:00.000Z" },
@@ -453,7 +454,7 @@ export function buildOpenApiDocument() {
           responses: {
             "200": {
               description: "Changed and signed in. The session cookie is set.",
-              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/api/v1; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
+              headers: { "Set-Cookie": { description: "store_admin_token=…; Path=/; HttpOnly; SameSite=Strict", schema: { type: "string" } } },
               content: json({ type: "object", properties: { message: { type: "string" }, admin: ref("Admin") } }, { message: "Password changed", admin: { id: "…", name: "Store Owner", email: "admin@example.com" } }),
             },
             "400": errorResponse("A wrong, used or expired link (`RESET_LINK_INVALID`), or a password that's too short or too long.", { code: "RESET_LINK_INVALID", message: "This link has expired or was already used. Ask for a new one." }),
@@ -719,7 +720,8 @@ export function buildOpenApiDocument() {
             "- A Product code the shop already uses is refused: an import never changes existing products. So is a variant `sku` that's already used.",
             "- `dryRun: true` checks everything and saves nothing (`status: ready` means it would be imported).",
             "- `results` are in the order sent; `issues[].path` is the form field, as in a 400 response.",
-            "- The body may be up to 10 MB (other endpoints: 1 MB).",
+            "- Products are saved 8 at a time; products with the same name get slugs in the order sent (`kurta-set`, `kurta-set-2`…).",
+            "- The body may be up to 10 MB (other endpoints: 1 MB). The admin's Import dialog sends 100 products per request.",
           ].join("\n"),
           security: [{ adminSession: [] }],
           requestBody: { required: true, content: json(fromZod(importProductsSchema), { dryRun: true, products: [{ name: "Linen Shirt", sku: "CS-MSH-001", category: { slug: "men-shirts", name: "Shirts" }, sellingPrice: 2450, images: [{ url: "https://example.com/navy.jpg", alt: "Linen Shirt, Navy", colour: "Navy" }], colours: [{ name: "Navy", hex: "#1f2a44" }], sizes: ["M"], variants: [{ size: "M", colour: "Navy", stock: 8 }], availability: "ACTIVE", flags: { newArrival: true, bestSeller: false, trending: false, featured: false, onSale: false }, tags: [], description: "", specs: [{ label: "Material", value: "100% linen" }], details: [] }] }) },
@@ -1333,7 +1335,7 @@ export function buildOpenApiDocument() {
           properties: {
             configuration: { anyOf: [ref("HomepageConfiguration"), { type: "null" }], description: "null until the homepage is first published." },
             updatedAt: { type: "string", format: "date-time" },
-            updatedBy: { type: "string", description: "Name of the admin who published it." },
+            updatedBy: { type: "string", description: "Name of the admin who published it. Only in the admin's answers (GET and PUT /admin/homepage)." },
           },
         },
         Category: {
