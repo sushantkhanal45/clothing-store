@@ -18,6 +18,7 @@ import { Card, Drawer, EmptyState, PageHeader, StatusPill, Tabs, rs, useToast } 
 import { ADMIN_ROUTES } from "@/constants/routes";
 import { ProductMedia } from "@/features/catalog/components/product-media";
 import { cn } from "@/lib/cn";
+import { DemoProductsNotice } from "../components/demo-products-card";
 import { ImportProductsDialog } from "../components/import-products-dialog";
 import { productStatusLabel, productStatusTone, stockSummary, stockTone } from "../lib/product-display";
 import { refreshShop } from "../lib/refresh-shop";
@@ -160,6 +161,8 @@ export function ProductsView({ categories }: { categories: ImportCategory[] }) {
           </>
         }
       />
+      {/* Loads the counts again when the list does, so it shows up right after an import. */}
+      <DemoProductsNotice key={reloads} onlyIfHidingOwn />
       <Tabs value={tab} onChange={(id) => go({ tab: id })} tabs={tabs} />
       <Card bodyClassName="p-0">
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">

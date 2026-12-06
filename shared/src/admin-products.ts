@@ -140,6 +140,12 @@ export const listProductsQuerySchema = z.object({
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Choose a category")
     .optional(),
+  /**
+   * "true": only products customers can see in the shop now: published, and from the catalogue
+   * the shop shows (the demo products while the demo switch is on, otherwise the store's own).
+   * Create order uses it with `status: "ACTIVE"`, as orders take only those.
+   */
+  inShop: z.stringbool().optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type ListProductsQuery = z.input<typeof listProductsQuerySchema>;

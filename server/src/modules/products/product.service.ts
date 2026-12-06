@@ -6,8 +6,9 @@ import { toProductSummary } from "./product.mapper.js";
 import { Product, type ProductRecord } from "./product.model.js";
 
 /**
- * Every product customers may see, newest first: published, and not demo once the owner has
- * hidden the demo catalogue. (Catalogues are small; pagination comes with large imports.)
+ * Every product customers may see, newest first: published, and from the catalogue the shop
+ * shows (the demo products or the store's own, never both; see shopShowsDemoProducts).
+ * (Catalogues are small; pagination comes with large imports.)
  */
 export async function listPublicProducts(): Promise<ProductSummary[]> {
   const [records, departments] = await Promise.all([

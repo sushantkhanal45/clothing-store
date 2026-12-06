@@ -99,7 +99,6 @@ export function CreateOrderView() {
   const toast = useToast();
   const { load: settings } = useAdminSettings();
   const delivery = settings.status === "ready" ? settings.settings.delivery : null;
-  const hideDemo = settings.status === "ready" && !settings.settings.showDemoProducts;
 
   const [source, setSource] = useState<AdminOrderSource>("WHATSAPP");
   const [customer, setCustomer] = useState(EMPTY_CUSTOMER);
@@ -349,7 +348,7 @@ export function CreateOrderView() {
                   {errors.items}
                 </p>
               )}
-              <ProductPicker hideDemo={hideDemo} onPick={addProduct} reloadKey={catalogChanged} />
+              <ProductPicker onPick={addProduct} reloadKey={catalogChanged} />
             </Card>
 
             <Card title="Payment and delivery" description="How the customer will pay, and what they're charged.">
@@ -609,8 +608,11 @@ function OrderLine({
 /** `key` says which search (and reload) the results are for. */
 type Results = { key: string } & ({ status: "ready"; products: AdminProductSummary[] } | { status: "error"; message: string });
 
-/** Search for a product on sale and add it to the order. Sold-out products can't be picked. */
-function ProductPicker({ hideDemo, onPick, reloadKey }: { hideDemo: boolean; onPick: (product: AdminProduct) => void; reloadKey: number }) {
+/**
+ * Search for a product on sale and add it to the order. Sold-out products can't be picked.
+ * Only products the shop shows are offered (`inShop`): the demo products or the store's own.
+ */
+function ProductPicker({ onPick, reloadKey }: { onPick: (product: AdminProduct) => void; reloadKey: number }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
@@ -623,7 +625,7 @@ function ProductPicker({ hideDemo, onPick, reloadKey }: { hideDemo: boolean; onP
     const q = query.trim();
     const timer = setTimeout(
       () =>
-        listProducts({ status: "ACTIVE", q: q || undefined }, controller.signal)
+        listProducts({ status: "ACTIVE", q: q || undefined, inShop: "true" }, controller.signal)
           .then((list) => setResults({ key, status: "ready", products: list.products }))
           .catch((err: unknown) => {
             if (!controller.signal.aborted) setResults({ key, status: "error", message: err instanceof AdminApiError ? err.message : "Couldn't load products." });
@@ -649,7 +651,7 @@ function ProductPicker({ hideDemo, onPick, reloadKey }: { hideDemo: boolean; onP
   }
 
   const loading = !results || results.key !== key;
-  const products = results?.status === "ready" ? results.products.filter((p) => !(hideDemo && p.source === "DEMO")) : [];
+  const products = results?.status === "ready" ? results.products : [];
 
   return (
     <div className="grid gap-3">

@@ -142,15 +142,32 @@ export async function getPublicStore(): Promise<PublicStore> {
 }
 
 /**
- * Which products customers may see: published ones, minus the demo catalogue once the
- * owner has hidden it. Used by the product endpoints and checked again when ordering.
+ * Whether the shop shows the demo catalogue instead of the store's own products. The shop
+ * shows one or the other, never both: the demo products while the demo switch is on, the
+ * store's own while it's off. With the switch on but no published demo products, it shows
+ * the store's own, so the shop isn't left empty.
+ */
+export async function shopShowsDemoProducts(): Promise<boolean> {
+  const { showDemoProducts } = await getStoreSettings();
+  if (!showDemoProducts) return false;
+
+  const demo = await Product.exists({
+    source: "DEMO",
+    availability: { $in: PUBLIC_AVAILABILITY },
+  });
+  return demo !== null;
+}
+
+/**
+ * Which products customers may see: published ones from the catalogue the shop shows
+ * (see shopShowsDemoProducts). Used by the product endpoints and checked again when ordering.
  */
 export async function publicProductFilter(): Promise<Record<string, unknown>> {
-  const { showDemoProducts } = await getStoreSettings();
+  const demo = await shopShowsDemoProducts();
 
   return {
     availability: { $in: PUBLIC_AVAILABILITY },
-    ...(showDemoProducts ? {} : { source: { $ne: "DEMO" } }),
+    source: demo ? "DEMO" : { $ne: "DEMO" },
   };
 }
 

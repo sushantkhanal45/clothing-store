@@ -28,8 +28,8 @@ With the server running (`npm start` or `npm run dev:server`), open **http://loc
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/health` | Server and database status |
-| GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`), newest first. Drafts and archived products are never returned, and neither are demo products once they're hidden (see [Admin settings](#admin-settings)). Response: `{ products: ProductSummary[] }` |
-| GET | `/products/:slug` | One published product, or 404. Response: `{ product: ProductSummary }` |
+| GET | `/products` | All published products (`ACTIVE`, `OUT_OF_STOCK`, `COMING_SOON`) of the catalogue the shop shows, newest first: the demo products while the demo switch is on, otherwise the store's own, never both (see [Admin settings](#admin-settings)). Drafts and archived products are never returned. Response: `{ products: ProductSummary[] }` |
+| GET | `/products/:slug` | One product that `GET /products` would return, or 404. Response: `{ product: ProductSummary }` |
 | GET | `/store` | What the shop shows and charges, as set in the admin. Response: `{ store: StoreProfile | null, delivery: DeliverySettings, paymentMethods: PaymentMethod[], announcements: CustomAnnouncement[], categories: Department[] }`. `categories` are the departments and their categories in menu order, hidden ones included (`visible: false`), or the starting list (see [Admin categories](#admin-categories)). `store` (name, tagline, contact details, social links) is `null` until first saved, and the shop then uses its config files. `delivery` and `paymentMethods` are the saved ones, or the starting values from `shared/src/store-settings.ts`. `announcements` are the announcement bar's own messages in order, turned-off ones included (`enabled: false`); see [Admin settings](#admin-settings). |
 | GET | `/collections` | The collections the shop shows (New Arrivals, Sale…): the visible ones in order, or the starting list (see [Admin collections](#admin-collections)). Response: `{ collections: Collection[] }`. Each has a `source` saying which products are in it; the shop works that out from `/products`. |
 | GET | `/homepage` | The homepage published from the admin: `{ configuration, updatedAt?, updatedBy? }`, where `configuration` is `{ sections }`, or `null` until the first publish (see [Homepage](#homepage)). |
@@ -113,7 +113,7 @@ Content-Type: application/json
 It is checked and saved like a checkout order (`createAdminOrderSchema` in `shared/src/admin-orders.ts`):
 - **Customer:** the checkout's rules. Any of the shop's ways to pay is accepted, including one the checkout doesn't offer at the moment.
 - **Source:** `WHATSAPP`, `PHONE`, `SOCIAL` or `WALK_IN`. Orders from the website have `WEBSITE`, and so do orders saved before this field existed.
-- **Products:** each line must be Active, in stock and at the price the form showed (`409 CART_CHANGED` with the `problems`, as for the checkout). Up to 100 of one size/colour.
+- **Products:** each line must be Active, from the catalogue the shop shows (the demo products or the store's own), in stock and at the price the form showed (`409 CART_CHANGED` with the `problems`, as for the checkout). Up to 100 of one size/colour. The form's product search asks for `GET /admin/products?status=ACTIVE&inShop=true`, so it offers only those.
 - **Delivery charge:** set by the admin. The form fills in the store's usual charge for the district, but any amount from 0 to Rs. 5,000 is accepted.
 - **Discount:** optional, in whole rupees, up to the order's total (otherwise `400` with the problem at `discount`). The order's total is `subtotal + deliveryFee - discount`. Shoppers see the discount when they look the order up.
 - **Note:** optional, up to 300 characters. It is saved in the first history entry, with the admin's name as who placed the order. Shoppers don't see it.
@@ -142,7 +142,7 @@ Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/products?status=&q=&category=&stock=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. `category` keeps the products in that category (`men-shirts`), or in any category of that department (`men`). `stock=low` keeps only the store's own products with a size or colour sold out or at 2 or fewer (demo products are left out: their stock is staged); the dashboard's restock list uses the same rule. Returns `{ products, page, pageSize, total, counts, runningLow }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs; `runningLow` is how many products `stock=low` would show. |
+| GET | `/admin/products?status=&q=&category=&stock=&inShop=&page=` | Every product, drafts and archived too, newest first, 20 per page. `q` matches the name or a SKU. `category` keeps the products in that category (`men-shirts`), or in any category of that department (`men`). `stock=low` keeps only the store's own products with a size or colour sold out or at 2 or fewer (demo products are left out: their stock is staged); the dashboard's restock list uses the same rule. `inShop=true` keeps only the products customers can see in the shop now (the same as `GET /products`); Create order uses it. Returns `{ products, page, pageSize, total, counts, runningLow }`. Each row has `totalStock`, `soldOut` (sizes/colours with none left) and `lowStock` (1 or 2 left). `counts` gives the number per status (and ALL) for the tabs; `runningLow` is how many products `stock=low` would show. |
 | POST | `/admin/products` | Add a product (body below). `201` with `{ product }`. |
 | GET | `/admin/products/:id` | One product for the edit form. `404` if not found. |
 | PUT | `/admin/products/:id` | Save the edit form (same body). |
@@ -268,18 +268,21 @@ Signed-in admins only.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, delivery, paymentMethods, announcements, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what hiding the demos leaves in the shop. `store` is the saved store details, or `null`. |
+| GET | `/admin/settings` | `{ settings: { showDemoProducts, demoProductCount, ownProductCount, store, delivery, paymentMethods, announcements, updatedAt?, updatedBy? } }`. The counts are published products, so the admin can see what the shop shows with the demo switch on and off. `store` is the saved store details, or `null`. |
 | PATCH | `/admin/settings` | Body `{ showDemoProducts?, store?, delivery?, paymentMethods?, announcements? }`, at least one. Only the parts sent are changed. Returns the settings. |
 | POST | `/admin/auth/password` | Change the signed-in admin's password (below). |
 
 **No Save button.** The admin's Settings screen saves each part on its own as it's edited: typing saves once the admin pauses (under a second) or leaves the box, switches save at once, and a status by the tabs says "Saving…", "All changes saved" or "Not saved" with Try again. A box with a mistake is marked in red and keeps its saved value until it's fixed; the rest still saves. Leaving the page with a change not saved yet asks first. Only the password has a button.
 
-**Show or hide demo products.** The demo catalogue from `npm run seed` has `source: "DEMO"`. With `showDemoProducts: false`:
-- **Shop:** `GET /products` and `GET /products/:slug` leave demo products out (a demo product's page is a 404).
-- **Orders:** an order for a demo product, for example one still in a shopper's cart, is refused as `UNAVAILABLE`.
-- **Nothing is deleted:** set it back to `true` to show them again.
+**Demo products or the store's own.** The demo catalogue from `npm run seed` has `source: "DEMO"`; every other product is the store's own. The shop shows one catalogue at a time, never both (`shopShowsDemoProducts` in `server/src/modules/settings/settings.service.ts`):
+- **`showDemoProducts: true`:** only the demo products. The store's own products, imported ones included, stay out of the shop until the switch is turned off.
+- **`showDemoProducts: false`:** only the store's own products.
+- **No demo products to show:** with the switch on but no published demo products, the shop shows the store's own, so it isn't left empty.
+- **Shop:** `GET /products` and `GET /products/:slug` return only the catalogue shown (a page from the other one is a 404). Collection counts in the admin count the same products.
+- **Orders:** an order for a product from the other catalogue, for example one still in a shopper's cart, is refused as `UNAVAILABLE`, at the checkout and in Create order.
+- **Nothing is deleted:** the demo products stay in the database either way.
 
-The setting is stored in the `storesettings` collection (one document, `_id: "store"`); until it's saved, demo products are shown. In the admin it's the switch under **Settings › General › Demo products**, which also refreshes the shop's product cache, so the change shows straight away. Shop tabs already open in the same browser reload their data too. New visits see the change at once; a shop page someone else already has open can show the old list for up to 5 minutes, but hidden demo products can't be ordered from it.
+The setting is stored in the `storesettings` collection (one document, `_id: "store"`); until it's saved, it's on. In the admin it's the switch under **Settings › General › Demo products**. Turning it off with no products of the store's own, or on while the store has some, asks first. Each change also refreshes the shop's product cache, so it shows straight away, and shop tabs already open in the same browser reload their data too. New visits see the change at once; a shop page someone else already has open can show the old list for up to 5 minutes, but products from the catalogue no longer shown can't be ordered from it. While the shop shows the demo products, the dashboard says so, and so does the product list once the store has products of its own.
 
 **Store details and social links** (`storeProfileSchema` in `shared/src/store-profile.ts`). `store` is always sent as a whole:
 - **Details:** `name` (required), `tagline`, `contact` `{ phone, email, address, hours, mapUrl }` and `social` `{ whatsapp, instagram, facebook, tiktok, youtube }`.
@@ -385,6 +388,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB (10 MB for the bulk import) |
 | 429 | `TOO_MANY_REQUESTS` | A limit was reached ([below](#limits)) |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are written to the server log only. |
+| 503 | `DATABASE_UNAVAILABLE` | The API can't reach MongoDB. A dropped connection gets up to 5 seconds to come back first (`requireDatabase`); on Vercel it often drops while the API sits idle. The admin shows "The server can't reach the database right now". |
 
 ### Limits
 
@@ -417,7 +421,7 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - **Re-running:** it updates the existing products instead of duplicating them. Product and variant ids stay the same, so carts saved in browsers keep working.
 - **Reset:** `npm run seed -- --reset` deletes every product first.
 - **Production:** the seed refuses to run.
-- **Handing the store over:** hide the demo products with the switch in **Settings › General** instead of deleting them.
+- **Handing the store over:** turn off the demo switch in **Settings › General** instead of deleting the demo products. While it's on, the shop shows only the demo products, not the store's own.
 
 ## Tests
 
@@ -433,11 +437,12 @@ Every error has the same shape: `{ error: { code, message, details? } }`.
 - signing in (only wrong passwords count toward the limit, the cookie's lifetime), forgotten passwords (the same answer for anyone, one email a minute, links that work once) and the shared limits (counted together across copies of the API, none lost at once, a new window after one ends);
 - the admin dashboard (Nepal days, the comparison period, new customers, the restock list);
 - admin customers (one per phone, latest name and district, cancelled orders, search, sorting, paging) and the products' Running low filter;
-- admin settings: the demo switch, store details and social links (tidied links, refused links, nothing saved on errors), and announcement links (shop pages and web links saved, links that would run code refused);
+- admin settings: the demo switch (demo products or the store's own, never both, in the shop, its orders and Create order; the store's own when there are no demos), store details and social links (tidied links, refused links, nothing saved on errors), and announcement links (shop pages and web links saved, links that would run code refused);
 - delivery charges and ways to pay (saved fees charged on orders, free delivery off, a fee changed during checkout, a way to pay turned off, wrong values refused);
 - changing the admin password (other devices signed out, this one kept, wrong current password, length and sameness rules);
 - admin products (adding, editing without losing units sold meanwhile, quick stock changes, the category filter);
 - admin categories (the starting list and product counts, adding, names used twice, renaming on products, hiding, photos and the starting ones, deleting only what's empty, reordering, products only in the shop's categories);
 - admin collections (the starting list, adding, hand-picked order, editing, hiding, deleting, reordering) and the bulk import and export (dry runs, saving, large files, colour photos, exports that read back);
 - the homepage API (nothing saved at first, admins only, saving, refusing repeated section IDs and links that would run code, keeping the saved homepage after a refused one);
+- the database connection (a dropped connection is picked up again by the next request, instead of a `503`);
 - the API docs (Swagger lists exactly the endpoints that exist).

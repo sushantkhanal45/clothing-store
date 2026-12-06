@@ -129,7 +129,7 @@ export function buildOpenApiDocument() {
       { name: "Admin categories", description: "The shop's departments and the categories inside them: its menu, its category pages and where products go (signed-in admins only)." },
       { name: "Admin collections", description: "Collections such as New Arrivals, Sale and seasonal edits, each with its own page in the shop (signed-in admins only)." },
       { name: "Admin homepage", description: "Load and publish the homepage (signed-in admins only)." },
-      { name: "Admin settings", description: "Store details, social links, delivery charges, ways to pay, announcement bar messages and switches such as hiding the demo products (signed-in admins only)." },
+      { name: "Admin settings", description: "Store details, social links, delivery charges, ways to pay, announcement bar messages, and whether the shop shows the demo products or the store's own (signed-in admins only)." },
     ],
     paths: {
       "/health": {
@@ -149,7 +149,9 @@ export function buildOpenApiDocument() {
         get: {
           tags: ["Products"],
           summary: "List published products",
-          description: "Products with availability ACTIVE, OUT_OF_STOCK or COMING_SOON, newest first. Drafts and archived products are never returned, and demo products (source DEMO) aren't either once an admin hides them in the settings.",
+          description:
+            "Products with availability ACTIVE, OUT_OF_STOCK or COMING_SOON, newest first. Drafts and archived products are never returned. " +
+            "The shop shows one catalogue, never both: the demo products (source DEMO) while the demo switch in the settings is on, otherwise the store's own. With the switch on but no published demo products, it shows the store's own.",
           responses: {
             "200": { description: "The catalogue.", content: json({ type: "object", properties: { products: { type: "array", items: ref("Product") } } }) },
             "503": errorResponse("The database isn't connected.", { code: "DATABASE_UNAVAILABLE", message: "The API is running but isn't connected to the database yet." }),
@@ -163,7 +165,7 @@ export function buildOpenApiDocument() {
           parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string" }, example: "relaxed-linen-shirt" }],
           responses: {
             "200": { description: "The product.", content: json({ type: "object", properties: { product: ref("Product") } }) },
-            "404": errorResponse("No published product with this slug.", { code: "NOT_FOUND", message: "Product not found" }),
+            "404": errorResponse("No published product with this slug in the catalogue the shop shows (see GET /products).", { code: "NOT_FOUND", message: "Product not found" }),
           },
         },
       },
@@ -241,7 +243,7 @@ export function buildOpenApiDocument() {
           tags: ["Orders"],
           summary: "Place a guest order",
           description: [
-            "The server re-checks the customer details, availability, stock and prices, then reserves stock and saves the order in one transaction.",
+            "The server re-checks the customer details, availability, stock and prices, then reserves stock and saves the order in one transaction. Products the shop doesn't show (see **GET /products**) are refused as `UNAVAILABLE`.",
             "",
             "- `unitPrice` is the price the shopper saw. If it no longer matches, the order is refused with `409 CART_CHANGED`.",
             "- `deliveryFee` (optional) is the delivery charge the shopper saw. If the store has changed its charges since, the order is refused with `409 DELIVERY_CHANGED` and `details.deliveryFee` gives the current one. Without it, the current charge is used.",
@@ -500,7 +502,7 @@ export function buildOpenApiDocument() {
           tags: ["Admin orders"],
           summary: "Enter an order taken on WhatsApp, by phone, on social media or in the shop",
           description: [
-            "Checked and saved like a checkout order: each line must be Active, in stock and at the price the form showed, and the stock is reserved in the same transaction that numbers and saves the order.",
+            "Checked and saved like a checkout order: each line must be Active, from the catalogue the shop shows (the demo products or the store's own), in stock and at the price the form showed, and the stock is reserved in the same transaction that numbers and saves the order.",
             "",
             "- `customer` follows the checkout's rules. Any of the shop's ways to pay is accepted, even one the checkout doesn't offer at the moment.",
             "- `deliveryFee` is set by the admin (0 for pickup). `discount` (optional) can't be more than the order's total; the total is `subtotal + deliveryFee - discount`.",
@@ -653,6 +655,14 @@ export function buildOpenApiDocument() {
               required: false,
               schema: { type: "string", enum: ["low"] },
               description: "`low`: only the store's own products with a size or colour sold out or at 2 or fewer. Demo products are left out (their stock is staged).",
+            },
+            {
+              name: "inShop",
+              in: "query",
+              required: false,
+              schema: { type: "boolean" },
+              description:
+                "`true`: only products customers can see in the shop now: published, and from the catalogue the shop shows (the demo products while the demo switch is on, otherwise the store's own). Create order uses it with `status=ACTIVE`, as orders take only those.",
             },
             { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
           ],
@@ -868,7 +878,7 @@ export function buildOpenApiDocument() {
           tags: ["Admin collections"],
           summary: "Collections",
           description: [
-            "Every collection in order, hidden ones included, each with `products`: how many products the shop shows in it right now (published, and not demo if the demo products are hidden).",
+            "Every collection in order, hidden ones included, each with `products`: how many products the shop shows in it right now (published, and from the catalogue the shop shows: the demo products or the store's own).",
             "A hand-picked collection also has `picked`: its products as product-list rows, in order, drafts and archived ones included. Every change below answers with this same list.",
           ].join(" "),
           security: [{ adminSession: [] }],
@@ -982,7 +992,7 @@ export function buildOpenApiDocument() {
         get: {
           tags: ["Admin settings"],
           summary: "Store settings",
-          description: "Includes how many published demo and own products there are, so the admin can see what hiding the demo products would leave in the shop.",
+          description: "Includes how many published demo and own products there are, so the admin can see what the shop shows with the demo switch on and off.",
           security: [{ adminSession: [] }],
           responses: {
             "200": { description: "The settings.", content: json({ type: "object", properties: { settings: ref("AdminSettings") } }) },
@@ -995,7 +1005,7 @@ export function buildOpenApiDocument() {
           description: [
             "Send only the settings to change.",
             "",
-            "- **showDemoProducts: false** hides the demo catalogue (products with source DEMO) from every public product endpoint, and orders for them are refused as `UNAVAILABLE`. Nothing is deleted: set it back to `true` to show them again.",
+            "- **showDemoProducts** chooses which products the shop shows, never both: `true`, only the demo catalogue (products with source DEMO); `false`, only the store's own. The public product endpoints return only that catalogue, and orders for products of the other one (from the checkout or **POST /admin/orders**) are refused as `UNAVAILABLE`. With `true` but no published demo products, the shop shows the store's own. Nothing is deleted when it changes.",
             "- **store** saves the store's name, contact details and social links together (send every field; an empty string means \"don't show\"). Links may be sent without https://, and each social link must be on its own site (an Instagram link for `instagram`, and so on). The WhatsApp number must be a Nepali mobile number and is saved as 10 digits. The shop reads them from **GET /store**.",
             "- **delivery** saves the delivery fees and times together, in whole rupees (fees up to Rs. 5,000). `freeInsideValleyOver: null` stops free delivery. New orders are charged the new fees straight away.",
             "- **paymentMethods** saves the ways customers may pay (at least one). Orders paid any other way are refused.",
@@ -1010,7 +1020,7 @@ export function buildOpenApiDocument() {
               "application/json": {
                 schema: fromZod(updateAdminSettingsSchema),
                 examples: {
-                  hideDemos: { summary: "Hide the demo products", value: { showDemoProducts: false } },
+                  hideDemos: { summary: "Show the store's own products instead of the demos", value: { showDemoProducts: false } },
                   delivery: { summary: "Change the delivery charges", value: { delivery: DELIVERY_EXAMPLE } },
                   payment: { summary: "Only cash on delivery and eSewa", value: { paymentMethods: ["cod", "esewa"] } },
                   announcements: { summary: "Set the announcement bar's messages", value: { announcements: [ANNOUNCEMENT_EXAMPLE, { id: "announcement-dashain", text: "Closed for Dashain from 10 to 14 October", enabled: false }] } },
@@ -1282,9 +1292,9 @@ export function buildOpenApiDocument() {
           type: "object",
           required: ["showDemoProducts", "demoProductCount", "ownProductCount"],
           properties: {
-            showDemoProducts: { type: "boolean", description: "Demo products are shown in the shop." },
+            showDemoProducts: { type: "boolean", description: "The shop shows the demo products instead of the store's own (while there are published demo products)." },
             demoProductCount: { type: "integer", description: "Published demo products." },
-            ownProductCount: { type: "integer", description: "Published products that aren't demo." },
+            ownProductCount: { type: "integer", description: "Published products that aren't demo: the store's own." },
             updatedAt: { type: "string", format: "date-time" },
             store: { ...ref("StoreProfile"), nullable: true, description: "Saved store details, or null while the shop uses its config files." },
             delivery: ref("DeliverySettings"),
