@@ -1,0 +1,158 @@
+# System hardening: what was done and what's left
+
+Last updated: 6 December 2026. Branch `sushant`, commits `749816a`, `2d0e9c8` and `c2d0878`.
+
+This covers the pass you asked for: smoothness, lazy loading, security, rate limiting and traffic, plus compressed photos. Each part says what changed and why. At the end is the list of what's still left.
+
+## In short
+
+- **Photos:** the shop's own 40 photos are 46% smaller (6.2 MB down to 3.3 MB), with the same size in pixels. Photos from Unsplash (the 523 products you'll import) and Cloudinary now come in the right size for each screen, so phones download much less and big screens stay sharp.
+- **Security:** every page now sends security headers. The admin can't sign in with the example secret on the live site. The shop's cache can't be emptied over and over by strangers. A few small leaks are closed.
+- **Traffic:** one link can no longer make the server render the whole catalogue. The wishlist no longer sends every product to the browser. Big imports go in batches of 100 with progress.
+- **Database:** the live API now builds the database indexes itself. Before, only a developer's computer did. Orders and product lists make fewer trips to the database.
+- **Checked:** all tests pass (server 134, shop 51, shared 47). A production build was checked in Chrome: no blocked content on 8 pages, and the headers are all there.
+
+## 1. Photos: smaller, still sharp
+
+**The shop's own photos** (`client/public/images`, 40 files):
+
+- Re-saved as JPEG at quality 75 (mozjpeg, progressive) and converted to standard sRGB colour. They keep the same names and the same width and height.
+- **Total: 6,173 KB down to 3,303 KB (46% smaller).** Each photo was compared side by side with the original before replacing it.
+- Browsers keep them for 30 days (`Cache-Control` in `client/next.config.ts`), so returning shoppers don't download them again.
+
+**Photos from Unsplash and Cloudinary** (`client/src/lib/images.ts`, `client/src/lib/image-loader.ts`):
+
+- The shop asks Unsplash or Cloudinary for a copy the right width for the screen, in AVIF or WebP when the browser supports them. A phone gets a small copy and a large screen a large one.
+- **Not blurry:** sizes go up to 2560 px wide, enough for a retina laptop showing a photo at full width. The browser picks the copy for its own screen and pixel density, so it never stretches a small photo.
+- The product page now tells the browser how wide its main photo really is (`product-gallery.tsx`), so it picks the right copy.
+
+Example: one Unsplash photo from the import files, at quality 75:
+
+| Where it's shown | Before (the same 900 px photo everywhere) | Now |
+| --- | --- | --- |
+| Product card on a phone | 233 KB | 26 KB to 98 KB (384 to 640 px) |
+| Main product photo, big retina screen | 233 KB, stretched to fit | about 660 KB (1440 px), sharp |
+
+Big screens may download more than before, but they now show a sharp photo instead of a stretched one. Phones download much less.
+
+**Adding new photos later:** the note at the top of `client/src/constants/images.ts` says how. In short: give a changed photo a new file name, so browsers don't keep showing the old one. Save it as JPEG quality 75, at most 1920 px wide.
+
+## 2. Speed and smoothness
+
+- **Product cards carry less data.** Each card's quick-add button now gets only what it needs (name, prices, sizes, colours, photos), not the whole product. The shop page with 24 products is 603 KB before compression (it was 629 KB). **Over the network it's 53 KB**, since the hosting compresses it.
+- **The second (hover) photo on each card isn't downloaded on phones.** Phones can't hover, so that photo was wasted data.
+- **Lazy loading** was already in place: photos below the first screen load only as you scroll to them. The new photo sizes work with it.
+- **Wishlist:** the page used to send every product in the shop to the browser and pick out the saved ones there. With 523 products that's a very heavy page. Now it asks only for the saved products (`/wishlist/items`, up to 100 at a time), and the browser keeps the answer for 30 seconds.
+
+## 3. Security
+
+**Security headers on every page** (`client/next.config.ts`):
+
+| Header | What it stops |
+| --- | --- |
+| Content-Security-Policy | Scripts from other sites, the shop shown inside another site's frame, forms sending data elsewhere, plugins |
+| Strict-Transport-Security (2 years) | Browsers opening the shop over plain `http://` |
+| X-Frame-Options: DENY | Another site hiding the shop in a frame to trick clicks |
+| X-Content-Type-Options: nosniff | Browsers guessing a file's type and running it as a script |
+| Referrer-Policy | Full page addresses leaking to other sites |
+| Permissions-Policy | Camera, microphone and location, which the shop never needs |
+
+The `X-Powered-By: Next.js` header is gone too, so the site doesn't advertise what it runs on. The API already had the same protection (`helmet`).
+
+**Other fixes:**
+
+- **The example secret is refused.** If `JWT_SECRET` on the live site is still the example from `.env.example` (it starts with `change-me`), admin sign-in is switched off, with a clear message. That example is public, so anyone could have made their own admin login with it. **Check yours before merging (see "What's left").**
+- **The shop's cache can't be abused.** Refreshing the shop's cache was open to anyone, so a script could empty it over and over and send every visitor's page to the database. Now only your signed-in admin refreshes it straight away. Anyone else's request does it at most once every 30 seconds, in the background, while shoppers keep getting the cached pages.
+- **The admin's name is no longer public.** The homepage data the shop reads said which admin last published it. Only the admin screens show it now.
+- **Changing the password cancels old reset links.** Before, a "forgot password" link sent earlier still worked after you changed the password.
+- **Plain database error for shoppers.** When the database is down, the live site no longer shows the developer hint about Atlas's IP list.
+- **The homepage photo "focus" field accepts only a position** (like `50% 30%` or `center top`), so nothing else can be slipped into the page's styles through it.
+- **Sign-in survives small clock differences.** Vercel runs several servers. If one's clock is a few seconds ahead, its sign-ins are no longer refused by another.
+- **The admin's sign-in cookie now covers the whole site** (it was limited to `/api/v1`). That's what lets the shop's server recognise your cache refreshes. The old cookie is cleared when you sign in.
+- **Personal details:** two home IP addresses were removed from the 1 December progress log.
+
+## 4. Traffic and rate limiting
+
+**Already in place before this pass:**
+
+| What | Limit |
+| --- | --- |
+| Whole API | 300 requests a minute per IP |
+| Admin sign-in | 10 wrong passwords per 15 minutes per IP (correct ones don't count) |
+| Placing orders | 20 per 10 minutes per IP |
+| Order lookup | 10 failed lookups per 15 minutes per IP |
+| Password reset | 5 emails and 10 failed resets per 15 minutes per IP |
+| Request size | 1 MB (10 MB for the product import) |
+| Double orders | A double click or a retry can't place the same order twice (checkout key) |
+
+The sign-in, order, lookup and reset counts are kept in the database, so they hold across all of Vercel's copies of the API. The 300-a-minute limit is counted by each copy on its own; it's only there to stop floods.
+
+**Added in this pass:**
+
+- **"Load more" stops at 10 pages (240 products).** Each "Load more" redraws every product shown so far. Without a cap, one link (`?page=1000`) made the server draw the whole catalogue at once, several megabytes. After 240 products the shop suggests a filter or a sort. (To lift the cap, see "What's left".)
+- **The wishlist lookup** takes at most 100 products per request, and browsers reuse its answer for 30 seconds.
+- **The cache refresh** is limited to once per 30 seconds for anyone but the admin (see Security).
+- **Big imports go in batches.** The admin's Import dialog sends 100 products at a time and shows "Importing… N of M products done". If the connection drops halfway, the products already saved stay saved. The rest are listed as not imported. Importing the same file again skips the saved ones, since their product codes are taken, and adds the rest.
+
+## 5. Database
+
+- **The live API now builds the database indexes.** It was set to build them only on a developer's computer. So the live database had only the indexes a developer's computer built while connected to it, and none for anything added since. Without an index, finding a product by its link or listing a category reads every product. Duplicate product links, product codes and checkout keys are then stopped only by the API's own checks, not by the database. The API now builds any missing index once it connects. If one can't be built (for example, two products already share a link), it's logged and the others are still built.
+- **Fewer trips to the database.** The database is far from the API (about 0.2 seconds a trip), so each trip counts:
+  - Placing an order checks for a repeated order at the same time as it loads the products, not after. That's one trip less per order.
+  - The demo switch check, made for every product list and product page, reads the setting and looks for demo products at the same time.
+  - The import works out all the new products' links in one query, and saves 8 products at a time instead of one after another.
+- Earlier today: the API reconnects to the database straight away after Vercel lets the connection drop, instead of answering "can't reach the database" (see the progress log).
+
+## How it was checked
+
+- **Tests:** server 134, shop 51, shared 47, all passing. New tests cover the photo sizes, the cache refresh rules, the wishlist lookup, index building, the import's links in file order, and each security fix above. Type checks and lint are clean.
+- **A production build, run locally:**
+  - Chrome loaded 8 pages (home, shop, a product, wishlist, cart, about, order tracking, a category) with no content blocked by the new security rules.
+  - All the headers were present, and photos came in the expected sizes.
+  - The wishlist lookup returned the saved products in order and ignored unknown ones.
+
+## What's left
+
+### You need to do these (settings, not code)
+
+1. **Before merging into `main`: check `JWT_SECRET` on Vercel.** Go to Vercel, then the project's Settings, then Environment Variables. If it starts with `change-me`, replace it with a new random value, or admin sign-in will be off after this update. To make one, run:
+   `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+2. **After the update goes live: sign out of the admin and sign in again once.** That gives you the new cookie. Until then, your own saves reach the shop within 30 seconds instead of at once.
+3. **Tell me where your MongoDB Atlas database is** (Atlas: your cluster's region, for example Mumbai or Singapore). The API runs in Washington, USA (Vercel's default), so every database trip takes about 0.2 seconds. Moving the API next to the database is the **biggest speed improvement left**, for the shop and the admin. It's a small setting once I know the region.
+4. **Remove `INITIAL_ADMIN_PASSWORD` from `server/.env` on your computer.** The admin account exists, so the password doesn't need to sit in a file.
+
+### Code work left, most important first
+
+1. **The shop's own server and the 300-a-minute limit.** When a page isn't cached, the shop's server asks the API for data. If all those requests arrive from the same Vercel address, a busy hour could hit the limit and pages would fail. After going live, check the addresses in the `rate_limits` collection. If they're shared, let the shop's own server through with a secret header.
+2. **Let Vercel's network cache public API answers** (products, store details, homepage), so repeated requests don't wake the API or the database at all.
+3. **"Load more" should fetch only the next 24 products**, not redraw everything shown so far. Then the 240-product cap can go.
+4. **Less JavaScript on phones.** The form-checking library (zod) reaches every shopper's browser because of one shared number (`MAX_LINE_QUANTITY` in `constants/app.ts`). The animation libraries (GSAP, Lenis, motion) load on every page, even where nothing animates. Loading them only where they're used makes pages start faster.
+5. **Smaller product lists from the API.** The list sends every detail of each product; cards need far less.
+6. **Smoothness on cheap phones:**
+   - Pause the offer strip's animation while it's off screen.
+   - Don't download hero slides before they're shown.
+   - Replace Next's `priority` photo option, which this Next version marks as deprecated.
+   - Make the cart and wishlist redraw less.
+   - Lighten the frosted-glass (blur) effect, which is heavy for cheap phones.
+7. **Fake cash-on-delivery orders.** The limit is per IP address, which is easy to get around. Add a daily limit per phone number.
+8. **Monitoring.** Nothing tells you when the site has errors or goes down; you'd hear it from a customer. Add error tracking (Sentry has a free plan) and an uptime check that opens `/api/v1/health` every few minutes (UptimeRobot is free).
+9. **Smaller security items:**
+   - Signing out clears the cookie in that browser only. A stolen sign-in would keep working until it expires (1 day). Changing the password ends every sign-in.
+   - "Forgot password" answers a little slower for real admin emails than for others, which hints at which emails are admins.
+   - Exact stock counts are public. Showing "only a few left" would keep them private.
+   - Check `API_URL` and the hosting settings when the server starts, so a typo fails clearly.
+   - If you add outside scripts later (analytics, chat, eSewa or Khalti widgets), the security headers must be updated to allow them, or browsers will block them.
+10. **The IP addresses removed from the 1 December log are still in git history.** That matters only if the repository is public.
+11. **The import time limit.** Each batch of 100 products should finish in seconds, but check the API's time limit in Vercel (`maxDuration`) before the first big import.
+
+### Photo upload from the admin (your request)
+
+You asked that photos uploaded from the admin panel be compressed, and not blurry.
+
+- **Today the admin has no photo upload.** Products take photo links, and upload has been on hold since 3 December.
+- **Here's how it would work:**
+  1. The browser shrinks the photo before uploading. The longest side becomes at most 2560 px, and photos are never enlarged. It's saved at quality 85. A 5 MB phone photo usually ends up under 1 MB, with no visible difference.
+  2. The photo is stored on Cloudinary (free plan).
+  3. The shop asks Cloudinary for the right size for each screen. That part is already built, the same way as for Unsplash photos now.
+- **Not blurry:** 2560 px is more than any page needs. A product page's main photo is at most 672 px wide on a computer (1,344 px on a retina screen), and on a phone it's the screen's width (about 1,200 px on a sharp phone). Quality 85 looks the same as the original.
+- **What's needed:** a free Cloudinary account (its cloud name and an upload setting), and your go-ahead to restart the photo upload work.
